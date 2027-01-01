@@ -136,6 +136,8 @@ const ACCESS: Record<string, string[]> = {
   "POST /api/campaigns": GM,
   "PATCH /api/campaigns/:id": GM,
   "DELETE /api/campaigns/:id": GM,
+  "POST /api/campaigns/:id/images": GM,
+  "GET /api/campaigns/:id/images/:itemId": GM,
 };
 
 test("every route says who may call it", () => {
@@ -146,6 +148,7 @@ test("every route says who may call it", () => {
     readClient: () => ({ address: "::1", secure: false }),
     allowedOrigins: [],
     setupCode: undefined,
+    imageFolder: "",
     endSockets: () => {},
   });
   expect(routes.map(({ method, path }) => `${method} ${path}`).sort()).toEqual(
@@ -154,7 +157,7 @@ test("every route says who may call it", () => {
 });
 
 test.each(Object.entries(ACCESS))("%s is for the right roles", async (route, allowed) => {
-  const target = route.replace(":id", "missing");
+  const target = route.replace(/:\w+/g, "missing");
   const { port, admin, gm, player } = await startWithUsers();
   const callers = { nobody: undefined, player, gm, administrator: admin };
   for (const [role, cookie] of Object.entries(callers)) {
@@ -173,7 +176,7 @@ test.each(Object.entries(ACCESS))("%s is for the right roles", async (route, all
 const CHANGES = Object.keys(ACCESS).filter((route) => !route.startsWith("GET "));
 
 test.each(CHANGES)("%s refuses the pages of other sites", async (route) => {
-  const target = route.replace(":id", "missing");
+  const target = route.replace(/:\w+/g, "missing");
   const { port, admin } = await startWithUsers();
   const own = `http://127.0.0.1:${port}`;
   const site = (value: string) => ({ headers: { "Sec-Fetch-Site": value } });

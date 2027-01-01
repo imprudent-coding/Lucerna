@@ -642,6 +642,18 @@ const CAMPAIGN_CALLS: Record<string, (...args: Parameters<typeof readRevision>) 
   listEntities: (database, ref) => listEntities(database, ref, "creatures"),
   saveChanges: (database, ref) => saveChanges(database, ref, 1, { deleted: { tokens: ["s1-k1"] } }),
   renameCampaign: (database, ref) => storage.renameCampaign(database, ref, "New name"),
+  findImage: (database, ref) => storage.findImage(database, ref, "i1"),
+  createImage: (database, ref) =>
+    storage.createImage(database, ref, {
+      id: "i1",
+      campaignId: ref.campaignId,
+      kind: "map",
+      format: "jpeg",
+      name: "",
+      width: 1,
+      height: 1,
+      bytes: 1,
+    }),
 };
 /** Without a campaign to check, as their own tests show. */
 const OTHER_EXPORTS = [
@@ -662,6 +674,8 @@ const OTHER_EXPORTS = [
   "endLoginsOf",
   "LOGIN_DURATION_MS",
   "readServerKey",
+  "listImageIds",
+  "releaseUnusedImages",
 ];
 
 test("the ownership tests cover every function", () => {

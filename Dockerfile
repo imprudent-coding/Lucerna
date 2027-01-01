@@ -25,7 +25,7 @@ RUN for app in server web; do \
       ") || exit 1; \
     done
 
-# The files listed in docs/decisions/0009-server-foundation.md. The source map is left out because
+# The files listed in docs/decisions/0009-server-foundation.md and 0017-images.md. The source map is left out because
 # it contains the sources.
 RUN set -eu; \
     sqlite=apps/server/node_modules/better-sqlite3; \
@@ -38,7 +38,17 @@ RUN set -eu; \
     cp apps/server/dist/main.js /app/apps/server/dist/; \
     cp -R apps/web/dist /app/apps/web/; \
     cp -R "$sqlite/package.json" "$sqlite/LICENSE" "$sqlite/lib" "/app/$sqlite/"; \
-    cp "$binary" "/app/$sqlite/prebuilds/"
+    cp "$binary" "/app/$sqlite/prebuilds/"; \
+    modules=$(dirname "$(realpath apps/server/node_modules/sharp)"); \
+    to=/app/apps/server/node_modules; \
+    platform="linux-$(node -p process.arch)"; \
+    mkdir -p "$to/sharp" "$to/@img"; \
+    cp -R "$modules/sharp/package.json" "$modules/sharp/LICENSE" "$modules/sharp/dist" "$to/sharp/"; \
+    cp -RL "$modules/detect-libc" "$modules/semver" "$to/"; \
+    for package in colour "sharp-$platform" "sharp-libvips-$platform"; do \
+      cp -RL "$modules/@img/$package" "$to/@img/"; \
+    done; \
+    find "$to" -name '*.d.*ts' -delete -o -name '*.d.ts' -delete
 
 FROM node
 LABEL org.opencontainers.image.title="Lucerna" \

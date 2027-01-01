@@ -129,16 +129,20 @@ export function listCampaigns(database: Database, ownerId: string): Listing<Camp
 
 /**
  * With all that belongs to it. Returns the other campaigns of the owner that change, because they
- * lose its general tips.
+ * lose its general tips, and the ids of its images, whose files the caller must delete.
  */
 export function deleteCampaign(
   database: Database,
   ref: CampaignRef,
-): { otherCampaigns: OtherCampaign[] } {
+): { otherCampaigns: OtherCampaign[]; imageIds: string[] } {
   return inCampaign(database, ref, "write", () => {
     const tips = readGeneralTips(database, ref.campaignId);
+    const imageIds = database
+      .prepare<[string], string>("SELECT id FROM images WHERE campaign_id = ?")
+      .pluck()
+      .all(ref.campaignId);
     database.prepare("DELETE FROM campaigns WHERE id = ?").run(ref.campaignId);
-    return { otherCampaigns: updateOthers(database, ref, tips) };
+    return { otherCampaigns: updateOthers(database, ref, tips), imageIds };
   });
 }
 

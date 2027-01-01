@@ -6,6 +6,8 @@ import { createClientReader } from "./client.ts";
 import { createHealthCheck, openDatabase } from "./database.ts";
 import type { Config } from "./config.ts";
 import { createRequestListener } from "./http.ts";
+import { startCleaning } from "./images/cleaning.ts";
+import { openImageFolder } from "./images/files.ts";
 import { log } from "./log.ts";
 import { attachSocket, type SocketLimits } from "./socket.ts";
 import { hasAdministrator } from "./storage/index.ts";
@@ -23,6 +25,7 @@ export async function startServer(
   limits: Partial<SocketLimits> = {},
 ): Promise<RunningServer> {
   const database = openDatabase(config.dataDir);
+  const imageFolder = openImageFolder(config.dataDir);
   const { allowedOrigins, setupCode } = config;
   const readClient = createClientReader(config.trustedProxies);
   const server = createServer();
@@ -32,6 +35,7 @@ export async function startServer(
     readClient,
     allowedOrigins,
     setupCode,
+    imageFolder,
     endSockets: sockets.end,
   });
   server.on(
@@ -48,9 +52,13 @@ export async function startServer(
     throw error;
   }
 
+  // Only now: a second server started by mistake on the same folder has already failed.
+  const stopCleaning = startCleaning(database, imageFolder);
+
   return {
     port: (server.address() as AddressInfo).port,
     close: async () => {
+      stopCleaning();
       const closed = once(server, "close");
       server.close();
       await sockets.closeAll();

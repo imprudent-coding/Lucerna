@@ -2,13 +2,15 @@ import type { IncomingMessage } from "node:http";
 import { parseEntity, type ApiError, type Role } from "@lucerna/schema";
 import type { Client, ReadClient } from "../client.ts";
 import type { Database } from "../database.ts";
-import type { Login } from "../storage/index.ts";
+import { StorageError, type Login } from "../storage/index.ts";
 
 export interface ApiOptions {
   database: Database;
   readClient: ReadClient;
   allowedOrigins: readonly string[];
   setupCode: string | undefined;
+  /** The folder of the uploaded images, which already exists. */
+  imageFolder: string;
   /** Closes the sockets of sessions that ended. */
   endSockets: (loginIds: readonly string[]) => void;
 }
@@ -19,6 +21,8 @@ export interface Exchange {
   client: Client;
   /** What the path has in the place of `:id`, or nothing. */
   id: string;
+  /** The same for `:itemId`. */
+  itemId: string;
   /** Reads the body. Fails with `invalid_message`. */
   body: <Body>(schema: Parameters<typeof parseEntity<Body>>[0]) => Body;
   /**
@@ -29,17 +33,23 @@ export interface Exchange {
 }
 
 export interface Answer {
-  status: 200 | 201 | 204;
+  status: 200 | 201 | 204 | 304;
   body?: object;
   cookies?: string[];
+  /** Instead of `body`: an open file, which is closed once sent. */
+  file?: { descriptor: number; bytes: number };
+  /** They win over those that every answer has. */
+  headers?: Record<string, string>;
 }
 
 export interface Route {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** `:id` stands for one id. */
+  /** `:id` stands for one id, and `:itemId` for the one of something inside it. */
   path: string;
   /** The roles that can call it, or `anyone`, even without a session. */
   access: "anyone" | readonly Role[];
+  /** The body is not JSON: `run` reads it from the request. */
+  readsBody?: true;
   run(exchange: Exchange): Answer | Promise<Answer>;
 }
 
@@ -57,6 +67,11 @@ const STATUS: Record<ApiError["code"], number> = {
   name_taken: 409,
   last_administrator: 409,
   request_too_large: 413,
+  file_too_large: 413,
+  unsupported_image: 415,
+  animated_image: 415,
+  image_too_large: 422,
+  damaged_image: 422,
   too_many_attempts: 429,
   internal_error: 500,
 };
@@ -75,12 +90,26 @@ export class Problem extends Error {
   }
 }
 
-/** For the codes without parameters. */
-export function problem(
-  code: Exclude<ApiError["code"], "invalid_message" | "not_found" | "too_many_attempts">,
-): Problem {
-  return new Problem({ code, params: {} });
-}
+type PlainCode = {
+  [Code in ApiError["code"]]: Record<string, never> extends Extract<
+    ApiError,
+    { code: Code }
+  >["params"]
+    ? Code
+    : never;
+}[ApiError["code"]];
 
-export const notFound = (of: "user" | "campaign", id: string) =>
+/** For the codes without parameters. */
+export const problem = (code: PlainCode) => new Problem({ code, params: {} });
+
+export const notFound = (of: "user" | "campaign" | "file", id: string) =>
   new Problem({ code: "not_found", params: { of, id } });
+
+/** Answers with `missing` when the storage does not find something, or finds it with another owner. */
+export function orNotFound<Result>(missing: Problem, work: () => Result): Result {
+  try {
+    return work();
+  } catch (error) {
+    throw error instanceof StorageError && error.code === "not_found" ? missing : error;
+  }
+}
