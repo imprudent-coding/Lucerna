@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+
+catalog:
+  # The types follow the oldest supported Node, not the one in .nvmrc.
+  "@types/node": ^22.20.8
+  # Newest release supported by typescript-eslint (<6.1.0).
+  typescript: ~6.0.3
+  vite: ^8.4.6

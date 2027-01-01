@@ -1,0 +1,26 @@
+{
+  "name": "@lucerna/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p . && tsc -p src && tsc -p test",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@lucerna/engine": "workspace:*",
+    "@lucerna/schema": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

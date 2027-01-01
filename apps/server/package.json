@@ -1,0 +1,22 @@
+{
+  "name": "@lucerna/server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "typecheck": "tsc -p . && tsc -p test",
+    "build": "vite build --ssr src/main.ts --target node22 --sourcemap",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@lucerna/engine": "workspace:*",
+    "@lucerna/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}
