@@ -43,6 +43,8 @@ test("the shell shows the name, what it is and the source code link", async () =
   expect(screen.getByRole("main").textContent).toContain("virtual tabletop");
   const link = screen.getByRole("link", { name: "Source code" });
   expect(link.getAttribute("href")).toBe("https://github.com/imprudent-coding/lucerna");
+  const demo = screen.getByRole("link", { name: "Light and vision demo" });
+  expect(demo.getAttribute("href")).toBe("/demo");
 });
 
 test("the switch changes the interface, the page and the saved choice", async () => {

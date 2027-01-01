@@ -13,6 +13,24 @@ const TEXT_ATTRIBUTES = new Set([
   "title",
 ]);
 
+/** Last words of the names that components give to a prop with a text, such as `errorMessage`. */
+const TEXT_PROP_WORDS = new Set([
+  "caption",
+  "children",
+  "description",
+  "heading",
+  "hint",
+  "label",
+  "legend",
+  "message",
+  "placeholder",
+  "subtitle",
+  "summary",
+  "text",
+  "title",
+  "tooltip",
+]);
+
 /** @param {unknown} text */
 const hasLetters = (text) => typeof text === "string" && /\p{L}/u.test(text);
 
@@ -44,6 +62,19 @@ function findTexts(node) {
     default:
       return [];
   }
+}
+
+/**
+ * Whether the user reads an attribute. What a component does with its props is not known here, so
+ * their names decide.
+ * @param {any} node
+ */
+function isTextAttribute({ name: { name }, parent }) {
+  if (TEXT_ATTRIBUTES.has(name)) return true;
+  const element = parent.name;
+  const isComponent = element.type !== "JSXIdentifier" || /^[A-Z]/.test(element.name);
+  const lastWord = /[A-Z]?[a-z]+$/.exec(name)?.[0].toLowerCase();
+  return isComponent && lastWord !== undefined && TEXT_PROP_WORDS.has(lastWord);
 }
 
 /** @param {any} node */
@@ -87,7 +118,7 @@ export const noLiteralText = {
       "JSXFragment > JSXExpressionContainer": check,
       /** @param {any} node */
       JSXAttribute(node) {
-        if (TEXT_ATTRIBUTES.has(node.name.name)) check(node.value);
+        if (isTextAttribute(node)) check(node.value);
       },
       AssignmentExpression(node) {
         if (isDocumentTitle(node.left)) check(node.right);

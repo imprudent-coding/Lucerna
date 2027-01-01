@@ -1,8 +1,9 @@
 {
   "app": {
     "title": "Lucerna: tavolo da gioco virtuale",
-    "tagline": "Un tavolo da gioco virtuale per D&D 5e, da ospitare sul proprio server. Trasforma qualsiasi immagine in una mappa giocabile, con luce e visione calcolate dai muri.",
-    "sourceCode": "Codice sorgente"
+    "tagline": "Un tavolo da gioco virtuale per D&D 5e, da ospitare sul proprio server. Trasforma qualsiasi immagine in una mappa giocabile, con luce e visione calcolate in base ai muri.",
+    "sourceCode": "Codice sorgente",
+    "demo": "Demo di luce e visione"
   },
   "language": {
     "label": "Lingua",
@@ -12,6 +13,44 @@
     "checking": "Server: verifica in corso…",
     "reachable": "Server: raggiungibile",
     "unreachable": "Server: non raggiungibile"
+  },
+  "demo": {
+    "title": "Demo di luce e visione",
+    "back": "Torna alla pagina iniziale",
+    "map": "Mappa",
+    "loading": "Preparazione della mappa…",
+    "failed": "Impossibile mostrare la mappa. Questa pagina richiede un browser con WebGL.",
+    "help": "Trascina una pedina per spostarla. Fai clic su una porta per aprirla o chiuderla.",
+    "ambientLight": {
+      "label": "Luce ambientale",
+      "day": "Giorno",
+      "twilight": "Crepuscolo",
+      "night": "Notte"
+    },
+    "viewer": {
+      "label": "Vista",
+      "party": "Gruppo",
+      "everything": "Tutto"
+    },
+    "characters": "Personaggi",
+    "character": "Personaggio {{number, number}}",
+    "charactersHelp": "Seleziona un personaggio, poi sposta la sua pedina di una casella con i tasti freccia.",
+    "position": "Personaggio {{number, number}}: colonna {{column, number}}, riga {{row, number}}",
+    "darkvision": "Scurovisione ({{distance}})",
+    "blinded": "Accecato",
+    "newMap": "Nuova mappa",
+    "seed": "Mappa numero {{seed}}",
+    "timings": {
+      "title": "Tempo degli ultimi aggiornamenti",
+      "measure": "Misura",
+      "engine": "Motore",
+      "update": "Aggiornamento",
+      "frame": "Intervallo fotogrammi",
+      "median": "Mediana",
+      "p95": "p95",
+      "max": "Max",
+      "empty": "Trascina una pedina per misurare."
+    }
   },
   "errors": {
     "not_an_object": "Il file non contiene un oggetto JSON.",
