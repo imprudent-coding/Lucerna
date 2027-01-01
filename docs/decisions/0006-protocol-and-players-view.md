@@ -10,6 +10,9 @@ network traffic would notice. Leaks must be hard to add by accident when the ent
 
 ### Messages
 
+The server answers the hello and refuses all that follows (note 0009). It does not yet run commands or
+send state and views: what follows is the contract for that.
+
 **Handshake.** The first client message is `hello` with `protocolVersion`, one integer. `parseHello`
 looks at the version before anything else, because a hello of another version may have other fields.
 The server answers `welcome`, or an `error` with `unsupported_protocol_version`. There is no ping
@@ -47,7 +50,7 @@ of another campaign is `not_found`, as if it did not exist.
 
 `playersViewSchema` declares every object field by field, with strict schemas, and shares only single
 values with the entities (an id, a color, the list of conditions). `toPlayersView` names each field
-it copies and never uses a spread. So a new field of an entity reaches the players only if someone
+it copies and never spreads an entity. So a new field of an entity reaches the players only if someone
 writes it in both files. The view has three stages:
 
 | Stage     | Content besides vision mode, language and distance unit                            |

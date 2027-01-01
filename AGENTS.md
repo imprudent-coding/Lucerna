@@ -1,7 +1,8 @@
 # Working rules
 
 Lucerna is a self-hosted virtual tabletop for D&D 5e (2014). The specification is
-[docs/SPEC.md](docs/SPEC.md); technical choices are in [docs/decisions](docs/decisions).
+[docs/SPEC.md](docs/SPEC.md); technical choices are in [docs/decisions](docs/decisions). Setup,
+layout and how-to steps are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Commands
 

@@ -1,0 +1,19 @@
+# Technical decisions
+
+One note for each relevant choice: context, decision, consequences.
+
+- [0001: Monorepo and tooling](0001-monorepo-and-tooling.md): workspaces, TypeScript, import
+  boundaries and CI.
+- [0002: Validation of scene files](0002-scene-file-validation.md): how a `vtt-scene` file is read,
+  checked and rescaled.
+- [0003: Geometry and map generator](0003-geometry-and-map-generator.md): tolerances, openings in
+  walls and test maps.
+- [0004: Entity schemas](0004-entity-schemas.md): stored entities and what only the GM may see.
+- [0005: Light and vision](0005-light-and-vision.md): how lit and visible areas are computed.
+- [0006: Protocol, permissions and the players' view](0006-protocol-and-players-view.md): messages,
+  roles and what reaches the players' screen.
+- [0007: Interface translations](0007-interface-translations.md): English and Italian, and the
+  checks on them.
+- [0008: Map rendering](0008-map-rendering.md): drawing the map, light and sight with PixiJS.
+- [0009: Server foundation](0009-server-foundation.md): HTTP, WebSocket, database and backups.
+- [0010: Docker image](0010-docker-image.md): the container, its data and its limits.
