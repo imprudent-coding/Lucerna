@@ -16,11 +16,7 @@ import it from "../src/i18n/it.json";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 
-/**
- * The codes of every type exported by `packages/schema` whose name ends with `Code`. They exist
- * only as types, so the compiler lists them: a new list is found without changing this test.
- */
-function listExportedCodes(): Map<string, string[]> {
+function inspectSchemaPackage() {
   const entry = path.join(root, "packages/schema/src/index.ts");
   const program = ts.createProgram([entry], {
     strict: true,
@@ -36,12 +32,24 @@ function listExportedCodes(): Map<string, string[]> {
   const source = program.getSourceFile(entry);
   const module = source && checker.getSymbolAtLocation(source);
   if (!module) throw new Error("packages/schema has no exports");
+  const symbols = checker
+    .getExportsOfModule(module)
+    .map((symbol) =>
+      symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol,
+    );
+  return { checker, source, symbols };
+}
 
+/**
+ * The codes of every type exported by `packages/schema` whose name ends with `Code`. They exist
+ * only as types, so the compiler lists them: a new list is found without changing this test.
+ */
+function listExportedCodes(): Map<string, string[]> {
+  const { checker, symbols } = inspectSchemaPackage();
   const lists = new Map<string, string[]>();
-  for (const symbol of checker.getExportsOfModule(module)) {
+  for (const symbol of symbols) {
     if (!symbol.name.endsWith("Code")) continue;
-    const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-    const type = checker.getDeclaredTypeOfSymbol(target);
+    const type = checker.getDeclaredTypeOfSymbol(symbol);
     const members = type.isUnion() ? type.types : [type];
     lists.set(
       symbol.name,
@@ -61,6 +69,39 @@ test("every exported error code is translated in both languages", { timeout: 30_
   for (const texts of [en, it]) {
     const translated = Object.keys(texts.errors);
     expect(codes.filter((code) => !translated.includes(code))).toEqual([]);
+  }
+});
+
+/**
+ * The terms that the exported types whose name ends with `Params` allow for a parameter, from its
+ * type. A parameter that is any text lists them in the comment of its code instead.
+ */
+function listTerms(parameter: "of" | "expected"): string[] {
+  const { checker, source, symbols } = inspectSchemaPackage();
+  const terms = new Set<string>();
+  for (const symbol of symbols.filter(({ name }) => name.endsWith("Params"))) {
+    for (const code of checker.getDeclaredTypeOfSymbol(symbol).getProperties()) {
+      const property = checker.getTypeOfSymbolAtLocation(code, source).getProperty(parameter);
+      if (!property) continue;
+      const type = checker.getTypeOfSymbolAtLocation(property, source);
+      for (const member of type.isUnion() ? type.types : [type]) {
+        if (member.isStringLiteral()) terms.add(member.value);
+      }
+      const comment = ts.displayPartsToString(code.getDocumentationComment(checker));
+      const [subject, ...listed] = [...comment.matchAll(/`(\w+)`/g)].map((match) => match[1] ?? "");
+      if (subject === parameter) for (const term of listed) terms.add(term);
+    }
+  }
+  return [...terms];
+}
+
+test("every term used in error parameters is translated", { timeout: 30_000 }, () => {
+  const terms = { of: listTerms("of"), expected: listTerms("expected") };
+  expect(terms.of).toEqual(expect.arrayContaining(["value", "length", "count", "total_points"]));
+  expect(terms.expected).toEqual(expect.arrayContaining(["integer", "array", "point"]));
+  for (const { errorTerms } of [en, it]) {
+    expect(terms.of.filter((term) => !(term in errorTerms.of))).toEqual([]);
+    expect(terms.expected.filter((term) => !(term in errorTerms.expected))).toEqual([]);
   }
 });
 
