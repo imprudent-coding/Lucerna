@@ -3,3 +3,4 @@ export const DEFAULT_TORCH = { bright: 4, dim: 4 } as const;
 
 export * from "./geometry.ts";
 export * from "./openings.ts";
+export * from "./vision.ts";

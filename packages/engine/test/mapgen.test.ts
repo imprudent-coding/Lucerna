@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { generateMap, type MapOptions } from "@lucerna/engine/mapgen";
+import { parseVttScene } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
 import {
   cutOpenings,
@@ -53,6 +54,7 @@ describe("generateMap", () => {
 
   test("has the form of a vtt-scene file", () => {
     const { scene } = generateMap({ seed: 7 });
+    expect(parseVttScene(scene)).toMatchObject({ ok: true, scene });
     expect(scene).toMatchObject({
       format: "vtt-scene",
       version: 1,

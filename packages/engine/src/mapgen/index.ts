@@ -1,12 +1,10 @@
-import { distance, pointInPolygon, pointSegmentDistance, type Point } from "../geometry.ts";
+import type { Light, Point, VttScene } from "@lucerna/schema";
+import { distance, pointInPolygon, pointSegmentDistance } from "../geometry.ts";
 import { DEFAULT_TORCH } from "../index.ts";
 import { wallSegments } from "../openings.ts";
 import { createBuilding, WING_HEIGHT, type Area, type Building } from "./building.ts";
 import { createRandom, shuffle, type Random } from "./random.ts";
 import { createRock, ROCK_MIN_SCALE } from "./rock.ts";
-import type { GeneratedLight, GeneratedScene } from "./scene.ts";
-
-export type * from "./scene.ts";
 
 export interface MapOptions {
   /** An integer. The same options always give the same map. */
@@ -22,7 +20,7 @@ export interface MapOptions {
 }
 
 export interface GeneratedMap {
-  scene: GeneratedScene;
+  scene: VttScene;
   /** Centers of five different squares where a character can stand, in pixels. */
   characters: Point[];
 }
@@ -234,7 +232,7 @@ function describeOpening(kind: Building["openings"][number]["kind"]) {
   }
 }
 
-function createLight(id: string, position: Point, random: Random): GeneratedLight {
+function createLight(id: string, position: Point, random: Random): Light {
   const source = LIGHT_SOURCES[random.integer(0, LIGHT_SOURCES.length - 1)] ?? LIGHT_SOURCES[0];
   return { id, position, ...source, confidence: 1 };
 }
