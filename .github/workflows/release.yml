@@ -9,6 +9,11 @@ on:
 
 permissions: {}
 
+# Named, so that it has pipefail: the default one hides a tag refused on the left of a pipe.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   version:
     name: Version
@@ -19,13 +24,11 @@ jobs:
     outputs:
       image: ${{ steps.version.outputs.image }}
       version: ${{ steps.version.outputs.version }}
-      tags: ${{ steps.version.outputs.tags }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: scripts/test-release-tags.sh
       - name: Check the tag
         id: version
         run: |
@@ -86,7 +89,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      contents: read
       packages: write
+    # One at a time, so that two releases cannot move the shared tags in the wrong order.
+    concurrency:
+      group: release-publish
+      cancel-in-progress: false
     services:
       # Joins the two images into one before anything reaches the public registry.
       registry:
@@ -95,7 +103,6 @@ jobs:
     env:
       IMAGE: ${{ needs.version.outputs.image }}
       VERSION: ${{ needs.version.outputs.version }}
-      TAGS: ${{ needs.version.outputs.tags }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -111,13 +118,19 @@ jobs:
           done
           docker buildx imagetools create --tag localhost:5000/lucerna:all \
             localhost:5000/lucerna:amd64 localhost:5000/lucerna:arm64
+      # Only now, to see the versions tagged while this one was being built and checked.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - name: Publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
+          tags=$(scripts/release-tags.sh "$GITHUB_REF_NAME" | sed -n 's/^tags=//p')
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
           names=()
-          for tag in $TAGS; do names+=(--tag "$IMAGE:$tag"); done
+          for tag in $tags; do names+=(--tag "$IMAGE:$tag"); done
           docker buildx imagetools create "${names[@]}" localhost:5000/lucerna:all
           docker buildx imagetools inspect "$IMAGE:$VERSION"
       - name: Log out

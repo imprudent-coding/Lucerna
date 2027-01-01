@@ -46,9 +46,11 @@ Pushing a tag like `v1.2.3` or `v1.2.3-rc.1` runs `release.yml`, which publishes
 - **What is checked is what is published.** The publishing job does not build: it joins the two images in
   a registry of its own and copies the result, so no version has the image of one processor only.
 - **Tags.** The full version, `1.2` and `latest`. A prerelease gets only the full version. `1.2` and
-  `latest` move only forward: running the release of an older version again does not take them back.
-- **Permissions.** Only the publishing job can write packages, with the token of the run. It runs no code
-  of the repository or of its dependencies, apart from the actions and images pinned by digest.
+  `latest` move only forward: the publishing job runs one at a time and chooses the tags just before
+  pushing, from the versions tagged by then. An older version that finishes late, or runs again, does not
+  take them back.
+- **Permissions.** Only the publishing job can write packages, with the token of the run. From the
+  repository it runs only `scripts/release-tags.sh`, and nothing from the dependencies.
 - **No signed provenance.** The attestations of GitHub for public repositories depend on Sigstore, an
   external service. The labels record the version and the commit.
 
@@ -77,4 +79,7 @@ disk, as note 0009 explains.
   image check fails if they differ in more than the image.
 - GitHub makes a new package private. After the first release it must be made public once, in the
   settings of the package, or nobody else can download it.
+- GitHub keeps one publishing job waiting. If a third release arrives meanwhile, the one that waited is
+  cancelled: run it again.
+- If the newest version fails its checks, an older one released after it does not get `latest`.
 - Publishing the same tag again replaces that version.
