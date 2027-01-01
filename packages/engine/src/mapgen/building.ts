@@ -1,4 +1,4 @@
-import type { Point } from "../geometry.ts";
+import type { Point } from "@lucerna/schema";
 import type { Random } from "./random.ts";
 
 /** A rectangle in squares. */
@@ -91,9 +91,14 @@ function createRooms(row: Area, random: Random): Area[] {
 }
 
 /** An opening of one square on a horizontal wall of a room, away from its corners. */
-function doorOn(room: Area, y: number, kind: OpeningKind, random: Random) {
+function doorOn(
+  room: Area,
+  y: number,
+  kind: OpeningKind,
+  random: Random,
+): Building["openings"][number] {
   const x = random.integer(room.left + 1, room.right - 2);
-  return { kind, from: [x, y] as const, to: [x + 1, y] as const };
+  return { kind, from: [x, y], to: [x + 1, y] };
 }
 
 function createWalls(area: Area, rooms: readonly Area[]): Point[][] {

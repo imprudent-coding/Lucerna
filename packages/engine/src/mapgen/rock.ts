@@ -1,4 +1,4 @@
-import type { Point } from "../geometry.ts";
+import type { Point } from "@lucerna/schema";
 import type { Random } from "./random.ts";
 
 export interface RockOptions {
