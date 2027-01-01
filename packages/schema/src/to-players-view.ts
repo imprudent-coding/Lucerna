@@ -3,7 +3,7 @@ import type { Effect, EffectShape } from "./effect.ts";
 import type { GameState } from "./game-state.ts";
 import type { Opening, Point } from "./geometry.ts";
 import type { PlayersView } from "./players-view.ts";
-import { playersOpenings, playersWalls } from "./players-walls.ts";
+import { playersOpenings, toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
 import type { Scene } from "./scene.ts";
 import type { Session } from "./session.ts";
 import { contributesToPartyView, type StatusMarker } from "./status-marker.ts";
@@ -16,8 +16,11 @@ type CreatureView = TableView["creatures"][number];
 /**
  * The only way from the state to the players' screen. Every field is copied by name, never with a
  * spread, so that what is added to the state stays out. The same view always has the same JSON.
+ *
+ * `walls` spares the slowest part when it comes from the same scene geometry. Otherwise it is ignored
+ * and the walls are made again, so those of another scene cannot end up in the view.
  */
-export function toPlayersView(state: GameState): PlayersView {
+export function toPlayersView(state: GameState, walls?: PlayersWalls): PlayersView {
   const { campaign, session } = state;
   const settings = {
     visionMode: session.visionMode,
@@ -57,7 +60,7 @@ export function toPlayersView(state: GameState): PlayersView {
   return {
     stage: "table",
     ...settings,
-    scene: scene && viewScene(scene, state, tokens, visible, shown),
+    scene: scene && viewScene(scene, toPlayersWalls(scene, walls), state, tokens, visible, shown),
     creatures: [...shown.values()].map((creature) =>
       viewCreature(creature, withToken.has(creature.id), campaign.showWounded),
     ),
@@ -95,9 +98,11 @@ function viewTurn({ turn, initiative }: Session, visible: ReadonlySet<string>): 
   const isVisible = ({ creatureId }: { creatureId: string }) => visible.has(creatureId);
   const before = initiative.slice(0, current + 1).findLast(isVisible);
   if (before) return { creatureId: before.creatureId, round: turn.round };
+  // In the first round nobody visible has acted yet: for the players combat has not started.
+  if (turn.round === 1) return undefined;
   // Going back past the top of the order leads to the round before.
   const last = initiative.findLast(isVisible);
-  return last && { creatureId: last.creatureId, round: Math.max(1, turn.round - 1) };
+  return last && { creatureId: last.creatureId, round: turn.round - 1 };
 }
 
 function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolean): CreatureView {
@@ -136,6 +141,7 @@ function viewMarker(marker: StatusMarker): CreatureView["markers"][number] {
 
 function viewScene(
   scene: Scene,
+  walls: PlayersWalls,
   { exploration }: GameState,
   tokens: readonly Token[],
   visible: ReadonlyMap<string, Creature>,
@@ -146,7 +152,7 @@ function viewScene(
     image: { fileId: image.fileId, width: image.width, height: image.height },
     grid: { size: grid.size, offsetX: grid.offsetX, offsetY: grid.offsetY },
     ambientLight: scene.ambientLight,
-    walls: playersWalls(scene).map(([from, to], index) => ({
+    walls: walls.pieces.map(([from, to], index) => ({
       id: `wall-${index}`,
       points: [viewPoint(from), viewPoint(to)],
     })),

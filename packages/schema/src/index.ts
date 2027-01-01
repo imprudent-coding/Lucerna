@@ -107,5 +107,6 @@ export {
   type PlayersServerMessage,
   type PlayersView,
 } from "./players-view.ts";
+export { toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
 export { toPlayersView } from "./to-players-view.ts";
 export * from "./limits.ts";

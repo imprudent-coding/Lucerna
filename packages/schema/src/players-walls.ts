@@ -16,6 +16,14 @@ const SAME_ANGLE = 1e-9;
 /** Vertices that one wall can lose: it only bounds the work on maps drawn to be slow. */
 const MAX_LOST = 100;
 
+/**
+ * Bounds of the same kind on pairs of things, far above any real map. Beyond the first, a secret door
+ * is a wall just as it was drawn; beyond the others, the pieces of wall stay as they were drawn.
+ */
+const MAX_WALLS_BESIDE_DOORS = 200_000;
+const MAX_COMPARISONS = 50_000_000;
+const MAX_CLOSE_PAIRS = 500_000;
+
 interface Geometry {
   walls: readonly Wall[];
   openings: readonly Opening[];
@@ -23,19 +31,44 @@ interface Geometry {
 }
 type VisibleOpening = Exclude<Opening, { type: "secret_door" }>;
 
+/** The walls for the players, with what they were made from. */
+export interface PlayersWalls {
+  readonly source: string;
+  readonly pieces: readonly Segment[];
+}
+
+/**
+ * The slow part of the players' view, which changes only with walls, openings and lights. The server
+ * can keep it and give it to `toPlayersView`. `previous` is returned if it is still right.
+ */
+export function toPlayersWalls(scene: Geometry, previous?: PlayersWalls): PlayersWalls {
+  const source = JSON.stringify([
+    scene.walls.map(({ points }) => points),
+    scene.openings.map(({ type, from, to }) => [type, from, to]),
+    scene.lights.map(({ position }) => position),
+  ]);
+  return previous?.source === source ? previous : { source, pieces: makePieces(scene) };
+}
+
 /**
  * The walls for the players, as straight pieces, with the secret doors turned into wall. Pieces that
  * continue each other become one, whether a secret door is near or not, and the result is sorted.
  */
-export function playersWalls({ walls, openings, lights }: Geometry): Segment[] {
+function makePieces({ walls, openings, lights }: Geometry): Segment[] {
   const drawn = joinAligned(
     walls.flatMap(({ points }) =>
       points.slice(1).map((point, index): Segment => [points[index] ?? point, point]),
     ),
   );
+  let besideDoors = 0;
   const added = openings
     .filter(({ type }) => type === "secret_door")
-    .flatMap(({ from, to }) => fillGaps([from, to], drawn));
+    .flatMap(({ from, to }) => {
+      const door: Segment = [from, to];
+      const walls = drawn.filter((wall) => isBeside(wall, door));
+      besideDoors += walls.length;
+      return besideDoors > MAX_WALLS_BESIDE_DOORS ? [door] : fillGaps(door, walls);
+    });
   return straighten(joinAligned([...drawn, ...added]), openings.filter(isVisible), lights);
 }
 
@@ -74,8 +107,7 @@ function cutOut(stretch: Segment, secret: Segment): Segment[] {
  * The pieces of wall that are missing along a secret door. They go from one wall end to the next, so
  * that they bring no coordinates of their own; the door gives an end only where there is no wall.
  */
-function fillGaps(door: Segment, allWalls: readonly Segment[]): Segment[] {
-  const walls = allWalls.filter((wall) => isBeside(wall, door));
+function fillGaps(door: Segment, walls: readonly Segment[]): Segment[] {
   const along = walls
     .map((wall) => runAlong(door, wall, WALL_TOLERANCE))
     .filter((wall) => wall !== null)
@@ -86,11 +118,18 @@ function fillGaps(door: Segment, allWalls: readonly Segment[]): Segment[] {
     const [first, ...others] = nearestVertices(end, walls);
     return first ? others.map((other): Segment => [first, other]) : [];
   });
+  if (along.length === 0) return [...pieces, closeEnds(door, walls)];
+
   let previous: Alongside | undefined;
-  while (!previous || previous.end < length) {
-    const next = nextAlong(along, previous?.end ?? 0);
-    if (!previous && !next) return [...pieces, closeEnds(door, walls)];
-    if (!next) break;
+  let index = 0;
+  while (index < along.length && (previous?.end ?? 0) < length) {
+    // Of the walls that start before the point reached, the one that goes farthest, or the next one.
+    const reached = previous?.end ?? 0;
+    let next = along[index++];
+    for (let wall = along[index]; wall && wall.start <= reached; wall = along[++index]) {
+      if (!next || wall.end > next.end) next = wall;
+    }
+    if (!next || next.end <= reached) continue;
     if (previous) {
       if (!touch(previous.segment, next.segment)) pieces.push([previous.last, next.first]);
     } else if (next.start > 0) {
@@ -110,22 +149,12 @@ function fillGaps(door: Segment, allWalls: readonly Segment[]): Segment[] {
 
 /** A quick test on the rectangles around them, as most walls are far from the door. */
 function isBeside([a, b]: Segment, [c, d]: Segment): boolean {
-  return ([0, 1] as const).every(
-    (axis) =>
-      Math.max(a[axis], b[axis]) >= Math.min(c[axis], d[axis]) - WALL_TOLERANCE &&
-      Math.min(a[axis], b[axis]) <= Math.max(c[axis], d[axis]) + WALL_TOLERANCE,
+  return (
+    Math.max(a[0], b[0]) >= Math.min(c[0], d[0]) - WALL_TOLERANCE &&
+    Math.min(a[0], b[0]) <= Math.max(c[0], d[0]) + WALL_TOLERANCE &&
+    Math.max(a[1], b[1]) >= Math.min(c[1], d[1]) - WALL_TOLERANCE &&
+    Math.min(a[1], b[1]) <= Math.max(c[1], d[1]) + WALL_TOLERANCE
   );
-}
-
-/** Of the walls that start before `reached` the one that goes farthest beyond it, or the next one. */
-function nextAlong(walls: readonly Alongside[], reached: number): Alongside | undefined {
-  let best: Alongside | undefined;
-  for (const wall of walls) {
-    if (wall.end <= reached) continue;
-    if (wall.start > reached) return best ?? wall;
-    if (!best || wall.end > best.end) best = wall;
-  }
-  return best;
 }
 
 function closeEnds([from, to]: Segment, walls: readonly Segment[]): Segment {
@@ -258,20 +287,23 @@ function straighten(
   openings: readonly VisibleOpening[],
   lights: readonly Light[],
 ): Segment[] {
+  const touching = findTouching(pieces);
+  if (!touching) return [...pieces];
   const keyOf = (point: Point) => point.join();
   /** The current pieces, each with the vertices it has lost. */
   const current = new Map<Segment, readonly Point[]>(pieces.map((piece) => [piece, []]));
   const atVertex = new Map<string, Segment[]>();
   for (const piece of pieces) {
     for (const point of piece) {
-      atVertex.set(keyOf(point), [...(atVertex.get(keyOf(point)) ?? []), piece]);
+      const others = atVertex.get(keyOf(point));
+      if (others) others.push(piece);
+      else atVertex.set(keyOf(point), [piece]);
     }
   }
   const replaceAt = (point: Point, old: Segment, joined: Segment) => {
     const others = atVertex.get(keyOf(point)) ?? [];
     atVertex.set(keyOf(point), [...others.filter((piece) => piece !== old), joined]);
   };
-  const touching = findTouching(pieces);
   const openingEnds = openings.flatMap(({ from, to }) => [from, to]);
 
   for (const vertex of pieces.flat()) {
@@ -311,16 +343,20 @@ function straighten(
   return [...current.keys()].sort(comparePieces);
 }
 
-/** What each piece touches. The pieces are sorted, so the first point of each is the leftmost. */
-function findTouching(pieces: readonly Segment[]): Map<Segment, Set<Segment>> {
+/** What each piece touches, or null if it takes too long. The pieces are sorted, so the first point of each is the leftmost. */
+function findTouching(pieces: readonly Segment[]): Map<Segment, Set<Segment>> | null {
   const touching = new Map(pieces.map((piece) => [piece, new Set<Segment>()]));
+  let comparisons = 0;
+  let closePairs = 0;
   for (const [index, a] of pieces.entries()) {
     const top = Math.min(a[0][1], a[1][1]) - TOUCHING;
     const bottom = Math.max(a[0][1], a[1][1]) + TOUCHING;
     for (let next = index + 1; next < pieces.length; next++) {
       const b = pieces[next];
       if (!b || b[0][0] > a[1][0] + TOUCHING) break;
+      if (++comparisons > MAX_COMPARISONS) return null;
       if (Math.max(b[0][1], b[1][1]) < top || Math.min(b[0][1], b[1][1]) > bottom) continue;
+      if (++closePairs > MAX_CLOSE_PAIRS) return null;
       if (!touch(a, b)) continue;
       touching.get(a)?.add(b);
       touching.get(b)?.add(a);

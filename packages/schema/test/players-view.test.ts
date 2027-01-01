@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   playersServerMessageSchema,
   toPlayersView,
+  toPlayersWalls,
   type GameState,
   type Opening,
   type PlayersView,
@@ -364,16 +365,63 @@ describe("secret doors", () => {
     ]); // prettier-ignore
   });
 
-  test("the largest map is converted in reasonable time", () => {
-    const line = (row: number): Line =>
-      Array.from({ length: 5_000 }, (_, index) => [index, row * 20 + (index % 2) * 9]);
-    const secrets = Array.from({ length: 200 }, (_, index) =>
-      secretDoor([index * 20 + 0.5, 13], [index * 20 + 0.5, 16]),
+  describe("the largest maps take a few seconds at most", () => {
+    const many = (length: number, at: (index: number) => Point): Line =>
+      Array.from({ length }, (_, index) => at(index));
+    const rows = (at: (index: number, row: number) => Point): Line[] =>
+      Array.from({ length: 10 }, (_, row) => many(5_000, (index) => at(index, row)));
+    const inBand = (index: number, row: number): Point => [
+      (index % 2) * 9 + row / 10,
+      (index * 7) % 300,
+    ];
+
+    test.each<[string, Line[], Opening[]]>([
+      ["zigzags", rows((index, row) => [index / 15, row * 20 + (index % 2) * 9]), []],
+      ["a narrow vertical band", rows(inBand), []],
+      ["a fine vertical line", rows((index, row) => [row * 20 + (index % 2), index / 20]), []],
+      ["a star", rows((index, row) => (index % 2 ? [150, 150] : [index / 20, row * 20])), []],
+      [
+        "small steps along a secret door",
+        rows((index, row) => [index / 15 + row / 150, 50 + (index % 2) / 50]),
+        [secretDoor([0, 50], [330, 50])],
+      ],
+      [
+        "a band full of secret doors",
+        rows(inBand),
+        Array.from({ length: 1_000 }, (_, index) => ({
+          ...secretDoor([0, (index * 3) % 300], [9, (index * 7) % 300]),
+          id: `s${index}`,
+        })),
+      ],
+    ])(
+      "%s",
+      (_, lines, openings) => {
+        const state = withMap(lines, openings);
+        const start = performance.now();
+        expect(tableOf(state).scene?.walls.length).toBeGreaterThan(0);
+        expect(performance.now() - start).toBeLessThan(10_000);
+      },
+      30_000,
     );
-    const state = withMap(Array.from({ length: 10 }, (_, row) => line(row)), secrets); // prettier-ignore
-    const start = performance.now();
-    expect(tableOf(state).scene?.walls).toHaveLength(10 * 4_999 + 200);
-    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  describe("walls made once", () => {
+    test("give the same view, and are kept until the geometry changes", () => {
+      const state = withMap([left, right, side], [secretDoor([100, 50], [130, 50]), door]);
+      const walls = toPlayersWalls(sceneOf(state));
+      expect(toPlayersView(state, walls)).toEqual(toPlayersView(state));
+      for (const token of state.tokens) token.position = [1, 1];
+      sceneOf(state).openings = [secretDoor([100, 50], [130, 50]), { ...door, state: "open" }];
+      expect(toPlayersWalls(sceneOf(state), walls)).toBe(walls);
+      sceneOf(state).walls.pop();
+      expect(toPlayersWalls(sceneOf(state), walls)).not.toBe(walls);
+    });
+
+    test("for another scene are ignored", () => {
+      const walls = toPlayersWalls(sceneOf(withMap([long], [])));
+      const state = withMap([side], []);
+      expect(toPlayersView(state, walls)).toEqual(toPlayersView(state));
+    });
   });
 });
 
@@ -405,10 +453,21 @@ describe("creatures", () => {
       [1, 5, "hero", 5],
       [2, 5, "hero", 5],
       [3, 5, "guard", 5],
-      [0, 1, "guard", 1],
+      [0, 2, "guard", 1],
     ])("place %i of round %i is shown as %s, round %i", (place, round, creatureId, shown) => {
       expect(tableOf(turnOf(place, round)).turn).toEqual({ creatureId, round: shown });
     });
+  });
+
+  test("combat that starts on a hidden creature has not started for the players", () => {
+    const state = richState();
+    const first = state.session.initiative[0]?.creatureId ?? "";
+    delete state.session.turn;
+    const before = serialize(state);
+    state.session.turn = { round: 1, creatureId: first };
+    expect(serialize(state)).toBe(before);
+    state.session.turn.creatureId = "hero";
+    expect(tableOf(state).turn).toEqual({ creatureId: "hero", round: 1 });
   });
 
   test("a character whose only token is hidden stays out, whatever scene is shown", () => {

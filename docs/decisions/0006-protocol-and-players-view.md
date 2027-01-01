@@ -63,11 +63,11 @@ tokens of every scene. If the scene to show is missing from the state, no creatu
 Everything about hidden creatures is left out: tokens, records, places in the order, attached effects.
 
 **Turn.** While a hidden creature acts, the view keeps the turn on the visible creature before it in
-the order, with the round it had then: one less if that is past the top of the order, and never below
-
-1. So passing the turn to a hidden creature changes nothing in the view. If nobody in the order is
-   visible there is no turn, as outside combat. It is computed from the current state alone, in one
-   function, `viewTurn`. At the table, a turn that seems long can still raise a suspicion.
+the order, with the round it had then: one less if that is past the top of the order. So passing the
+turn to a hidden creature changes nothing in the view. In the first round, if no visible creature comes
+before the hidden one, there is no turn, as before combat; the same if nobody in the order is visible.
+It is computed from the current state alone, in one function, `viewTurn`. At the table, a turn that
+seems long can still raise a suspicion.
 
 **Creatures** have id, name, kind, active image, visible markers and two conditional fields. `sight`, with
 the range of darkvision, is there only for characters with a token that contribute to the party view:
@@ -97,6 +97,15 @@ side.
 
 Where a door or a window overlaps a secret door, the secret door wins, as in the stored scene: the view
 has only the part beside it, if it is wider than 4 pixels. Refusing such a scene would have made valid files of version 1 invalid.
+
+**Cost.** Making the walls is the slowest part of the view, and most changes do not touch them. The server
+keeps the result of `toPlayersWalls(scene, previous)` for each table and gives it to `toPlayersView`. It
+carries the geometry it was made from, and the view ignores it if that is not the geometry of the
+scene shown, so walls of another scene, or old ones, cannot be sent: at worst they are made again.
+
+The work on a hostile map is bounded, so that it takes seconds and not minutes. Beyond 200,000 walls
+beside secret doors, a secret door is a wall as drawn; beyond 50 million comparisons or 500,000
+close pairs, pieces are joined only if exactly on one line. No real map comes near these numbers.
 
 **Tips** of the scene in `session.sceneId` are shown under the curtain, because the GM wrote them for
 that moment. Only their text is sent, without the scene or the scope.
