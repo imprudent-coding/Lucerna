@@ -107,6 +107,38 @@ expect "answer to the hello, after creating the administrator" welcome "$(in_con
   });
 ')"
 
+# A map goes through the image library and comes back from the volume.
+expect "format and size of an uploaded map" "201 200 image/jpeg 33x20 ffd8ff" "$(in_container node -e '
+  const zlib = require("node:zlib");
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const size = Buffer.alloc(4), sum = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    sum.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([size, body, sum]);
+  };
+  const header = Buffer.from([0, 0, 0, 33, 0, 0, 0, 20, 8, 0, 0, 0, 0]);
+  const map = Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", header),
+    chunk("IDAT", zlib.deflateSync(Buffer.alloc(34 * 20))), chunk("IEND", Buffer.alloc(0)),
+  ]);
+  const address = "http://127.0.0.1:3000/api";
+  const headers = { Origin: "http://127.0.0.1:3000" };
+  const send = (path, body) => fetch(address + path, { method: "POST", headers, body });
+  (async () => {
+    const login = await send("/login", JSON.stringify({ name: "Test", password: "only for this test" }));
+    headers.Cookie = login.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+    const { campaign } = await (await send("/campaigns", JSON.stringify({ name: "Test" }))).json();
+    const images = `/campaigns/${campaign.id}/images`;
+    const upload = await send(`${images}?kind=map&name=map.png`, map);
+    const { image } = await upload.json();
+    const served = await fetch(`${address}${images}/${image.id}`, { headers });
+    const start = Buffer.from(await served.arrayBuffer()).subarray(0, 3).toString("hex");
+    console.log(upload.status, served.status, served.headers.get("content-type"),
+      `${image.width}x${image.height}`, start);
+  })().catch((error) => console.log(String(error)));
+')"
+
 # As root, because `find` fails if it cannot read a folder: an empty answer is never a mistake.
 find_in_image() {
   docker run --rm --name "$project-files" --network none --user 0 --entrypoint find "$image" "$@"
@@ -124,6 +156,9 @@ unwanted=$(find_in_image /app -name node_modules -prune -o \( ! -type d -o -empt
 [ -z "$unwanted" ] || fail "unexpected files in /app: $unwanted"
 in_container grep -q '^## ws ' /app/licenses/server.md || fail "no notice for ws"
 in_container grep -q '^## react ' /app/licenses/web.md || fail "no notice for react"
+# The terms of libvips and of the libraries inside it, listed in its README.md.
+in_container sh -c 'grep -q LGPLv3 /app/apps/server/node_modules/@img/sharp-libvips-*/README.md &&
+  test -s /usr/share/common-licenses/LGPL-3' || fail "no license for libvips"
 ok "only what runs, with the licenses"
 
 id=$(installation_id)
