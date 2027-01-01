@@ -1,0 +1,25 @@
+.preview-notice {
+  margin: 0 0 0.75rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.preview-pages {
+  padding: 0;
+  list-style: none;
+}
+
+.preview-pages p {
+  margin: 0 0 1rem;
+  color: var(--muted);
+}
+
+.preview-zoom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

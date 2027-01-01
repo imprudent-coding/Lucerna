@@ -25,7 +25,7 @@ const ARROWS: Partial<Record<string, readonly [x: number, y: number]>> = {
 };
 
 /** Shows the light and vision engine on a generated map. It is not part of the game. */
-export default function DemoPage() {
+export default function DemoPage({ homeHref = "/" }: { homeHref?: string }) {
   const { t, i18n } = useTranslation();
   const id = useId();
   const [seed, setSeed] = useState(() => readSeed(window.location.search));
@@ -64,7 +64,7 @@ export default function DemoPage() {
   return (
     <div className="demo">
       <header>
-        <a href="/">{t("demo.back")}</a>
+        <a href={homeHref}>{t("demo.back")}</a>
         <LanguageSwitch />
       </header>
       <main>
