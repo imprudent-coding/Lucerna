@@ -73,15 +73,3 @@ a {
   background: var(--accent);
   color: var(--background);
 }
-
-.server-status {
-  color: var(--muted);
-}
-
-.server-status[data-status="reachable"] {
-  color: var(--text);
-}
-
-.server-status[data-status="unreachable"] {
-  color: var(--bad);
-}

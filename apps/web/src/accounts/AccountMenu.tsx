@@ -3,9 +3,10 @@ import { useTranslation } from "react-i18next";
 import { useBackend } from "../backend/context.tsx";
 import { MenuButton } from "../components/menu.tsx";
 import { useNotify } from "../components/notifications.tsx";
+import { navigate } from "../routes.ts";
 import { useSession, useUser } from "./session.tsx";
 
-/** The language and the logout, in the corner of every page of the GM. */
+/** What users do with their own account, in the corner of every page of the GM. */
 export function AccountMenu() {
   const { t, i18n } = useTranslation();
   const { requests } = useBackend();
@@ -24,6 +25,10 @@ export function AccountMenu() {
     <MenuButton
       label={t("account.menu", { name: user.name })}
       items={[
+        { label: t("settings.title"), onSelect: () => navigate({ page: "settings" }) },
+        ...(user.role === "administrator"
+          ? [{ label: t("users.title"), onSelect: () => navigate({ page: "users" }) }]
+          : []),
         ...languageSchema.options.map((language) => ({
           label: t("language.name", { lng: language }),
           isChecked: i18n.language === language,

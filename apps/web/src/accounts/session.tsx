@@ -21,15 +21,21 @@ type SessionState =
   | { status: "failed"; error: BackendError }
   /** There is no administrator yet. */
   | { status: "setup"; isConfigured: boolean }
-  /** `isLeaving` after a logout, which does not come back to the same page. */
-  | { status: "logged_out"; isLeaving: boolean }
-  | { status: "logged_in"; user: PublicUser };
+  /**
+   * `left` after a logout, which does not come back to the same page, and `ended` if the login ended
+   * by itself.
+   */
+  | { status: "logged_out"; reason: "none" | "left" | "ended" }
+  /** `isLeaving` during a logout. */
+  | { status: "logged_in"; user: PublicUser; isLeaving?: boolean };
 
 interface Session {
   state: Exclude<SessionState, { status: "loading" | "failed" }>;
   /** After a login, or when the current user changed. */
   setUser: (user: PublicUser) => void;
-  logOut: () => Promise<Result>;
+  logOut: (where?: "here" | "everywhere") => Promise<Result>;
+  /** Asks the server again. */
+  reload: () => void;
 }
 
 const SessionContext = createContext<Session | null>(null);
@@ -79,7 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if ("configured" in result) setState({ status: "setup", isConfigured: result.configured });
       else if (!result.ok) setState({ status: "failed", error: result.error });
       else if (result.value) setUser(result.value);
-      else setState({ status: "logged_out", isLeaving: false });
+      else setState({ status: "logged_out", reason: "none" });
     });
     return () => {
       isCurrent = false;
@@ -87,41 +93,62 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [requests, setUser, attempt]);
 
   useEffect(
-    () => backend.onSessionEnd(() => setState({ status: "logged_out", isLeaving: false })),
+    () =>
+      backend.onSessionEnd(() => {
+        setState((current) =>
+          // A logout also closes the tables, which then say that the login ended.
+          current.status === "logged_in" && !current.isLeaving
+            ? { status: "logged_out", reason: "ended" }
+            : current,
+        );
+      }),
     [backend],
   );
 
-  const isLeaving = state.status === "logged_out" && state.isLeaving;
+  const isLeaving = state.status === "logged_out" && state.reason === "left";
   useEffect(() => {
     if (!isLeaving) return;
     // The user is on the login page now, and can open any address from there.
-    const forget = () => setState({ status: "logged_out", isLeaving: false });
+    const forget = () => setState({ status: "logged_out", reason: "none" });
     window.addEventListener("hashchange", forget, { once: true });
     return () => window.removeEventListener("hashchange", forget);
   }, [isLeaving]);
 
-  const logOut = useCallback(async () => {
-    const result = await requests.logOut();
-    if (result.ok) setState({ status: "logged_out", isLeaving: true });
-    return result;
-  }, [requests]);
+  const logOut = useCallback(
+    async (where: "here" | "everywhere" = "here"): Promise<Result> => {
+      const setIsLeaving = (isLeaving: boolean) =>
+        setState((current) =>
+          current.status === "logged_in" ? { ...current, isLeaving } : current,
+        );
+      setIsLeaving(true);
+      const result = await (where === "here" ? requests.logOut() : requests.logOutEverywhere());
+      // Without a login there is nothing left to do.
+      if (!result.ok && result.error.code !== "not_signed_in") {
+        setIsLeaving(false);
+        return result;
+      }
+      setState({ status: "logged_out", reason: "left" });
+      return { ok: true, value: undefined };
+    },
+    [requests],
+  );
+  const reload = useCallback(() => {
+    setState({ status: "loading" });
+    setAttempt((attempt) => attempt + 1);
+  }, []);
 
   const session = useMemo(
     () =>
-      state.status === "loading" || state.status === "failed" ? null : { state, setUser, logOut },
-    [state, setUser, logOut],
+      state.status === "loading" || state.status === "failed"
+        ? null
+        : { state, setUser, logOut, reload },
+    [state, setUser, logOut, reload],
   );
 
   if (state.status === "failed") {
     return (
       <ErrorPage title={t("page.unavailable.title")} message={errorText(state.error)}>
-        <Button
-          kind="primary"
-          onClick={() => {
-            setState({ status: "loading" });
-            setAttempt(attempt + 1);
-          }}
-        >
+        <Button kind="primary" onClick={reload}>
           {t("common.retry")}
         </Button>
       </ErrorPage>

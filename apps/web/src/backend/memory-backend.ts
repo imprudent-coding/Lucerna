@@ -1,5 +1,6 @@
 import {
   campaignSchema,
+  campaignSummarySchema,
   canSend,
   changeOwnAccountRequestSchema,
   changeOwnPasswordRequestSchema,
@@ -9,7 +10,6 @@ import {
   loginRequestSchema,
   parseCommand,
   parseEntity,
-  renameCampaignRequestSchema,
   sessionSchema,
   setPasswordRequestSchema,
   setupRequestSchema,
@@ -70,6 +70,10 @@ function validate<Entity extends object>(
   const { errors, truncated } = result;
   return fail({ code: "invalid_message", params: { errors, truncated } });
 }
+
+const changeCampaignRequestSchema = campaignSummarySchema
+  .pick({ name: true, distanceUnit: true })
+  .partial();
 
 const LOST: BackendError = { code: "connection_lost", params: {} };
 const NO_LOGIN: BackendError = { code: "not_signed_in", params: {} };
@@ -264,13 +268,17 @@ export function createMemoryBackend(
         data.tables = [...data.tables, state];
         return succeed(summary(state.campaign));
       }),
-    renameCampaign: (id, input) =>
+    changeCampaign: (id, input) =>
       request("gm", () => {
-        const body = validate(renameCampaignRequestSchema, input);
+        const body = validate(changeCampaignRequestSchema, input);
         if (!body.ok) return body;
         const state = ownTable(id);
         if (!state) return notFound("campaign", id);
-        const campaign = { ...state.campaign, name: body.value.name };
+        const campaign = {
+          ...state.campaign,
+          name: body.value.name ?? state.campaign.name,
+          distanceUnit: body.value.distanceUnit ?? state.campaign.distanceUnit,
+        };
         replaceTable({ ...state, campaign });
         return succeed(summary(campaign));
       }),
@@ -282,7 +290,7 @@ export function createMemoryBackend(
         return succeed(undefined);
       }),
 
-    uploadImage: (campaignId, file, { onProgress, signal } = {}) =>
+    uploadImage: (campaignId, _kind, file, { onProgress, signal } = {}) =>
       request("gm", async () => {
         if (!ownTable(campaignId)) return notFound("campaign", campaignId);
         onProgress?.(0);

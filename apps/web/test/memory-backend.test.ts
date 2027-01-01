@@ -75,7 +75,7 @@ test("the players' table has nothing private, and is silent about private change
   const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
   await open(gm);
   const { listener } = await open(players);
-  const upload = valueOf(await backend.requests.uploadImage("sample", new Blob(["next"])));
+  const upload = valueOf(await backend.requests.uploadImage("sample", "map", new Blob(["next"])));
 
   const text = JSON.stringify(players.getSnapshot());
   expect(text).toContain("Mira");
@@ -191,9 +191,15 @@ test("a player has no campaigns", async () => {
 test("a new campaign takes an uploaded image as its first scene", async () => {
   const { backend, requests } = await setUp();
   const { id } = valueOf(await requests.createCampaign({ name: "New", distanceUnit: "feet" }));
-  expect(valueOf(await requests.renameCampaign(id, { name: "Newer" })).name).toBe("Newer");
+  expect(valueOf(await requests.changeCampaign(id, { name: "Newer" }))).toEqual({
+    id,
+    name: "Newer",
+    distanceUnit: "feet",
+  });
+  const inMetres = valueOf(await requests.changeCampaign(id, { distanceUnit: "metres" }));
+  expect(inMetres).toMatchObject({ name: "Newer", distanceUnit: "metres" });
   const onProgress = vi.fn();
-  const image = valueOf(await requests.uploadImage(id, new Blob(["x"]), { onProgress }));
+  const image = valueOf(await requests.uploadImage(id, "map", new Blob(["x"]), { onProgress }));
   expect(onProgress).toHaveBeenLastCalledWith(1);
   const table = backend.openGmTable(id);
   await open(table);
@@ -211,7 +217,7 @@ test("an upload can be cancelled or refused", async () => {
   const { data, requests } = await setUp();
   const file = new Blob(["x"]);
   const signal = AbortSignal.abort();
-  expect(codeOf(await requests.uploadImage("sample", file, { signal }))).toBe("cancelled");
+  expect(codeOf(await requests.uploadImage("sample", "map", file, { signal }))).toBe("cancelled");
   const other = createMemoryBackend(data, () => Promise.reject(new Error("not an image")));
-  expect(codeOf(await other.requests.uploadImage("sample", file))).toBe("unsupported_image");
+  expect(codeOf(await other.requests.uploadImage("sample", "map", file))).toBe("unsupported_image");
 });

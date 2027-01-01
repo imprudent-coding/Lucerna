@@ -6,8 +6,12 @@ const table: Route = { page: "table", campaignId: "c1" };
 test.each<Route>([
   { page: "login" },
   { page: "login", next: table },
+  { page: "login", next: { page: "users" } },
+  { page: "login", next: { page: "settings" } },
   { page: "setup" },
   { page: "campaigns" },
+  { page: "users" },
+  { page: "settings" },
   table,
   { page: "players", key: "aB_-9" },
   { page: "not_found" },

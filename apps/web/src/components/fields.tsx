@@ -1,4 +1,6 @@
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@lucerna/schema";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 interface FieldProps {
   label: string;
@@ -141,4 +143,35 @@ export function Select<Value extends string>({
       )}
     </Field>
   );
+}
+
+/** With a box to check what was typed, as nobody can recover a password. */
+export function PasswordField(props: Omit<ComponentProps<typeof TextField>, "type">) {
+  const { t } = useTranslation();
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <div className="password-field">
+      <TextField
+        {...props}
+        type={isShown ? "text" : "password"}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <label>
+        <input
+          type="checkbox"
+          checked={isShown}
+          onChange={(event) => setIsShown(event.target.checked)}
+        />
+        {t("form.showPassword")}
+      </label>
+    </div>
+  );
+}
+
+/** Says the rules before they are broken. */
+export function NewPasswordField(props: ComponentProps<typeof PasswordField>) {
+  const { t } = useTranslation();
+  const hint = t("form.passwordRules", { min: MIN_PASSWORD_LENGTH, max: MAX_PASSWORD_LENGTH });
+  return <PasswordField hint={hint} autoComplete="new-password" required {...props} />;
 }

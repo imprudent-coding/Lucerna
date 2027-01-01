@@ -7,6 +7,8 @@ export type Route =
   | { page: "login"; next?: Route }
   | { page: "setup" }
   | { page: "campaigns" }
+  | { page: "users" }
+  | { page: "settings" }
   | { page: "table"; campaignId: string }
   /** The key of the players' screen is a secret. */
   | { page: "players"; key: string }
@@ -29,26 +31,38 @@ export function parseRoute(hash: string): Route {
       return { page: "campaigns" };
     case "setup":
       return { page: "setup" };
+    case "users":
+      return { page: "users" };
+    case "settings":
+      return { page: "settings" };
     case "login": {
       const next = new URLSearchParams(query).get("next");
       const route = next === null ? undefined : parseRoute(next);
-      return route?.page === "table" ? { page: "login", next: route } : { page: "login" };
+      return route && canFollowLogin(route) ? { page: "login", next: route } : { page: "login" };
     }
     default:
       return { page: "not_found" };
   }
 }
 
+/** The campaigns are where a login leads without `next`. */
+const canFollowLogin = ({ page }: Route) =>
+  page === "table" || page === "users" || page === "settings";
+
 export function hrefOf(route: Route): string {
   switch (route.page) {
     case "login":
-      return route.next
+      return route.next && canFollowLogin(route.next)
         ? `#/login?${new URLSearchParams({ next: hrefOf(route.next).slice(1) }).toString()}`
         : "#/login";
     case "setup":
       return "#/setup";
     case "campaigns":
       return "#/campaigns";
+    case "users":
+      return "#/users";
+    case "settings":
+      return "#/settings";
     case "table":
       return `#/campaigns/${route.campaignId}`;
     case "players":

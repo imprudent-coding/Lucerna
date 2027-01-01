@@ -8,12 +8,13 @@ import type {
   Command,
   CreateCampaignRequest,
   CreateUserRequest,
+  DistanceUnit,
+  ImageKind,
   ImageSize,
   LoginRequest,
   PlayersView,
   ProtocolError,
   PublicUser,
-  RenameCampaignRequest,
   SetPasswordRequest,
   SetupRequest,
   SetupStatus,
@@ -28,13 +29,19 @@ import type { ImageSource } from "../rendering/map-view.ts";
 interface ClientError {
   code:
     /** There was no answer, so it is not known whether the request had an effect. */
-    "connection_lost" | "cancelled" | "link_not_valid" | "unsupported_image";
+    "connection_lost" | "cancelled" | "link_not_valid";
   params: Record<string, never>;
 }
 
 export type BackendError = ApiError | ProtocolError | ClientError;
 
 export type Result<Value = void> = { ok: true; value: Value } | { ok: false; error: BackendError };
+
+/** At least one of them. */
+export interface ChangeCampaignRequest {
+  name?: string;
+  distanceUnit?: DistanceUnit;
+}
 
 export interface UploadedImage extends ImageSize {
   readonly id: string;
@@ -68,14 +75,16 @@ export interface Requests {
   /** Those of the current user. */
   listCampaigns(): Promise<Result<CampaignsResponse>>;
   createCampaign(input: CreateCampaignRequest): Promise<Result<CampaignSummary>>;
-  renameCampaign(id: string, input: RenameCampaignRequest): Promise<Result<CampaignSummary>>;
+  changeCampaign(id: string, changes: ChangeCampaignRequest): Promise<Result<CampaignSummary>>;
   deleteCampaign(id: string): Promise<Result>;
 
   uploadImage(
     campaignId: string,
+    kind: ImageKind,
+    /** A `File` gives its name too, which can suggest the grid. */
     file: Blob,
     options?: {
-      /** From 0 to 1. */
+      /** The part that was sent, from 0 to 1. The conversion on the server comes after it. */
       onProgress?: (progress: number) => void;
       signal?: AbortSignal;
     },

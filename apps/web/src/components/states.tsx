@@ -1,6 +1,8 @@
 import { Component, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { Result } from "../backend/backend.ts";
 import { Button } from "./buttons.tsx";
+import { useErrorText } from "./error-text.ts";
 import { Page } from "./page.tsx";
 
 export function Loading() {
@@ -9,6 +11,28 @@ export function Loading() {
     <p className="loading" role="status">
       {t("common.loading")}
     </p>
+  );
+}
+
+/** What was asked with `useLoaded`, or why there is none. */
+export function Loaded<Value>({
+  result,
+  onRetry,
+  children,
+}: {
+  result: Result<Value> | null;
+  onRetry: () => void;
+  children: (value: Value) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const errorText = useErrorText();
+  if (!result) return <Loading />;
+  if (result.ok) return children(result.value);
+  return (
+    <div className="actions">
+      <p role="alert">{errorText(result.error)}</p>
+      <Button onClick={onRetry}>{t("common.retry")}</Button>
+    </div>
   );
 }
 

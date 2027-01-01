@@ -1,5 +1,5 @@
 /**
- * Measures the production build of the demo page in Chromium, with real pointer events.
+ * Measures the demo page of the built preview in Chromium, with real pointer events.
  *
  *   PLAYWRIGHT_PATH=/path/to/node_modules/playwright pnpm --filter @lucerna/web measure:demo
  *
@@ -104,7 +104,7 @@ const start = world.views[0]?.creature.position;
 if (!start) throw new Error("The map has no characters");
 
 const server = await preview({
-  root: path.resolve(import.meta.dirname, ".."),
+  configFile: path.resolve(import.meta.dirname, "../vite.preview.config.ts"),
   preview: { port: 0, host: "127.0.0.1" },
 });
 const address = server.httpServer.address();
@@ -112,7 +112,7 @@ if (address === null || typeof address === "string") throw new Error("The server
 const browser = await loadPlaywright().chromium.launch({ headless: !process.env.HEADED });
 try {
   const page = await browser.newPage({ viewport: WINDOW, locale: "en" });
-  await page.goto(`http://127.0.0.1:${address.port}/demo?seed=${SEED}`);
+  await page.goto(`http://127.0.0.1:${address.port}${server.config.base}demo/?seed=${SEED}`);
   await page.waitForSelector(".demo-canvas canvas");
   await page.waitForSelector(".demo-canvas p", { state: "detached" });
   for (let i = 1; i <= world.views.length; i++) {
