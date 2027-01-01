@@ -14,6 +14,7 @@ export const gameStateSchema = z.strictObject({
   session: sessionSchema,
   /** The one in `session.sceneId`. */
   scene: sceneSchema.optional(),
+  /** On all the scenes of the campaign: they tell which characters are hidden. */
   tokens: z.array(tokenSchema),
   /** All those of the campaign. */
   creatures: z.array(creatureSchema),

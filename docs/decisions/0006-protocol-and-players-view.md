@@ -57,13 +57,17 @@ writes it in both files. The view has three stages:
 | `table`   | Scene, creatures, turn order, current turn                                         |
 
 **Visible creatures.** A creature is visible if one of its tokens on the scene is not hidden. Without
-any token there, a character is visible and a monster is not, because the GM may have put an ambush in
-the turn order before placing it. Everything about the others is left out: tokens, records, places in
-the order, attached effects.
+any token there, a monster is hidden, because the GM may have put an ambush in the turn order before
+placing it, and so is a character with a hidden token on another scene. For this the state has the
+tokens of every scene. If the scene to show is missing from the state, no creature is sent.
+Everything about hidden creatures is left out: tokens, records, places in the order, attached effects.
 
-**Turn.** When a hidden creature acts, the turn is only `none_visible`. The round is left out too: if it
-advanced between two hidden turns, it would tell that they are at least two. If nobody in the order is
-visible there is no turn at all, as outside combat.
+**Turn.** While a hidden creature acts, the view keeps the turn on the visible creature before it in
+the order, with the round it had then: one less if that is past the top of the order, and never below
+
+1. So passing the turn to a hidden creature changes nothing in the view. If nobody in the order is
+   visible there is no turn, as outside combat. It is computed from the current state alone, in one
+   function, `viewTurn`. At the table, a turn that seems long can still raise a suspicion.
 
 **Creatures** have id, name, kind, active image, visible markers and two conditional fields. `sight`, with
 the range of darkvision, is there only for characters with a token that contribute to the party view:
@@ -74,16 +78,25 @@ Durations, death saves and ids of markers are left out, since the screen shows i
 A `blinded` marker for the GM only still removes `sight`. The effect is what the GM asked for, and the
 marker itself is not sent.
 
-**Secret doors.** The view has walls that are whole under the openings, as in the stored scene, and a list
-of doors and windows that the client cuts out of them. So a secret door on a wall is simply left out, and
-the wall is already there. One in a gap becomes a piece of wall, and its ends move to the wall ends
-within 2 pixels, or light would show the crack.
+**Secret doors.** The view has walls that are whole under the openings, as in the stored scene, and a
+list of doors and windows that the client cuts out of them. So a secret door on a wall is left out, and
+the wall is already there. Where the walls under it leave a gap, or a crack of any width, a piece of
+wall goes from one wall end to the other. Where the door ends with no wall, its end moves to a wall end
+within 2 pixels. If there is only the side of a wall, it moves by whole pixels until it crosses it,
+because the exact point on a slanted wall would have telling decimals.
 
-Then all walls, not only those near a secret door, are split into straight pieces; pieces that continue or
-overlap each other are joined, and the result is sorted by coordinates. It depends only on where there
-is wall, so order, count and split points say nothing about how a stretch was made. Ids are
-made from the position in this list, and likewise for openings, lights and zones, as the stored ids are
-free text.
+Then all walls, not only those near a secret door, are split into straight pieces. Pieces that continue
+or overlap each other are joined, and so are two pieces that meet at a vertex within 2 pixels of the
+line between their other ends, as when a slanted wall was drawn in parts on whole pixels. The result is
+sorted by coordinates. Ids are made from the position in this list, and likewise for openings, lights
+and zones, as the stored ids are free text.
+
+Joining can move a wall by up to 2 pixels. It does not happen if another wall would come off, if a door
+or a window would no longer lie on the wall, or if a light is within 2 pixels of it and could change
+side.
+
+Where a door or a window overlaps a secret door, the secret door wins, as in the stored scene: the view
+has only the part beside it, if it is wider than 4 pixels. Refusing such a scene would have made valid files of version 1 invalid.
 
 **Tips** of the scene in `session.sceneId` are shown under the curtain, because the GM wrote them for
 that moment. Only their text is sent, without the scene or the scope.
@@ -103,8 +116,16 @@ Known limits:
 
 - Tokens that are not hidden are sent even where the party does not see them, like the map image. The
   browser covers them. Both must be reviewed when players use their own devices.
-- A secret door drawn in a gap remains a separate piece if it is not aligned with the walls beside it, exactly
-  as an ordinary wall drawn there. If it ends beside a wall without touching it, and not at one of its
-  ends, the crack remains: closing it would need coordinates that no one drew. The editor avoids both by
-  inserting doors on walls.
+- In some cases a secret door remains a separate piece of wall, exactly as a wall drawn there. It is not
+  marked in any way, but a short piece as long as a door can raise a suspicion:
+  - off any wall, or standing out of the end of one at an angle;
+  - across a corner, where it cuts the corner beside the real walls;
+  - in a gap between walls that are not on one line within 2 pixels;
+  - in a slanted gap where the pieces could not be joined for one of the reasons above, for example
+    because another wall starts from the edge of the gap.
+
+  Inserting secret doors on whole walls, as the editor does, avoids all of them.
+
+- Where walls are joined, the two screens can differ by up to 2 pixels. A token closer than that to a wall
+  could see from the other side of it.
 - Ids are positions in a list, so they can move to another element when the scene changes.

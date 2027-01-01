@@ -109,7 +109,7 @@ test("the view has exactly these fields", () => {
       },
     ],
     initiative: ["hero", "guard"],
-    turn: { active: "none_visible" },
+    turn: { creatureId: "guard", round: 950 },
   });
 });
 
@@ -280,13 +280,9 @@ describe("private changes leave the message as it was", () => {
     ["initiative results", (state) => {
       for (const combatant of state.session.initiative) combatant.result = null;
     }],
-    ["the round, and the turn passing to another hidden creature", (state) => {
-      const creatureId = state.session.initiative[2]?.creatureId ?? "";
-      state.session.turn = { round: 7, creatureId };
-    }],
     ["places of the hidden creatures in the turn order", (state) => {
       const { initiative } = state.session;
-      state.session.initiative = [1, 0, 3, 2].flatMap((index) => initiative[index] ?? []);
+      state.session.initiative = [2, 0, 1, 3].flatMap((index) => initiative[index] ?? []);
     }],
   ]; // prettier-ignore
 
@@ -370,9 +366,9 @@ describe("secret doors", () => {
 
   test("the largest map is converted in reasonable time", () => {
     const line = (row: number): Line =>
-      Array.from({ length: 5_000 }, (_, index) => [index, row * 20 + (index % 2)]);
+      Array.from({ length: 5_000 }, (_, index) => [index, row * 20 + (index % 2) * 9]);
     const secrets = Array.from({ length: 200 }, (_, index) =>
-      secretDoor([index, 10.5], [index, 14.5]),
+      secretDoor([index * 20 + 0.5, 13], [index * 20 + 0.5, 16]),
     );
     const state = withMap(Array.from({ length: 10 }, (_, row) => line(row)), secrets); // prettier-ignore
     const start = performance.now();
@@ -385,8 +381,58 @@ describe("creatures", () => {
   test("the turn of a visible creature has its round", () => {
     const state = richState();
     state.session.turn = { round: 3, creatureId: "guard" };
-    expect(tableOf(state).turn).toEqual({ active: "creature", creatureId: "guard", round: 3 });
+    expect(tableOf(state).turn).toEqual({ creatureId: "guard", round: 3 });
     expectValid(state);
+  });
+
+  describe("the turn of a hidden creature", () => {
+    // In turn order: hidden, hero, unplaced (which is hidden too), guard.
+    const turnOf = (place: number, round: number) => {
+      const state = richState();
+      const creatureId = state.session.initiative[place]?.creatureId ?? "";
+      state.session.turn = { round, creatureId };
+      expectValid(state);
+      return state;
+    };
+
+    test("passing the turn to it leaves the message as it was", () => {
+      expect(serialize(turnOf(2, 4))).toBe(serialize(turnOf(1, 4)));
+      expect(serialize(turnOf(0, 5))).toBe(serialize(turnOf(3, 4)));
+    });
+
+    test.each([
+      [0, 5, "guard", 4],
+      [1, 5, "hero", 5],
+      [2, 5, "hero", 5],
+      [3, 5, "guard", 5],
+      [0, 1, "guard", 1],
+    ])("place %i of round %i is shown as %s, round %i", (place, round, creatureId, shown) => {
+      expect(tableOf(turnOf(place, round)).turn).toEqual({ creatureId, round: shown });
+    });
+  });
+
+  test("a character whose only token is hidden stays out, whatever scene is shown", () => {
+    const withHiddenHero = () => {
+      const state = richState();
+      find(state.tokens, "t-hero").hidden = true;
+      return state;
+    };
+    expect(serialize(withHiddenHero())).not.toMatch(/hero|Mira/);
+
+    const noScene = withHiddenHero();
+    delete noScene.scene;
+    expect(tableOf(noScene)).toMatchObject({ creatures: [], initiative: [] });
+    expectValid(noScene);
+
+    const nextScene = withHiddenHero();
+    nextScene.session.sceneId = "s2";
+    sceneOf(nextScene).id = "s2";
+    expect(serialize(nextScene)).not.toMatch(/hero|Mira/);
+
+    const noneShown = withHiddenHero();
+    delete noneShown.scene;
+    delete noneShown.session.sceneId;
+    expect(serialize(noneShown)).not.toMatch(/hero|Mira/);
   });
 
   test("a fight among hidden creatures only looks like no fight", () => {

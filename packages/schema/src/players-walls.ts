@@ -1,51 +1,190 @@
-import { samePoint, type Opening, type Point, type Wall } from "./geometry.ts";
-import { isOnWall, listSegments, WALL_TOLERANCE } from "./opening-on-wall.ts";
+import { samePoint, type Light, type Opening, type Point, type Wall } from "./geometry.ts";
+import { WALL_TOLERANCE } from "./opening-on-wall.ts";
+import {
+  distance,
+  distanceToSegment,
+  runAlong,
+  touch,
+  TOUCHING,
+  type Alongside,
+  type Segment,
+} from "./segments.ts";
 
-type Piece = [from: Point, to: Point];
-
-/** Differences below these come from rounding, in radians and in pixels. */
+/** Directions closer than this are the same, in radians: the difference comes from rounding. */
 const SAME_ANGLE = 1e-9;
-const SAME_PLACE = 1e-6;
+
+/** Vertices that one wall can lose: it only bounds the work on maps drawn to be slow. */
+const MAX_LOST = 100;
+
+interface Geometry {
+  walls: readonly Wall[];
+  openings: readonly Opening[];
+  lights: readonly Light[];
+}
+type VisibleOpening = Exclude<Opening, { type: "secret_door" }>;
 
 /**
- * The walls for the players, with the secret doors turned into wall. Pieces that continue or cover
- * each other become one, and the result is sorted: it depends only on where there is wall, not on
- * how it was drawn or in which order.
+ * The walls for the players, as straight pieces, with the secret doors turned into wall. Pieces that
+ * continue each other become one, whether a secret door is near or not, and the result is sorted.
  */
-export function playersWalls(walls: readonly Wall[], openings: readonly Opening[]): Piece[] {
-  const pieces = walls.flatMap(({ points }) =>
-    points.slice(1).map((point, index): Piece => [points[index] ?? point, point]),
+export function playersWalls({ walls, openings, lights }: Geometry): Segment[] {
+  const drawn = joinAligned(
+    walls.flatMap(({ points }) =>
+      points.slice(1).map((point, index): Segment => [points[index] ?? point, point]),
+    ),
   );
-  const segments = listSegments(walls);
-  for (const opening of openings) {
-    // On a wall there is nothing to add: the wall is whole under its openings.
-    if (opening.type !== "secret_door" || isOnWall(opening, segments)) continue;
-    pieces.push(closeGap([opening.from, opening.to], walls));
-  }
-  return mergePieces(pieces);
+  const added = openings
+    .filter(({ type }) => type === "secret_door")
+    .flatMap(({ from, to }) => fillGaps([from, to], drawn));
+  return straighten(joinAligned([...drawn, ...added]), openings.filter(isVisible), lights);
 }
 
-/** Moves the ends to the wall ends they almost touch, as light would show the crack. */
-function closeGap([from, to]: Piece, walls: readonly Wall[]): Piece {
-  const closed: Piece = [closestVertex(from, walls), closestVertex(to, walls)];
-  return samePoint(...closed) ? [from, to] : closed;
-}
-
-function closestVertex(point: Point, walls: readonly Wall[]): Point {
-  let closest = point;
-  let closestDistance = WALL_TOLERANCE;
-  for (const { points } of walls) {
-    for (const vertex of points) {
-      const distance = Math.hypot(vertex[0] - point[0], vertex[1] - point[1]);
-      if (distance > closestDistance || (distance === closestDistance && closest !== point)) {
-        continue;
-      }
-      closest = vertex;
-      closestDistance = distance;
+/**
+ * The doors and windows for the players, without the stretches that a secret door also takes: there
+ * the secret door blocks, and the players must see wall.
+ */
+export function playersOpenings(openings: readonly Opening[]): VisibleOpening[] {
+  const secrets = openings.filter((opening) => !isVisible(opening));
+  return openings.filter(isVisible).flatMap((opening) => {
+    let stretches: Segment[] = [[opening.from, opening.to]];
+    for (const { from, to } of secrets) {
+      stretches = stretches.flatMap((stretch) => cutOut(stretch, [from, to]));
     }
-  }
-  return closest;
+    return stretches.map(([from, to]) => ({ ...opening, from, to }));
+  });
 }
+
+function isVisible(opening: Opening): opening is VisibleOpening {
+  return opening.type !== "secret_door";
+}
+
+function cutOut(stretch: Segment, secret: Segment): Segment[] {
+  // Both can be off the same wall by the tolerance, on opposite sides.
+  const cut = runAlong(stretch, secret, 2 * WALL_TOLERANCE);
+  if (!cut) return [stretch];
+  const [from, to] = stretch;
+  // What is no wider than the imprecision of both is not a door.
+  const rest: Segment[] = [];
+  if (cut.start > 2 * WALL_TOLERANCE) rest.push([from, cut.first]);
+  if (distance(from, to) - cut.end > 2 * WALL_TOLERANCE) rest.push([cut.last, to]);
+  return rest;
+}
+
+/**
+ * The pieces of wall that are missing along a secret door. They go from one wall end to the next, so
+ * that they bring no coordinates of their own; the door gives an end only where there is no wall.
+ */
+function fillGaps(door: Segment, allWalls: readonly Segment[]): Segment[] {
+  const walls = allWalls.filter((wall) => isBeside(wall, door));
+  const along = walls
+    .map((wall) => runAlong(door, wall, WALL_TOLERANCE))
+    .filter((wall) => wall !== null)
+    .sort((a, b) => a.start - b.start);
+  const length = distance(...door);
+  // A door that ends halfway between two wall ends joins them.
+  const pieces = door.flatMap((end) => {
+    const [first, ...others] = nearestVertices(end, walls);
+    return first ? others.map((other): Segment => [first, other]) : [];
+  });
+  let previous: Alongside | undefined;
+  while (!previous || previous.end < length) {
+    const next = nextAlong(along, previous?.end ?? 0);
+    if (!previous && !next) return [...pieces, closeEnds(door, walls)];
+    if (!next) break;
+    if (previous) {
+      if (!touch(previous.segment, next.segment)) pieces.push([previous.last, next.first]);
+    } else if (next.start > 0) {
+      pieces.push([closeEnd(door[0], next.first, walls), next.first]);
+    } else {
+      pieces.push(...attach(door[0], next.segment, walls));
+    }
+    previous = next;
+  }
+  if (previous && previous.end < length) {
+    pieces.push([previous.last, closeEnd(door[1], previous.last, walls)]);
+  } else if (previous) {
+    pieces.push(...attach(door[1], previous.segment, walls));
+  }
+  return pieces;
+}
+
+/** A quick test on the rectangles around them, as most walls are far from the door. */
+function isBeside([a, b]: Segment, [c, d]: Segment): boolean {
+  return ([0, 1] as const).every(
+    (axis) =>
+      Math.max(a[axis], b[axis]) >= Math.min(c[axis], d[axis]) - WALL_TOLERANCE &&
+      Math.min(a[axis], b[axis]) <= Math.max(c[axis], d[axis]) + WALL_TOLERANCE,
+  );
+}
+
+/** Of the walls that start before `reached` the one that goes farthest beyond it, or the next one. */
+function nextAlong(walls: readonly Alongside[], reached: number): Alongside | undefined {
+  let best: Alongside | undefined;
+  for (const wall of walls) {
+    if (wall.end <= reached) continue;
+    if (wall.start > reached) return best ?? wall;
+    if (!best || wall.end > best.end) best = wall;
+  }
+  return best;
+}
+
+function closeEnds([from, to]: Segment, walls: readonly Segment[]): Segment {
+  const closedTo = closeEnd(to, from, walls);
+  const closedFrom = closeEnd(from, closedTo, walls);
+  return samePoint(closedFrom, closedTo) ? [from, to] : [closedFrom, closedTo];
+}
+
+/** Moves the end of a piece that almost touches a wall, as light would show the crack. */
+function closeEnd(end: Point, other: Point, walls: readonly Segment[]): Point {
+  const [vertex] = nearestVertices(end, walls);
+  if (vertex) return vertex;
+  const [near] = walls
+    .map((wall) => ({ wall, distance: distanceToSegment(end, wall) }))
+    .filter((item) => item.distance <= WALL_TOLERANCE)
+    .sort((a, b) => a.distance - b.distance);
+  return (near && stepOnto(near.wall, end, other)) ?? end;
+}
+
+/**
+ * The end of a door lies beside a wall, but the closest vertex can be that of another wall. The piece
+ * between the two, if they do not touch.
+ */
+function attach(end: Point, wall: Segment, walls: readonly Segment[]): Segment[] {
+  const [vertex] = nearestVertices(end, walls);
+  if (!vertex || distanceToSegment(vertex, wall) <= TOUCHING) return [];
+  const wallEnd = wall.find((point) => distance(point, vertex) <= 2 * WALL_TOLERANCE);
+  const point = wallEnd ?? stepOnto(wall, vertex, vertex);
+  return point ? [[vertex, point]] : [];
+}
+
+/** The closest wall ends within the tolerance: more than one only at the same distance. */
+function nearestVertices(end: Point, walls: readonly Segment[]): Point[] {
+  const near = walls
+    .flat()
+    .map((point) => ({ point, distance: distance(point, end) }))
+    .filter((item) => item.distance <= WALL_TOLERANCE);
+  const closest = Math.min(...near.map((item) => item.distance));
+  return near
+    .filter((item) => item.distance <= closest + TOUCHING)
+    .map(({ point }) => point)
+    .sort(comparePoints);
+}
+
+/**
+ * The closest point to `end` from which a piece to `other` touches the wall. It is whole pixels away,
+ * because the exact place on a slanted wall would have telling decimals.
+ */
+function stepOnto(wall: Segment, end: Point, other: Point): Point | undefined {
+  return WHOLE_STEPS.map(([x, y]): Point => [end[0] + x, end[1] + y]).find(
+    (point) => !samePoint(point, other) && touch([other, point], wall),
+  );
+}
+
+const STEPS = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5];
+/** From the shortest. Five pixels are enough to cross a wall twice the tolerance away. */
+const WHOLE_STEPS: readonly Point[] = STEPS.flatMap((x) => STEPS.map((y): Point => [x, y])).sort(
+  (a, b) => Math.hypot(...a) - Math.hypot(...b),
+);
 
 /** A piece with the line it lies on and the stretch it takes of it. */
 interface Stretch {
@@ -58,9 +197,9 @@ interface Stretch {
   end: number;
 }
 
-function toStretch([a, b]: Piece): Stretch {
+function toStretch([a, b]: Segment): Stretch {
   const [from, to] = comparePoints(a, b) < 0 ? [a, b] : [b, a];
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const length = distance(from, to);
   const x = (to[0] - from[0]) / length;
   const y = (to[1] - from[1]) / length;
   return {
@@ -73,12 +212,13 @@ function toStretch([a, b]: Piece): Stretch {
   };
 }
 
-function mergePieces(pieces: readonly Piece[]): Piece[] {
+/** Joins the pieces on the same line that touch or overlap, and sorts all of them. */
+function joinAligned(pieces: readonly Segment[]): Segment[] {
   const stretches = pieces.filter(([from, to]) => !samePoint(from, to)).map(toStretch);
   return groupBy(stretches, ({ angle }) => angle, SAME_ANGLE)
-    .flatMap((parallel) => groupBy(parallel, ({ offset }) => offset, SAME_PLACE))
-    .flatMap(mergeAligned)
-    .sort((a, b) => comparePoints(a[0], b[0]) || comparePoints(a[1], b[1]));
+    .flatMap((parallel) => groupBy(parallel, ({ offset }) => offset, TOUCHING))
+    .flatMap(joinStretches)
+    .sort(comparePieces);
 }
 
 /** Sorts the items and splits them where the value jumps by more than the tolerance. */
@@ -94,18 +234,103 @@ function groupBy<Item>(items: Item[], valueOf: (item: Item) => number, tolerance
   return groups;
 }
 
-function mergeAligned(stretches: Stretch[]): Piece[] {
-  const merged: Stretch[] = [];
+function joinStretches(stretches: Stretch[]): Segment[] {
+  const joined: Stretch[] = [];
   for (const stretch of stretches.toSorted((a, b) => a.start - b.start)) {
-    const last = merged.at(-1);
-    if (!last || stretch.start > last.end + SAME_PLACE) {
-      merged.push({ ...stretch });
+    const last = joined.at(-1);
+    if (!last || stretch.start > last.end + TOUCHING) {
+      joined.push({ ...stretch });
     } else if (stretch.end > last.end) {
       last.to = stretch.to;
       last.end = stretch.end;
     }
   }
-  return merged.map(({ from, to }) => [from, to]);
+  return joined.map(({ from, to }) => [from, to]);
+}
+
+/**
+ * Removes the vertices between two pieces that are almost on a line, as when a slanted wall was drawn
+ * in parts on whole pixels. A wall moves by at most the tolerance, and only if it stays attached to
+ * what touched it and no light can change side.
+ */
+function straighten(
+  pieces: readonly Segment[],
+  openings: readonly VisibleOpening[],
+  lights: readonly Light[],
+): Segment[] {
+  const keyOf = (point: Point) => point.join();
+  /** The current pieces, each with the vertices it has lost. */
+  const current = new Map<Segment, readonly Point[]>(pieces.map((piece) => [piece, []]));
+  const atVertex = new Map<string, Segment[]>();
+  for (const piece of pieces) {
+    for (const point of piece) {
+      atVertex.set(keyOf(point), [...(atVertex.get(keyOf(point)) ?? []), piece]);
+    }
+  }
+  const replaceAt = (point: Point, old: Segment, joined: Segment) => {
+    const others = atVertex.get(keyOf(point)) ?? [];
+    atVertex.set(keyOf(point), [...others.filter((piece) => piece !== old), joined]);
+  };
+  const touching = findTouching(pieces);
+  const openingEnds = openings.flatMap(({ from, to }) => [from, to]);
+
+  for (const vertex of pieces.flat()) {
+    const [a, b, third] = atVertex.get(keyOf(vertex)) ?? [];
+    if (!a || !b || third) continue;
+    const from = samePoint(a[0], vertex) ? a[1] : a[0];
+    const to = samePoint(b[0], vertex) ? b[1] : b[0];
+    if (samePoint(from, to)) continue;
+    const joined: Segment = comparePoints(from, to) < 0 ? [from, to] : [to, from];
+
+    const isNear = (point: Point) => distanceToSegment(point, joined) <= WALL_TOLERANCE;
+    const lost = [vertex, ...(current.get(a) ?? []), ...(current.get(b) ?? [])];
+    if (lost.length > MAX_LOST || !lost.every(isNear)) continue;
+    if (lights.some(({ position }) => isNear(position))) continue;
+    const wasNear = (point: Point) =>
+      [a, b].some((piece) => distanceToSegment(point, piece) <= WALL_TOLERANCE);
+    if (openingEnds.some((end) => wasNear(end) && !isNear(end))) continue;
+    const attached = new Set([...(touching.get(a) ?? []), ...(touching.get(b) ?? [])]);
+    attached.delete(a);
+    attached.delete(b);
+    if (![...attached].every((piece) => touch(piece, joined))) continue;
+
+    current.delete(a);
+    current.delete(b);
+    current.set(joined, lost);
+    touching.set(joined, attached);
+    for (const piece of attached) {
+      const others = touching.get(piece);
+      others?.delete(a);
+      others?.delete(b);
+      others?.add(joined);
+    }
+    atVertex.delete(keyOf(vertex));
+    replaceAt(from, a, joined);
+    replaceAt(to, b, joined);
+  }
+  return [...current.keys()].sort(comparePieces);
+}
+
+/** What each piece touches. The pieces are sorted, so the first point of each is the leftmost. */
+function findTouching(pieces: readonly Segment[]): Map<Segment, Set<Segment>> {
+  const touching = new Map(pieces.map((piece) => [piece, new Set<Segment>()]));
+  for (const [index, a] of pieces.entries()) {
+    const top = Math.min(a[0][1], a[1][1]) - TOUCHING;
+    const bottom = Math.max(a[0][1], a[1][1]) + TOUCHING;
+    for (let next = index + 1; next < pieces.length; next++) {
+      const b = pieces[next];
+      if (!b || b[0][0] > a[1][0] + TOUCHING) break;
+      if (Math.max(b[0][1], b[1][1]) < top || Math.min(b[0][1], b[1][1]) > bottom) continue;
+      if (!touch(a, b)) continue;
+      touching.get(a)?.add(b);
+      touching.get(b)?.add(a);
+    }
+  }
+  return touching;
+}
+
+function comparePieces(a: Segment, b: Segment): number {
+  return comparePoints(a[0], b[0]) || comparePoints(a[1], b[1]);
 }
 
 function comparePoints(a: Point, b: Point): number {

@@ -180,16 +180,9 @@ export const playersViewSchema = z.discriminatedUnion("stage", [
     creatures: z.array(creatureViewSchema),
     /** Ids of creatures, in turn order. */
     initiative: z.array(idSchema),
-    /** Absent outside combat. `none_visible` says nothing else, not even the round. */
+    /** Absent outside combat. Always a creature in `initiative`. */
     turn: z
-      .discriminatedUnion("active", [
-        z.strictObject({
-          active: z.literal("creature"),
-          creatureId: idSchema,
-          round: z.int().min(1).max(MAX_ROUNDS),
-        }),
-        z.strictObject({ active: z.literal("none_visible") }),
-      ])
+      .strictObject({ creatureId: idSchema, round: z.int().min(1).max(MAX_ROUNDS) })
       .optional(),
   }),
 ]);

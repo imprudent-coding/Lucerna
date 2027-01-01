@@ -3,8 +3,9 @@ import type { Effect, EffectShape } from "./effect.ts";
 import type { GameState } from "./game-state.ts";
 import type { Opening, Point } from "./geometry.ts";
 import type { PlayersView } from "./players-view.ts";
-import { playersWalls } from "./players-walls.ts";
+import { playersOpenings, playersWalls } from "./players-walls.ts";
 import type { Scene } from "./scene.ts";
+import type { Session } from "./session.ts";
 import { contributesToPartyView, type StatusMarker } from "./status-marker.ts";
 import type { Token } from "./token.ts";
 
@@ -34,10 +35,14 @@ export function toPlayersView(state: GameState): PlayersView {
   if (session.visionMode === "frozen") return { stage: "frozen", ...settings };
 
   const scene = state.scene?.id === session.sceneId ? state.scene : undefined;
+  if (session.sceneId !== undefined && !scene) {
+    // Without the right scene nothing tells who is hidden.
+    return { stage: "table", ...settings, creatures: [], initiative: [] };
+  }
   const sceneTokens = state.tokens.filter(({ sceneId }) => sceneId === scene?.id);
   const visible = new Map(
     state.creatures
-      .filter((creature) => isVisible(creature, sceneTokens))
+      .filter((creature) => isVisible(creature, state.tokens, scene?.id))
       .map((creature) => [creature.id, creature]),
   );
   const tokens = sceneTokens.filter(({ hidden, creatureId }) => !hidden && visible.has(creatureId));
@@ -57,17 +62,19 @@ export function toPlayersView(state: GameState): PlayersView {
       viewCreature(creature, withToken.has(creature.id), campaign.showWounded),
     ),
     initiative,
-    turn: viewTurn(session.turn, initiative),
+    turn: viewTurn(session, new Set(initiative)),
   };
 }
 
 /**
- * A creature is visible if one of its tokens is. Without tokens on the scene, characters are
- * visible and monsters are not: the GM may be about to place an ambush.
+ * A creature is visible if one of its tokens on the scene is. Without tokens there, a monster is
+ * hidden, as the GM may be about to place an ambush, and so is a character hidden on another scene.
  */
-function isVisible({ id, kind }: Creature, sceneTokens: readonly Token[]): boolean {
-  const own = sceneTokens.filter(({ creatureId }) => creatureId === id);
-  return own.length === 0 ? kind === "character" : own.some(({ hidden }) => !hidden);
+function isVisible({ id, kind }: Creature, tokens: readonly Token[], scene?: string): boolean {
+  const own = tokens.filter(({ creatureId }) => creatureId === id);
+  const here = own.filter(({ sceneId }) => sceneId === scene);
+  if (here.length > 0) return here.some(({ hidden }) => !hidden);
+  return kind === "character" && own.every(({ hidden }) => !hidden);
 }
 
 function listTips({ campaign, otherGeneralTips, session }: GameState): string[] {
@@ -78,12 +85,19 @@ function listTips({ campaign, otherGeneralTips, session }: GameState): string[] 
   return [...general, ...own].map(({ text }) => text);
 }
 
-function viewTurn(turn: GameState["session"]["turn"], initiative: string[]): TableView["turn"] {
-  // With nobody in the order, a turn would announce that hidden creatures are fighting.
-  if (!turn || initiative.length === 0) return undefined;
-  const { creatureId, round } = turn;
-  if (!initiative.includes(creatureId)) return { active: "none_visible" };
-  return { active: "creature", creatureId, round };
+/**
+ * While a hidden creature acts, the turn stays with the visible one before it, so that nothing tells
+ * that someone else is acting.
+ */
+function viewTurn({ turn, initiative }: Session, visible: ReadonlySet<string>): TableView["turn"] {
+  const current = initiative.findIndex(({ creatureId }) => creatureId === turn?.creatureId);
+  if (!turn || current < 0) return undefined;
+  const isVisible = ({ creatureId }: { creatureId: string }) => visible.has(creatureId);
+  const before = initiative.slice(0, current + 1).findLast(isVisible);
+  if (before) return { creatureId: before.creatureId, round: turn.round };
+  // Going back past the top of the order leads to the round before.
+  const last = initiative.findLast(isVisible);
+  return last && { creatureId: last.creatureId, round: Math.max(1, turn.round - 1) };
 }
 
 function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolean): CreatureView {
@@ -132,11 +146,11 @@ function viewScene(
     image: { fileId: image.fileId, width: image.width, height: image.height },
     grid: { size: grid.size, offsetX: grid.offsetX, offsetY: grid.offsetY },
     ambientLight: scene.ambientLight,
-    walls: playersWalls(scene.walls, scene.openings).map(([from, to], index) => ({
+    walls: playersWalls(scene).map(([from, to], index) => ({
       id: `wall-${index}`,
       points: [viewPoint(from), viewPoint(to)],
     })),
-    openings: scene.openings.filter((opening) => opening.type !== "secret_door").map(viewOpening),
+    openings: playersOpenings(scene.openings).map(viewOpening),
     lights: scene.lights.map(({ position, bright, dim, color }, index) => ({
       id: `light-${index}`,
       position: viewPoint(position),
