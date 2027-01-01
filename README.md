@@ -43,6 +43,32 @@ Then open http://localhost:3000. Only the computer that runs it can connect.
 
 - **Update** with `git pull` and the start command, after a backup.
 
+### Without cloning the repository
+
+**No version has been published yet.** Until the first one, the commands below fail: use a clone.
+
+Each version is published as an image for x64 and arm64 computers. In a new folder, get the compose
+file and start it:
+
+```sh
+curl -fsSL -o compose.yaml https://raw.githubusercontent.com/imprudent-coding/lucerna/main/compose.image.yaml
+docker compose up -d --wait
+```
+
+Everything above applies here too, except how to update. After a backup:
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+This follows the newest version. To stay on one, put its name in `.env`, for example
+`LUCERNA_IMAGE=ghcr.io/imprudent-coding/lucerna:1.2.3`. `1.2` follows its fixes only. Prereleases
+are used only if named this way.
+
+A clone and the published image use the same volume, so you can move from one to the other on the
+same computer, but not run both. Do not go back to an older version without restoring a backup.
+
 ## Development
 
 With Node 22.18 or newer and the pnpm version pinned in `package.json`:
