@@ -422,7 +422,7 @@ describe("too many pixels", () => {
   }, 30_000);
 });
 
-test("a JPEG with too many scans is refused before decoding it", async () => {
+test("a file that would take long is refused before decoding it", async () => {
   const server = await startWithCampaigns();
   // Empty or not, other data that looks like scans does not count.
   const segment = Buffer.alloc(60_000, Buffer.from([0xff, 0xda]));
@@ -432,8 +432,19 @@ test("a JPEG with too many scans is refused before decoding it", async () => {
   for (const content of [fine, padded]) {
     expect(await server.uploadWell(content)).toMatchObject({ width: 300, height: 200 });
   }
-  const answer = await server.upload(jpegWithScans(300, 200, 101));
-  expect(answer.json()).toEqual({ error: { code: "damaged_image", params: {} } });
+  // A marker that decoders ignore hides nothing.
+  expect(await server.uploadWell(jpegWithScans(300, 200, 50, true))).toMatchObject({ width: 300 });
+  const texts = (count: number) =>
+    pngFile(9, 9, undefined, Array<Buffer>(count).fill(pngChunk("zTXt", Buffer.from("a\0\0"))));
+  await server.uploadWell(texts(50));
+  for (const slow of [
+    jpegWithScans(300, 200, 101),
+    jpegWithScans(300, 200, 200, true),
+    texts(51),
+  ]) {
+    const answer = await server.upload(slow);
+    expect(answer.json()).toEqual({ error: { code: "damaged_image", params: {} } });
+  }
   // Cut in every place where the count could read beyond the end.
   hideLog();
   for (let cut = 1; cut < 8; cut++) {

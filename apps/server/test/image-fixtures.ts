@@ -102,10 +102,18 @@ function jpegBits(bits: string): Buffer {
 
 /**
  * A valid progressive JPEG, all gray, with up to 2,646 scans after the first: each has one bit of one
- * coefficient of one color, so it is tiny but takes as long as the image is large.
+ * coefficient of one color, so it is tiny but takes as long as the image is large. With `hidden`, before the
+ * second scan there is a marker that decoders throw away alone. Who trusts the length after it jumps
+ * over 60 kB of scans.
  */
-export function jpegWithScans(width: number, height: number, scans: number): Buffer {
+export function jpegWithScans(
+  width: number,
+  height: number,
+  scans: number,
+  hidden = false,
+): Buffer {
   const blocks = Math.ceil(width / 8) * Math.ceil(height / 8);
+  const half = Math.ceil(blocks / 2);
   const [COLORS, BITS] = [[1, 2, 3], 14];
   const oneCode = [1, ...Array<number>(15).fill(0)];
   const twoCodes = [1, 1, ...Array<number>(14).fill(0)];
@@ -135,8 +143,16 @@ export function jpegWithScans(width: number, height: number, scans: number): Buf
     jpegSegment(0xc2, [8, height >> 8, height & 255, width >> 8, width & 255, 3, ...COLORS.flatMap((color) => [color, 0x11, 0])]), // prettier-ignore
     jpegSegment(0xc4, [0x00, ...oneCode, 0]),
     jpegSegment(0xc4, [0x10, ...twoCodes, 0xe0, 0x00]),
+    ...(hidden ? [jpegSegment(0xdd, [half >> 8, half & 255])] : []),
     jpegSegment(0xda, [3, ...COLORS.flatMap((color) => [color, 0]), 0, 0, 0]),
-    jpegBits("0".repeat(blocks * 3)),
+    ...(hidden
+      ? [
+          jpegBits("0".repeat(half * 3)),
+          Buffer.from([0xff, 0x02, 0xea, 0x60, 0xff, 0xd0]),
+          jpegBits("0".repeat((blocks - half) * 3)),
+          jpegSegment(0xdd, [0, 0]),
+        ]
+      : [jpegBits("0".repeat(blocks * 3))]),
     ...parts,
     Buffer.from([0xff, 0xd9]),
   ]);

@@ -45,7 +45,8 @@ server; ImageMagick would be a program to install in the image.
 - **Slow files.** Each scan of a progressive JPEG goes over the whole image, even if it is empty: a valid file of
   1 MB with 2,646 scans took a minute and a half, and nothing stops libvips once it has started. So scans are
   counted before decoding, and a file with more than 100 is refused like a damaged one. Real ones have about ten.
-  For PNG and WebP the pixels are enough of a limit.
+  The count follows the markers as libjpeg does. A PNG can have at most 50 compressed texts before its pixels,
+  because each one can expand to 8 MB. For the rest of PNG and WebP the pixels are enough of a limit.
 - **A damaged file** is refused if something is missing. Small mistakes that every program accepts are not.
 - **One conversion at a time**, whatever arrives. Users take turns, one file each. At most 20 uploads can be in progress, 8 for each user;
   beyond that the answer is `too_many_attempts`. The page should send its files one after the other.
