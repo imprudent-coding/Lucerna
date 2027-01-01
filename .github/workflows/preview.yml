@@ -1,0 +1,78 @@
+# Checks each commit of main, then publishes the preview on GitHub Pages. The choices are explained
+# in docs/decisions/0014-public-preview.md.
+name: Preview
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build the preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @lucerna/web build:preview
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: apps/web/dist-preview
+          # Enough to run only the failed job again after enabling GitHub Pages.
+          retention-days: 7
+
+  publish:
+    name: Publish the preview
+    needs: [checks, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: preview-publish
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Check that GitHub Pages is enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type) ||
+            [[ "$source" != workflow ]]; then
+            echo "::error title=GitHub Pages is not ready::In Settings > Pages, set the source to \"GitHub Actions\", then run the failed job again."
+            exit 1
+          fi
+      # The checks of an older commit can end after those of a newer one.
+      - name: Check that this is still the last commit
+        id: last
+        run: |
+          last=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          [[ -n "$last" ]]
+          if [[ "$last" == "$GITHUB_SHA" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not published: main has a newer commit, $last."
+          fi
+      - name: Publish
+        id: deploy
+        if: steps.last.outputs.publish == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
