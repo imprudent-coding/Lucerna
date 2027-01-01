@@ -3,6 +3,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 import { importBoundaries } from "./eslint/import-boundaries.js";
+import { noLiteralText } from "./eslint/no-literal-text.js";
 
 export default defineConfig(
   globalIgnores(["**/dist/", "**/coverage/", "data/", "apps/server/data/", ".claude/"]),
@@ -16,7 +17,11 @@ export default defineConfig(
       },
     },
     linterOptions: { reportUnusedDisableDirectives: "error" },
-    plugins: { lucerna: { rules: { "import-boundaries": importBoundaries } } },
+    plugins: {
+      lucerna: {
+        rules: { "import-boundaries": importBoundaries, "no-literal-text": noLiteralText },
+      },
+    },
     rules: { "lucerna/import-boundaries": "error" },
   },
   {
@@ -26,5 +31,6 @@ export default defineConfig(
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
+    rules: { "lucerna/no-literal-text": "error" },
   },
 );
