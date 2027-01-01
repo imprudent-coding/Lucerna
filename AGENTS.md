@@ -8,9 +8,10 @@ Lucerna is a self-hosted virtual tabletop for D&D 5e (2014). The specification i
 Node 22.18 or newer and pnpm, at the version pinned in `package.json`.
 
 - `pnpm install --frozen-lockfile`
-- `pnpm check`: everything CI runs except the secret scan. It is made of `typecheck`, `lint`,
+- `pnpm check`: everything CI runs except the secret scan and the Docker image. It is made of `typecheck`, `lint`,
   `format:check`, `i18n:check`, `test` and `build`, which also run alone.
 - `pnpm test packages/engine`: only the tests under that path.
+- `pnpm test:image`: build the Docker image and check it. Needs Docker.
 - `pnpm format`: fix the formatting.
 - `pnpm --filter @lucerna/web dev`, `pnpm --filter @lucerna/server dev`
 
