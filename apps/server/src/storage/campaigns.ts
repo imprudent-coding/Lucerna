@@ -3,6 +3,7 @@ import {
   type Campaign,
   type GameState,
   type Session,
+  type TableState,
   type Tip,
 } from "@lucerna/schema";
 import type { Database } from "../database.ts";
@@ -187,6 +188,35 @@ export function loadGameState(
           sceneId === undefined
             ? undefined
             : readOne(database, campaignId, "explorations", sceneId),
+      },
+    };
+  });
+}
+
+/** The whole running table with its revision, in one transaction. Fails if anything cannot be read. */
+export function loadTableState(
+  database: Database,
+  ref: CampaignRef,
+): { revision: number; state: TableState } {
+  return inCampaign(database, ref, "read", () => {
+    const { revision, state } = loadGameState(database, ref);
+    const readAll = <Kind extends EntityKind>(kind: Kind) =>
+      selectRows(database, TABLES[kind], ref.campaignId).map((row) =>
+        readRow(TABLES[kind].name, TABLES[kind].schema, row),
+      );
+    const scenes = readAll("scenes");
+    const explorations = readAll("explorations");
+    const { sceneId: shown } = state.session;
+    return {
+      revision,
+      state: {
+        ...state,
+        scenes,
+        explorations,
+        monsterTemplates: readAll("monsterTemplates"),
+        // The same objects as in the lists, as `applyCommand` keeps them.
+        scene: scenes.find(({ id }) => id === shown),
+        exploration: explorations.find(({ sceneId }) => sceneId === shown),
       },
     };
   });

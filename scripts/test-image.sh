@@ -102,7 +102,7 @@ expect "answer to the hello, after creating the administrator" welcome "$(in_con
     const Cookie = answer.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
     const socket = new WebSocket("ws://127.0.0.1:3000/ws", { headers: { ...headers, Cookie } });
     socket.onerror = () => { console.log("connection refused"); process.exit(); };
-    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 1 }));
+    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 2 }));
     socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
   });
 ')"

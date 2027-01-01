@@ -2,12 +2,25 @@ import { z } from "zod";
 import type { ProtocolError } from "./protocol-errors.ts";
 
 /** Raised by every change that a client or a server of the previous version would not understand. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /**
  * Close code of a socket whose session has ended: the client must sign in again, not just reconnect.
  */
 export const SESSION_ENDED = 4001;
+
+/**
+ * Close code of a socket whose table cannot be used: the campaign does not exist, no longer exists or
+ * belongs to someone else, the link is not valid, or an `error` sent just before tells why. Trying again
+ * would not help.
+ */
+export const TABLE_CLOSED = 4004;
+
+/**
+ * How often the server sends `alive` to every screen. Without it a browser cannot tell a table where
+ * nothing happens from a connection that was lost in silence.
+ */
+export const ALIVE_EVERY_MS = 15_000;
 
 /** The first message of every client. */
 export const helloSchema = z.strictObject({

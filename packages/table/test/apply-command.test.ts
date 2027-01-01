@@ -288,7 +288,9 @@ describe("framing", () => {
       expect(again.state).toBe(state);
     }
     const { framing } = tableState().session;
-    expect(apply(tableState(), "set_framing", { sceneId: "s1", area: framing }).changes).toEqual({});
+    expect(apply(tableState(), "set_framing", { sceneId: "s1", area: framing }).changes).toEqual(
+      {},
+    );
   });
 
   const area = { x: -50, y: 200, width: 150, height: 300 };

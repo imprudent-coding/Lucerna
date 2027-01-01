@@ -1,10 +1,12 @@
 import { describe, expect, test } from "vitest";
 import {
+  canOpenTable,
   canSend,
   commandSchema,
   gmServerMessageSchema,
   parseCommand,
   parseHello,
+  parseOpening,
   playersServerMessageSchema,
   PROTOCOL_VERSION,
   tableStateSchema,
@@ -100,7 +102,7 @@ describe("the handshake", () => {
   test("names both versions when they differ, even if the hello has other fields", () => {
     expect(parseHello({ type: "hello", protocolVersion: 99, future: true })).toEqual({
       ok: false,
-      error: { code: "unsupported_protocol_version", params: { supported: 1, received: 99 } },
+      error: { code: "unsupported_protocol_version", params: { supported: 2, received: 99 } },
     });
   });
 
@@ -109,11 +111,38 @@ describe("the handshake", () => {
     ["hello"],
     [{}],
     [{ type: "hello" }],
-    [{ type: "hello", protocolVersion: "1" }],
-    [{ type: "hello", protocolVersion: 1, extra: 1 }],
+    [{ type: "hello", protocolVersion: "2" }],
+    [{ type: "hello", protocolVersion: 2, extra: 1 }],
     [{ type: "next_turn", requestId }],
   ])("refuses %j", (input) => {
     expect(parseHello(input)).toEqual({ ok: false, error: { code: "hello_expected", params: {} } });
+  });
+});
+
+describe("the opening of a table", () => {
+  test.each([
+    [{ type: "open_table", campaignId: "c1" }],
+    [{ type: "open_players_screen", key: "a key" }],
+  ])("accepts %j, and refuses an unknown key", (opening) => {
+    expect(parseOpening(opening)).toEqual(opening);
+    expect(parseOpening({ ...opening, extra: 1 })).toBeUndefined();
+  });
+
+  test.each([
+    [null],
+    [{ type: "open_table" }],
+    [{ type: "open_table", campaignId: "" }],
+    [{ type: "open_table", campaignId: "c1", ownerId: "u2" }],
+    [{ type: "open_players_screen", campaignId: "c1" }],
+    [{ type: "open_players_screen", key: "x".repeat(201) }],
+    [{ type: "next_turn", requestId }],
+  ])("refuses %j", (input) => {
+    expect(parseOpening(input)).toBeUndefined();
+  });
+
+  test("only those who run campaigns can open a table", () => {
+    const roles: ClientRole[] = ["administrator", "gm", "player", "players_screen"];
+    expect(roles.filter(canOpenTable)).toEqual(["administrator", "gm"]);
   });
 });
 
@@ -285,15 +314,17 @@ describe("server messages", () => {
     monsterTemplates: [valid.template],
     explorations: [valid.exploration],
   };
-  const welcome = { type: "welcome", protocolVersion: 1 };
+  const welcome = { type: "welcome", protocolVersion: 2 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([
-    [{ ...welcome, role: "gm" }],
-    [{ type: "state", state: tableStateSchema.parse(state) }],
+    [welcome],
+    [{ type: "alive" }],
+    [{ type: "state", revision: 4, state: tableStateSchema.parse(state) }],
     [
       {
         type: "changes",
+        revision: 5,
         changes: {
           session: valid.session,
           tokens: [valid.token],
@@ -301,7 +332,7 @@ describe("server messages", () => {
         },
       },
     ],
-    [{ type: "accepted", requestId }],
+    [{ type: "accepted", requestId, createdIds: ["k9"] }],
     [{ type: "rejected", requestId, error: forbidden }],
     [{ type: "error", error: { code: "hello_expected", params: {} } }],
   ])("a GM can receive %j", (message) => {
@@ -318,9 +349,11 @@ describe("server messages", () => {
   test.each([
     [{ type: "rejected", requestId, error: "You cannot do that" }],
     [{ type: "rejected", requestId, error: { code: "oops", params: {} } }],
-    [{ type: "changes", changes: [] }],
-    [{ type: "changes", changes: { tokens: [{ ...valid.token, hidden: "no" }] } }],
-    [{ type: "changes", changes: { deleted: { users: ["u1"] } } }],
+    [{ type: "changes", revision: 5, changes: [] }],
+    [{ type: "changes", revision: 5, changes: { tokens: [{ ...valid.token, hidden: "no" }] } }],
+    [{ type: "changes", revision: 5, changes: { deleted: { users: ["u1"] } } }],
+    [{ type: "changes", changes: {} }],
+    [{ type: "accepted", requestId }],
   ])("a GM cannot receive %j", (message) => {
     expect(gmServerMessageSchema.safeParse(message).success).toBe(false);
   });
@@ -328,10 +361,12 @@ describe("server messages", () => {
   test("the players' screen has its own messages", () => {
     const accepts = (message: unknown) => playersServerMessageSchema.safeParse(message).success;
     expect(accepts(welcome)).toBe(true);
+    expect(accepts({ type: "alive" })).toBe(true);
     expect(accepts({ type: "error", error: forbidden })).toBe(true);
     expect(accepts({ ...welcome, role: "gm" })).toBe(false);
-    expect(accepts({ type: "state", state })).toBe(false);
+    expect(accepts({ type: "state", revision: 1, state })).toBe(false);
+    expect(accepts({ type: "changes", revision: 1, changes: {} })).toBe(false);
     expect(accepts({ type: "view", view: state })).toBe(false);
-    expect(accepts({ type: "accepted", requestId })).toBe(false);
+    expect(accepts({ type: "accepted", requestId, createdIds: [] })).toBe(false);
   });
 });

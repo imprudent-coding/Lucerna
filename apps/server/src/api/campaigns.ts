@@ -15,7 +15,7 @@ import { notFound, orNotFound, type ApiOptions, type Route } from "./route.ts";
 /** An administrator does what a GM does, and reaches only their own campaigns too. */
 export const GM: readonly Role[] = ["administrator", "gm"];
 
-export function campaignRoutes({ database, imageFolder }: ApiOptions): Route[] {
+export function campaignRoutes({ database, imageFolder, tables }: ApiOptions): Route[] {
   const summary = ({ id, name, distanceUnit }: Campaign): CampaignSummary => ({
     id,
     name,
@@ -78,6 +78,7 @@ export function campaignRoutes({ database, imageFolder }: ApiOptions): Route[] {
         const campaign = orNotFound(notFound("campaign", id), () =>
           renameCampaign(database, ref, name),
         );
+        tables.reload([id]);
         return { status: 200, body: campaignAnswer(campaign) };
       },
     },
@@ -87,9 +88,11 @@ export function campaignRoutes({ database, imageFolder }: ApiOptions): Route[] {
       access: GM,
       async run({ id, caller }) {
         const ref = { ownerId: caller().user.id, campaignId: id };
-        const { imageIds } = orNotFound(notFound("campaign", id), () =>
+        const { imageIds, otherCampaigns } = orNotFound(notFound("campaign", id), () =>
           deleteCampaign(database, ref),
         );
+        tables.close(id);
+        tables.reload(otherCampaigns.map(({ campaignId }) => campaignId));
         await removeImageFiles(imageFolder, imageIds);
         return { status: 204 };
       },

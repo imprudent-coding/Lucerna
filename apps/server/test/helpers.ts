@@ -8,11 +8,11 @@ import { onTestFinished } from "vitest";
 import { WebSocket, type RawData } from "ws";
 import { openDatabase } from "../src/database.ts";
 import { startServer, type RunningServer } from "../src/server.ts";
-import type { SocketLimits } from "../src/socket.ts";
+import type { FindPlayersCampaign, SocketLimits } from "../src/socket.ts";
 import { createLogin, createUser } from "../src/storage/index.ts";
 import { loadWebFiles } from "../src/web-files.ts";
 
-export const HELLO = JSON.stringify({ type: "hello", protocolVersion: 1 });
+export const HELLO = JSON.stringify({ type: "hello", protocolVersion: 2 });
 
 export function temporaryFolder(): string {
   const folder = mkdtempSync(path.join(tmpdir(), "lucerna-test-"));
@@ -41,6 +41,7 @@ export async function start(
     setupCode?: string;
     trustedProxies?: string[];
     limits?: Partial<SocketLimits>;
+    findPlayersCampaign?: FindPlayersCampaign;
   } = {},
 ): Promise<RunningServer> {
   const {
@@ -48,7 +49,8 @@ export async function start(
     allowedOrigins = [],
     trustedProxies = [],
     setupCode,
-    limits,
+    limits = {},
+    findPlayersCampaign = () => undefined,
   } = options;
   const config = {
     host: "127.0.0.1",
@@ -58,7 +60,10 @@ export async function start(
     setupCode,
     trustedProxies,
   };
-  const server = await startServer(config, loadWebFiles(webFolder()), limits);
+  const server = await startServer(config, loadWebFiles(webFolder()), {
+    limits,
+    findPlayersCampaign,
+  });
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= server.close());
   onTestFinished(close);
@@ -111,6 +116,8 @@ export interface Client {
   closed: Promise<number>;
   /** All that arrived, read or not. */
   received: unknown[];
+  /** The same, as it was in the connection. */
+  texts: string[];
 }
 
 /** Resolves when the socket is open. Without a cookie the server refuses it. Rejects with the status if the server refuses it. */
@@ -130,10 +137,13 @@ export function open(
   });
   onTestFinished(() => socket.terminate());
   const received: unknown[] = [];
+  const texts: string[] = [];
   let read = 0;
   let wake = () => {};
   socket.on("message", (data: RawData) => {
-    received.push(JSON.parse((data as Buffer).toString()));
+    const text = (data as Buffer).toString();
+    texts.push(text);
+    received.push(JSON.parse(text));
     wake();
   });
   const closed = new Promise<number>((resolve) => socket.on("close", resolve));
@@ -146,7 +156,7 @@ export function open(
     return received[read++];
   };
   return new Promise((resolve, reject) => {
-    socket.on("open", () => resolve({ socket, next, closed, received }));
+    socket.on("open", () => resolve({ socket, next, closed, received, texts }));
     socket.on("error", reject);
   });
 }
