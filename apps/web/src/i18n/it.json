@@ -3,7 +3,8 @@
     "title": "Lucerna: tavolo da gioco virtuale",
     "tagline": "Un tavolo da gioco virtuale per D&D 5e, da ospitare sul proprio server. Trasforma qualsiasi immagine in una mappa giocabile, con luce e visione calcolate in base ai muri.",
     "sourceCode": "Codice sorgente",
-    "demo": "Demo di luce e visione"
+    "demo": "Demo di luce e visione",
+    "pageTitle": "{{page}} – Lucerna"
   },
   "language": {
     "label": "Lingua",
@@ -13,6 +14,104 @@
     "checking": "Server: verifica in corso…",
     "reachable": "Server: raggiungibile",
     "unreachable": "Server: non raggiungibile"
+  },
+  "common": {
+    "close": "Chiudi",
+    "cancel": "Annulla",
+    "retry": "Riprova",
+    "loading": "Caricamento…"
+  },
+  "page": {
+    "notFound": {
+      "title": "Pagina non trovata",
+      "message": "Questo indirizzo non porta a nessuna pagina di Lucerna."
+    },
+    "crash": {
+      "title": "Qualcosa è andato storto",
+      "message": "La pagina si è fermata per un errore imprevisto. Ricaricala per continuare.",
+      "reload": "Ricarica"
+    },
+    "unavailable": {
+      "title": "Lucerna non risponde"
+    }
+  },
+  "account": {
+    "menu": "Account di {{name}}",
+    "logIn": "Accedi",
+    "logOut": "Esci",
+    "name": "Nome",
+    "password": "Password",
+    "setup": {
+      "title": "Primo avvio",
+      "intro": "Crea l'amministratore, che potrà poi aggiungere gli altri account.",
+      "code": "Codice di configurazione",
+      "codeHint": "Si trova nella configurazione del container.",
+      "submit": "Crea l'amministratore"
+    },
+    "passwordHint": "Almeno {{min, number}} caratteri."
+  },
+  "campaigns": {
+    "title": "Campagne",
+    "empty": "Non ci sono ancora campagne",
+    "unreadable_one": "Una campagna è danneggiata e non può essere aperta.",
+    "unreadable_many": "{{count, number}} campagne sono danneggiate e non possono essere aperte.",
+    "unreadable_other": "{{count, number}} campagne sono danneggiate e non possono essere aperte."
+  },
+  "map": {
+    "loading": "Caricamento della mappa…",
+    "failed": "Impossibile mostrare la mappa. Questa pagina richiede un browser con WebGL.",
+    "imageFailed": "Impossibile caricare l'immagine della mappa."
+  },
+  "gm": {
+    "unavailable": "Impossibile aprire questa campagna",
+    "panel": "Pannello laterale",
+    "connection": {
+      "connecting": "Connessione in corso…",
+      "connected": "Connesso",
+      "reconnecting": "Connessione persa, nuovo tentativo…",
+      "closed": "Disconnesso"
+    },
+    "map": {
+      "label": "Mappa",
+      "help": "I tasti freccia spostano la pedina selezionata, o la vista se non ce n'è una.",
+      "noScene": "Questa campagna non ha ancora scene",
+      "noImage": "Manca l'immagine di questa scena"
+    },
+    "tools": {
+      "label": "Strumenti",
+      "modes": "Puntatore",
+      "actions": "Vista",
+      "select": "Seleziona e sposta",
+      "pan": "Sposta la mappa",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "wholeMap": "Mappa intera"
+    },
+    "tokens": {
+      "title": "Pedine",
+      "empty": "Non ci sono pedine in questa scena",
+      "help": "Seleziona una pedina, poi spostala di una casella con i tasti freccia.",
+      "hidden": "Nascosta",
+      "position": "{{name}}: colonna {{column, number}}, riga {{row, number}}",
+      "menu": "Menu della pedina",
+      "menuOf": "Menu di {{name}}",
+      "open": "Azione principale della pedina",
+      "center": "Mostra al centro"
+    },
+    "keys": {
+      "title": "Scorciatoie",
+      "help": "Questi tasti funzionano ovunque in questa schermata, tranne mentre scrivi.",
+      "left": "Sposta a sinistra",
+      "right": "Sposta a destra",
+      "up": "Sposta in alto",
+      "down": "Sposta in basso",
+      "escape": "Annulla o deseleziona",
+      "escapeKey": "Esc"
+    }
+  },
+  "players": {
+    "unavailable": "Impossibile aprire questo schermo",
+    "waiting": "La partita sta per cominciare"
   },
   "demo": {
     "title": "Demo di luce e visione",
@@ -122,7 +221,11 @@
     "setup_done": "Esiste già un amministratore.",
     "name_taken": "Questo nome è già in uso.",
     "last_administrator": "È l'unico amministratore attivo. Creane prima un altro.",
-    "too_many_attempts": "Troppi tentativi. Riprova tra {{seconds, number}} s."
+    "too_many_attempts": "Troppi tentativi. Riprova tra {{seconds, number}} s.",
+    "connection_lost": "Il server non risponde. Controlla la connessione e riprova.",
+    "cancelled": "L'operazione è stata annullata.",
+    "link_not_valid": "Questo link non è più valido. Chiedi al Master quello nuovo.",
+    "unsupported_image": "Questo file non è un'immagine che Lucerna può leggere."
   },
   "errorTerms": {
     "expected": {
@@ -143,9 +246,12 @@
       "token": "pedina",
       "opening": "apertura",
       "creature": "creatura",
+      "monster_template": "modello di mostro",
       "appearance": "aspetto",
       "marker": "segnalino",
-      "file": "file"
+      "file": "file",
+      "user": "account",
+      "campaign": "campagna"
     },
     "slot": {
       "blinded": "accecato",

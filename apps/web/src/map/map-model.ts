@@ -1,0 +1,114 @@
+import type { Point } from "@lucerna/engine";
+import type { Creature, Grid, PlayersView, Scene, TableState, Token } from "@lucerna/schema";
+import type { ImageSource, MapModel, MapToken } from "../rendering/map-view.ts";
+
+type FindImage = (fileId: string) => ImageSource | undefined;
+
+const COLORS = { character: "#e9b45c", monster: "#ef8fa9" } as const;
+
+/** A token of a scene with what the GM needs of its creature. */
+export interface SceneToken {
+  readonly id: string;
+  readonly creature: Creature;
+  readonly position: Point;
+  /** In squares, with the active appearance. */
+  readonly size: number;
+  readonly isHidden: boolean;
+}
+
+/** `positions` replaces those of the tokens that are moving and wait for an answer. */
+export function listSceneTokens(
+  { tokens, creatures }: TableState,
+  sceneId: string,
+  positions: ReadonlyMap<string, Point>,
+): SceneToken[] {
+  const byId = new Map(creatures.map((creature) => [creature.id, creature]));
+  return tokens.flatMap((token: Token) => {
+    const creature = byId.get(token.creatureId);
+    if (token.sceneId !== sceneId || !creature) return [];
+    const { appearances, activeAppearanceId } = creature;
+    const appearance = appearances.find(({ id }) => id === activeAppearanceId);
+    return {
+      id: token.id,
+      creature,
+      position: positions.get(token.id) ?? token.position,
+      size: appearance?.size ?? token.size,
+      isHidden: token.hidden,
+    };
+  });
+}
+
+/** Null if the image of the scene is missing. */
+export function toGmMapModel(
+  scene: Scene,
+  tokens: readonly SceneToken[],
+  findImage: FindImage,
+  {
+    selectedId,
+    hasFocus,
+    isMovable,
+  }: { selectedId: string | null; hasFocus: boolean; isMovable: boolean },
+): MapModel | null {
+  return toModel(
+    scene,
+    findImage,
+    tokens.map(({ id, creature, position, size, isHidden }) => ({
+      id,
+      position,
+      size,
+      image:
+        findImage(
+          creature.appearances.find((look) => look.id === creature.activeAppearanceId)?.imageId ??
+            "",
+        ) ?? null,
+      name: creature.name,
+      color: COLORS[creature.kind],
+      isDraggable: isMovable,
+      isSelected: id === selectedId,
+      isFocused: id === selectedId && hasFocus,
+      isHidden,
+    })),
+  );
+}
+
+type TableView = Extract<PlayersView, { stage: "table" }>;
+
+/** Only from the view of the players. Null without a scene, or if its image is missing. */
+export function toPlayersMapModel(
+  { scene, creatures }: TableView,
+  findImage: FindImage,
+): MapModel | null {
+  if (!scene) return null;
+  const byId = new Map(creatures.map((creature) => [creature.id, creature]));
+  return toModel(
+    scene,
+    findImage,
+    scene.tokens.flatMap(({ id, creatureId, position, size }) => {
+      const creature = byId.get(creatureId);
+      if (!creature) return [];
+      return {
+        id,
+        position,
+        size,
+        image: findImage(creature.imageId) ?? null,
+        name: creature.name,
+        color: COLORS[creature.kind],
+        isDraggable: false,
+        isSelected: false,
+        isFocused: false,
+        isHidden: false,
+      };
+    }),
+  );
+}
+
+function toModel(
+  { image, grid }: { image: { fileId: string; width: number; height: number }; grid: Grid },
+  findImage: FindImage,
+  tokens: MapToken[],
+): MapModel | null {
+  const source = findImage(image.fileId);
+  if (source === undefined) return null;
+  const { width, height } = image;
+  return { image: { source, width, height }, grid: { ...grid, isShown: true }, tokens };
+}

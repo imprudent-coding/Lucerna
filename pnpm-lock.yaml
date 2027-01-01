@@ -270,6 +270,9 @@ importers:
       '@lucerna/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@lucerna/table':
+        specifier: workspace:*
+        version: link:../../packages/table
       i18next:
         specifier: ^27.2.17
         version: 27.2.17(typescript@6.0.3)

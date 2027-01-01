@@ -12,10 +12,16 @@ if (!root) throw new Error("index.html has no #root element");
 const i18n = createI18n(detectLanguage(readSavedLanguage(), navigator.languages));
 syncDocument(i18n);
 
+// The server cannot run the interface yet, so its build has the home page only. This import is not in
+// it, because Vite knows there that the condition is false.
+const backend = import.meta.env.DEV
+  ? await import("./backend/dev-backend.ts").then(({ createDevBackend }) => createDevBackend())
+  : null;
+
 createRoot(root).render(
   <StrictMode>
     <I18nextProvider i18n={i18n}>
-      <App />
+      <App backend={backend} />
     </I18nextProvider>
   </StrictMode>,
 );

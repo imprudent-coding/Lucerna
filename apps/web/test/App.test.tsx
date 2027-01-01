@@ -30,7 +30,7 @@ async function renderApp(language: Language = "en") {
   await act(async () => {
     render(
       <I18nextProvider i18n={i18n}>
-        <App />
+        <App backend={null} />
       </I18nextProvider>,
     );
     await Promise.resolve();
