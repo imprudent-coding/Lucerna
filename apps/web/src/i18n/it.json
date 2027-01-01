@@ -1,0 +1,91 @@
+{
+  "app": {
+    "title": "Lucerna: tavolo da gioco virtuale",
+    "tagline": "Un tavolo da gioco virtuale per D&D 5e, da ospitare sul proprio server. Trasforma qualsiasi immagine in una mappa giocabile, con luce e visione calcolate dai muri.",
+    "sourceCode": "Codice sorgente"
+  },
+  "language": {
+    "label": "Lingua",
+    "name": "Italiano"
+  },
+  "server": {
+    "checking": "Server: verifica in corso…",
+    "reachable": "Server: raggiungibile",
+    "unreachable": "Server: non raggiungibile"
+  },
+  "errors": {
+    "not_an_object": "Il file non contiene un oggetto JSON.",
+    "wrong_format": "Formato errato. Previsto: {{expected}}.",
+    "unsupported_version": "La versione {{received}} non è supportata. Versione supportata: {{supported}}.",
+    "missing_field": "Questo campo manca.",
+    "wrong_type": "Tipo di valore errato. Previsto: {{expected}}.",
+    "invalid_value": "Questo valore non è ammesso. Previsto: {{allowed, list(type: disjunction)}}.",
+    "out_of_range": "Fuori dai limiti: {{of}}.",
+    "out_of_range_min": "Fuori dai limiti: {{of}}. Minimo: {{min, number}}.",
+    "out_of_range_max": "Fuori dai limiti: {{of}}. Massimo: {{max, number}}.",
+    "out_of_range_both": "Fuori dai limiti: {{of}}. Minimo: {{min, number}}. Massimo: {{max, number}}.",
+    "unknown_key": "Campo sconosciuto: {{key}}.",
+    "duplicate_id": "L'id {{id}} è usato più di una volta.",
+    "point_outside_image": "Questo punto è fuori dall'immagine, che misura {{width, number}} × {{height, number}} pixel.",
+    "degenerate_geometry": "Questa forma non ha lunghezza o non ha area.",
+    "bad_color": "Questo non è un colore nella forma #rrggbb.",
+    "aspect_ratio_mismatch": "L'immagine ha proporzioni diverse: {{width, number}} × {{height, number}} pixel invece di {{expectedWidth, number}} × {{expectedHeight, number}}.",
+    "bad_id": "Questo id contiene caratteri non ammessi.",
+    "control_character": "Questo testo contiene caratteri non ammessi, come un ritorno a capo.",
+    "blank_text": "Questo testo è vuoto.",
+    "bad_link": "Questo non è un indirizzo http o https.",
+    "bad_encoding": "Questi dati non sono in base64 valido.",
+    "duplicate_marker": "Questo segnalino è presente più di una volta: {{slot}}.",
+    "unknown_reference": "L'id {{id}} si riferisce a qualcosa che non esiste.",
+    "unsupported_protocol_version": "Questa pagina e il server usano versioni diverse ({{received}} e {{supported}}). Ricarica la pagina.",
+    "hello_expected": "La connessione al server non è iniziata correttamente.",
+    "invalid_message": "Il server ha ricevuto un messaggio non valido.",
+    "forbidden": "Non hai il permesso di farlo.",
+    "not_found": "Elemento non trovato: {{of}} ({{id}}).",
+    "not_applicable": "Ora non è possibile farlo.",
+    "internal_error": "Il server ha avuto un errore imprevisto."
+  },
+  "errorTerms": {
+    "expected": {
+      "number": "numero",
+      "integer": "numero intero",
+      "string": "testo",
+      "boolean": "vero o falso",
+      "object": "oggetto",
+      "array": "elenco",
+      "point": "punto, come [x, y]"
+    },
+    "of": {
+      "value": "valore",
+      "length": "lunghezza del testo",
+      "count": "numero di elementi",
+      "total_points": "numero totale di punti",
+      "scene": "scena",
+      "token": "pedina",
+      "opening": "apertura",
+      "creature": "creatura",
+      "appearance": "aspetto",
+      "marker": "segnalino",
+      "file": "file"
+    },
+    "slot": {
+      "blinded": "accecato",
+      "charmed": "affascinato",
+      "deafened": "assordato",
+      "frightened": "spaventato",
+      "grappled": "afferrato",
+      "incapacitated": "incapacitato",
+      "invisible": "invisibile",
+      "paralyzed": "paralizzato",
+      "petrified": "pietrificato",
+      "poisoned": "avvelenato",
+      "prone": "prono",
+      "restrained": "trattenuto",
+      "stunned": "stordito",
+      "unconscious": "privo di sensi",
+      "exhaustion": "indebolimento",
+      "concentration": "concentrazione",
+      "vital_state": "stato vitale"
+    }
+  }
+}
