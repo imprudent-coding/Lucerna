@@ -8,19 +8,14 @@ import {
   type CampaignSummary,
   type Role,
 } from "@lucerna/schema";
-import {
-  createCampaign,
-  deleteCampaign,
-  listCampaigns,
-  renameCampaign,
-  StorageError,
-} from "../storage/index.ts";
-import { notFound, type ApiOptions, type Route } from "./route.ts";
+import { removeImageFiles } from "../images/files.ts";
+import { createCampaign, deleteCampaign, listCampaigns, renameCampaign } from "../storage/index.ts";
+import { notFound, orNotFound, type ApiOptions, type Route } from "./route.ts";
 
 /** An administrator does what a GM does, and reaches only their own campaigns too. */
-const GM: readonly Role[] = ["administrator", "gm"];
+export const GM: readonly Role[] = ["administrator", "gm"];
 
-export function campaignRoutes({ database }: ApiOptions): Route[] {
+export function campaignRoutes({ database, imageFolder }: ApiOptions): Route[] {
   const summary = ({ id, name, distanceUnit }: Campaign): CampaignSummary => ({
     id,
     name,
@@ -80,7 +75,9 @@ export function campaignRoutes({ database }: ApiOptions): Route[] {
       run({ id, body, caller }) {
         const { name } = body(renameCampaignRequestSchema);
         const ref = { ownerId: caller().user.id, campaignId: id };
-        const campaign = orNotFound(id, () => renameCampaign(database, ref, name));
+        const campaign = orNotFound(notFound("campaign", id), () =>
+          renameCampaign(database, ref, name),
+        );
         return { status: 200, body: campaignAnswer(campaign) };
       },
     },
@@ -88,20 +85,14 @@ export function campaignRoutes({ database }: ApiOptions): Route[] {
       method: "DELETE",
       path: "/api/campaigns/:id",
       access: GM,
-      run({ id, caller }) {
+      async run({ id, caller }) {
         const ref = { ownerId: caller().user.id, campaignId: id };
-        orNotFound(id, () => deleteCampaign(database, ref));
+        const { imageIds } = orNotFound(notFound("campaign", id), () =>
+          deleteCampaign(database, ref),
+        );
+        await removeImageFiles(imageFolder, imageIds);
         return { status: 204 };
       },
     },
   ];
-}
-
-function orNotFound<Result>(id: string, work: () => Result): Result {
-  try {
-    return work();
-  } catch (error) {
-    if (error instanceof StorageError && error.code === "not_found") throw notFound("campaign", id);
-    throw error;
-  }
 }

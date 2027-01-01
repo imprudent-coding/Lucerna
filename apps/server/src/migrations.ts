@@ -118,4 +118,19 @@ export const MIGRATIONS: readonly Migration[] = [
       INSERT INTO server_key (only_row, key) VALUES (1, randomblob(32));
     `,
   },
+  {
+    // See docs/decisions/0017-images.md. The id is also the name of the file. `unused_since` is when
+    // nothing was found to refer to the image, in milliseconds, or null.
+    name: "images",
+    sql: `
+      CREATE TABLE images (
+        id TEXT NOT NULL PRIMARY KEY,
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        unused_since INTEGER,
+        data TEXT NOT NULL,
+        CHECK (data ->> '$.id' IS id AND data ->> '$.campaignId' IS campaign_id)
+      ) STRICT;
+      CREATE INDEX images_by_campaign ON images (campaign_id);
+    `,
+  },
 ];

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { campaignSchema, distanceUnitSchema } from "./campaign.ts";
 import { idSchema, languageSchema, nameSchema } from "./common.ts";
 import type { SceneError } from "./errors.ts";
+import { imageKindSchema, imageSchema } from "./image.ts";
 import { MAX_PASSWORD_LENGTH, MAX_SETUP_CODE_LENGTH, MIN_PASSWORD_LENGTH } from "./limits.ts";
 import { publicUserSchema, roleSchema } from "./user.ts";
 
@@ -101,6 +102,16 @@ export const campaignsResponseSchema = z.strictObject({
 });
 export type CampaignsResponse = z.infer<typeof campaignsResponseSchema>;
 
+/** In the query of an upload, whose body is the file as it is. */
+export const uploadImageQuerySchema = z.strictObject({
+  kind: imageKindSchema,
+  /** The name of the file. The server cleans it, so nothing is refused. */
+  name: z.string().default(""),
+});
+
+export const imageResponseSchema = z.strictObject({ image: imageSchema });
+export type ImageResponse = z.infer<typeof imageResponseSchema>;
+
 const noParams = z.strictObject({});
 const plain = <Code extends string>(code: Code) =>
   z.strictObject({ code: z.literal(code), params: noParams });
@@ -114,7 +125,7 @@ export const apiErrorSchema = z.discriminatedUnion("code", [
   }),
   z.strictObject({
     code: z.literal("not_found"),
-    params: z.strictObject({ of: z.enum(["user", "campaign"]), id: z.string() }),
+    params: z.strictObject({ of: z.enum(["user", "campaign", "file"]), id: z.string() }),
   }),
   plain("forbidden"),
   plain("internal_error"),
@@ -123,6 +134,25 @@ export const apiErrorSchema = z.discriminatedUnion("code", [
   /** The request comes from a page of another site, or the server does not know its own address. */
   plain("wrong_origin"),
   plain("request_too_large"),
+  z.strictObject({
+    code: z.literal("file_too_large"),
+    params: z.strictObject({ maxMegabytes: z.int() }),
+  }),
+  /** Not a PNG, a JPEG or a WebP, whatever its name says. */
+  plain("unsupported_image"),
+  plain("animated_image"),
+  /** Too many pixels, whatever its bytes are. */
+  z.strictObject({
+    code: z.literal("image_too_large"),
+    params: z.strictObject({
+      width: z.int(),
+      height: z.int(),
+      maxSide: z.int(),
+      maxMegapixels: z.int(),
+    }),
+  }),
+  /** Cut, or not decodable for any other reason. */
+  plain("damaged_image"),
   /** The same for a wrong name, a wrong password and a disabled account. */
   plain("wrong_credentials"),
   /** The current password, while changing one's own. */

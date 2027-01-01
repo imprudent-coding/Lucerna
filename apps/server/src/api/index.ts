@@ -1,14 +1,24 @@
+import { createReadStream } from "node:fs";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
+import { pipeline } from "node:stream/promises";
 import { parseEntity } from "@lucerna/schema";
 import { isOriginAllowed } from "../client.ts";
-import { pathOf, send } from "../http.ts";
+import { pathOf, send, sendHead } from "../http.ts";
 import { log } from "../log.ts";
 import { BusyError } from "../passwords.ts";
 import { findLogin } from "../storage/index.ts";
 import { accountRoutes } from "./accounts.ts";
 import { campaignRoutes } from "./campaigns.ts";
 import { readSessionToken } from "./cookies.ts";
-import { Problem, problem, type Answer, type ApiOptions, type Route } from "./route.ts";
+import { imageRoutes } from "./images.ts";
+import {
+  Problem,
+  problem,
+  type Answer,
+  type ApiOptions,
+  type Exchange,
+  type Route,
+} from "./route.ts";
 import { userRoutes } from "./users.ts";
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -19,12 +29,13 @@ export const createRoutes = (options: ApiOptions): Route[] => [
   ...accountRoutes(options),
   ...userRoutes(options),
   ...campaignRoutes(options),
+  ...imageRoutes(options),
 ];
 
 export function createApi(options: ApiOptions): RequestListener {
   const routes = createRoutes(options).map((route) => ({
     ...route,
-    pattern: new RegExp(`^${route.path.replace(":id", "([A-Za-z0-9_-]{1,100})")}$`),
+    pattern: new RegExp(`^${route.path.replace(/:\w+/g, "([A-Za-z0-9_-]{1,100})")}$`),
   }));
 
   return (request, response) => {
@@ -37,10 +48,13 @@ export function createApi(options: ApiOptions): RequestListener {
       if (methods === "") return send(response, 404, headers, "");
       return send(response, 405, { ...headers, Allow: methods }, "");
     }
-    const id = route.pattern.exec(pathname)?.[1] ?? "";
-    answer(options, route, id, request).then(
-      (result) =>
-        reply(response, result.status, result.body, { "Set-Cookie": result.cookies ?? [] }),
+    const [, id = "", itemId = ""] = route.pattern.exec(pathname) ?? [];
+    answer(options, route, { id, itemId }, request).then(
+      (result) => {
+        const headers = { "Set-Cookie": result.cookies ?? [], ...result.headers };
+        if (result.file) replyFile(response, result.status, result.file, headers);
+        else reply(response, result.status, result.body, headers);
+      },
       (error: unknown) => replyProblem(response, toProblem(error, route)),
     );
   };
@@ -49,7 +63,7 @@ export function createApi(options: ApiOptions): RequestListener {
 async function answer(
   options: ApiOptions,
   route: Route,
-  id: string,
+  ids: Pick<Exchange, "id" | "itemId">,
   request: IncomingMessage,
 ): Promise<Answer> {
   const client = options.readClient(request);
@@ -57,7 +71,7 @@ async function answer(
     log.warn("Request refused: wrong origin. Behind a proxy, check LUCERNA_ALLOWED_ORIGINS");
     throw problem("wrong_origin");
   }
-  const text = route.method === "GET" ? "" : await readBody(request);
+  const text = route.method === "GET" || route.readsBody ? "" : await readBody(request);
 
   const caller = () => {
     const token = readSessionToken(request, client.secure);
@@ -74,7 +88,7 @@ async function answer(
   return route.run({
     request,
     client,
-    id,
+    ...ids,
     caller,
     body(schema) {
       const result = parseEntity(schema, parseJson(text));
@@ -130,7 +144,9 @@ function toProblem(error: unknown, { method, path }: Route): Problem {
 }
 
 const isDisconnection = (error: unknown) =>
-  error instanceof Error && "code" in error && error.code === "ECONNRESET";
+  error instanceof Error &&
+  "code" in error &&
+  (error.code === "ECONNRESET" || error.code === "ERR_STREAM_PREMATURE_CLOSE");
 
 function replyProblem(response: ServerResponse, { error, status }: Problem): void {
   const headers: Record<string, string> = {};
@@ -149,4 +165,17 @@ function reply(
   const type = { "Content-Type": "application/json; charset=utf-8" };
   const all = { ...(body && type), "Cache-Control": "no-store", ...headers };
   send(response, status, all, body ? JSON.stringify(body) : "");
+}
+
+function replyFile(
+  response: ServerResponse,
+  status: number,
+  { descriptor, bytes }: NonNullable<Answer["file"]>,
+  headers: Record<string, string | string[]>,
+): void {
+  sendHead(response, status, { ...headers, "Content-Length": String(bytes) });
+  // On a failure the connection is cut, so the browser knows that the file is not complete.
+  pipeline(createReadStream("", { fd: descriptor }), response).catch((error: unknown) => {
+    if (!isDisconnection(error)) log.error("A file was not sent", { cause: String(error) });
+  });
 }

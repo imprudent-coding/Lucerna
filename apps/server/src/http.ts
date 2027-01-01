@@ -65,13 +65,22 @@ export function send(
   headers: Record<string, string | string[]>,
   body: Buffer | string,
 ): void {
-  response.writeHead(status, {
-    ...SECURITY_HEADERS,
+  // An answer 204 or 304 has no body, and must not say how long it is.
+  const hasBody = status !== 204 && status !== 304;
+  sendHead(response, status, {
     ...headers,
-    // An answer 204 has no body, and must not say how long it is.
-    ...(status === 204 ? {} : { "Content-Length": Buffer.byteLength(body) }),
+    ...(hasBody && { "Content-Length": String(Buffer.byteLength(body)) }),
   });
   response.end(body);
+}
+
+/** The status and the headers only: the caller sends the body. */
+export function sendHead(
+  response: ServerResponse,
+  status: number,
+  headers: Record<string, string | string[]>,
+): void {
+  response.writeHead(status, { ...SECURITY_HEADERS, ...headers });
 }
 
 /** The path as it was sent, neither decoded nor normalized. */

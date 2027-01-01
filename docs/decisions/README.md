@@ -27,3 +27,4 @@ One note for each relevant choice: context, decision, consequences.
   route.
 - [0016: Application shell](0016-application-shell.md): the interface to the backend, addresses, and how
   to add a tool or a panel.
+- [0017: Images](0017-images.md): library, limits, formats, cleaning and who can open an image.
