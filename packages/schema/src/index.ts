@@ -85,6 +85,7 @@ export {
   type VisionMode,
 } from "./session.ts";
 export { explorationSchema, type Exploration } from "./exploration.ts";
+export { imageKindSchema, imageSchema, type Image, type ImageKind } from "./image.ts";
 export { parseEntity, type EntityResult } from "./parse-entity.ts";
 export {
   commandSchema,
@@ -135,11 +136,13 @@ export {
   createCampaignRequestSchema,
   createUserRequestSchema,
   errorResponseSchema,
+  imageResponseSchema,
   loginRequestSchema,
   renameCampaignRequestSchema,
   setPasswordRequestSchema,
   setupRequestSchema,
   setupStatusSchema,
+  uploadImageQuerySchema,
   userResponseSchema,
   usersResponseSchema,
   type ApiError,
@@ -153,6 +156,7 @@ export {
   type CreateCampaignRequest,
   type CreateUserRequest,
   type ErrorResponse,
+  type ImageResponse,
   type LoginRequest,
   type RenameCampaignRequest,
   type SetPasswordRequest,
