@@ -79,4 +79,34 @@ export { tokenSchema, type Token } from "./token.ts";
 export { sessionSchema, visionModeSchema, type Session, type VisionMode } from "./session.ts";
 export { explorationSchema, type Exploration } from "./exploration.ts";
 export { parseEntity, type EntityResult } from "./parse-entity.ts";
+export {
+  commandSchema,
+  parseCommand,
+  type Command,
+  type CommandResult,
+  type CommandType,
+} from "./commands.ts";
+export { canSend, type ClientRole } from "./permissions.ts";
+export {
+  helloSchema,
+  parseHello,
+  PROTOCOL_VERSION,
+  type Hello,
+  type HelloResult,
+} from "./handshake.ts";
+export {
+  protocolErrorSchema,
+  type ProtocolError,
+  type ProtocolErrorCode,
+} from "./protocol-errors.ts";
+export { gameStateSchema, type GameState } from "./game-state.ts";
+export { gmServerMessageSchema, type GmServerMessage } from "./gm-messages.ts";
+export {
+  playersServerMessageSchema,
+  playersViewSchema,
+  type PlayersServerMessage,
+  type PlayersView,
+} from "./players-view.ts";
+export { toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
+export { toPlayersView } from "./to-players-view.ts";
 export * from "./limits.ts";

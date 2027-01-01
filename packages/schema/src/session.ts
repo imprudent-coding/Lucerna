@@ -18,6 +18,9 @@ const combatantSchema = z.strictObject({
   result: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE).nullable(),
 });
 
+/** What the players see while it is lowered: an image, with the tips of the campaign. */
+export const curtainSchema = z.strictObject({ lowered: z.boolean(), imageId: idSchema.optional() });
+
 /** The state of the table, for both screens. */
 export const sessionSchema = z
   .strictObject({
@@ -37,7 +40,7 @@ export const sessionSchema = z
     turn: z
       .strictObject({ round: z.int().min(1).max(MAX_ROUNDS), creatureId: idSchema })
       .optional(),
-    curtain: z.strictObject({ lowered: z.boolean(), imageId: idSchema.optional() }),
+    curtain: curtainSchema,
     /** That screen has no account to take the language from. */
     playersScreenLanguage: languageSchema,
   })
