@@ -1,0 +1,91 @@
+{
+  "app": {
+    "title": "Lucerna: virtual tabletop",
+    "tagline": "A self-hosted virtual tabletop for D&D 5e. Turn any image into a playable map, with light and vision computed from the walls.",
+    "sourceCode": "Source code"
+  },
+  "language": {
+    "label": "Language",
+    "name": "English"
+  },
+  "server": {
+    "checking": "Server: checking…",
+    "reachable": "Server: reachable",
+    "unreachable": "Server: unreachable"
+  },
+  "errors": {
+    "not_an_object": "The file does not contain a JSON object.",
+    "wrong_format": "Wrong format. Expected: {{expected}}.",
+    "unsupported_version": "Version {{received}} is not supported. Supported version: {{supported}}.",
+    "missing_field": "This field is missing.",
+    "wrong_type": "Wrong type of value. Expected: {{expected}}.",
+    "invalid_value": "This value is not allowed. Expected: {{allowed, list(type: disjunction)}}.",
+    "out_of_range": "Out of range: {{of}}.",
+    "out_of_range_min": "Out of range: {{of}}. Minimum: {{min, number}}.",
+    "out_of_range_max": "Out of range: {{of}}. Maximum: {{max, number}}.",
+    "out_of_range_both": "Out of range: {{of}}. Minimum: {{min, number}}. Maximum: {{max, number}}.",
+    "unknown_key": "Unknown field: {{key}}.",
+    "duplicate_id": "The id {{id}} is used more than once.",
+    "point_outside_image": "This point is outside the image, which is {{width, number}} × {{height, number}} pixels.",
+    "degenerate_geometry": "This shape has no length or no area.",
+    "bad_color": "This is not a color in the form #rrggbb.",
+    "aspect_ratio_mismatch": "The image has different proportions: {{width, number}} × {{height, number}} pixels instead of {{expectedWidth, number}} × {{expectedHeight, number}}.",
+    "bad_id": "This id contains characters that are not allowed.",
+    "control_character": "This text contains characters that are not allowed, such as a line break.",
+    "blank_text": "This text is empty.",
+    "bad_link": "This is not an http or https address.",
+    "bad_encoding": "This data is not valid base64.",
+    "duplicate_marker": "This marker is present more than once: {{slot}}.",
+    "unknown_reference": "The id {{id}} refers to something that does not exist.",
+    "unsupported_protocol_version": "This page and the server use different versions ({{received}} and {{supported}}). Reload the page.",
+    "hello_expected": "The connection to the server did not start correctly.",
+    "invalid_message": "The server received a message that is not valid.",
+    "forbidden": "You are not allowed to do this.",
+    "not_found": "Not found: {{of}} ({{id}}).",
+    "not_applicable": "This cannot be done now.",
+    "internal_error": "The server had an unexpected error."
+  },
+  "errorTerms": {
+    "expected": {
+      "number": "number",
+      "integer": "whole number",
+      "string": "text",
+      "boolean": "true or false",
+      "object": "object",
+      "array": "list",
+      "point": "point, as [x, y]"
+    },
+    "of": {
+      "value": "value",
+      "length": "length of the text",
+      "count": "number of items",
+      "total_points": "total number of points",
+      "scene": "scene",
+      "token": "token",
+      "opening": "opening",
+      "creature": "creature",
+      "appearance": "appearance",
+      "marker": "marker",
+      "file": "file"
+    },
+    "slot": {
+      "blinded": "blinded",
+      "charmed": "charmed",
+      "deafened": "deafened",
+      "frightened": "frightened",
+      "grappled": "grappled",
+      "incapacitated": "incapacitated",
+      "invisible": "invisible",
+      "paralyzed": "paralyzed",
+      "petrified": "petrified",
+      "poisoned": "poisoned",
+      "prone": "prone",
+      "restrained": "restrained",
+      "stunned": "stunned",
+      "unconscious": "unconscious",
+      "exhaustion": "exhaustion",
+      "concentration": "concentration",
+      "vital_state": "vital state"
+    }
+  }
+}
