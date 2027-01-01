@@ -27,7 +27,7 @@ const gridSize = scene.grid.size;
 
 function computeAll() {
   const obstacles = prepareObstacles(scene);
-  const lighting = lightScene(obstacles, { ...scene, ambient: "night" });
+  const lighting = lightScene(obstacles, { ...scene, ambientLight: "night" });
   const views = creatures.map((creature) => lookFrom(obstacles, creature, gridSize));
   return { obstacles, lighting, views };
 }

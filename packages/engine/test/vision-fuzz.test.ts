@@ -144,7 +144,7 @@ function check(
 ) {
   const oracle = new Oracle(scene);
   const obstacles = prepareObstacles(scene);
-  const lighting = lightScene(obstacles, { ...scene, ambient });
+  const lighting = lightScene(obstacles, { ...scene, ambientLight: ambient });
   const gridSize = scene.grid.size;
   const count = { blocked: 0, clear: 0, doubt: 0, polygon: 0 };
   const problems: string[] = [];
@@ -177,7 +177,7 @@ function check(
       if (oracle.between(from, before) === "blocked") problems.push(`${what}: spike to ${x},${y}`);
     }
   };
-  const full = lightScene(obstacles, { ...scene, lights: [], zones: [], ambient: "day" });
+  const full = lightScene(obstacles, { ...scene, lights: [], zones: [], ambientLight: "day" });
 
   for (const position of origins) {
     const darkvision = random.integer(0, 12);

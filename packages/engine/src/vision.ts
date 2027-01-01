@@ -1,4 +1,4 @@
-import type { AmbientLight, Light, Opening, VttScene, Zone } from "@lucerna/schema";
+import type { AmbientLight, Light, Opening, Scene, VttScene, Zone } from "@lucerna/schema";
 import { distance, EPSILON, pointInPolygon, type Point } from "./geometry.ts";
 import { cutOpenings } from "./openings.ts";
 import { reachArea, reaches, reachFrom, type Obstacles, type Reach } from "./reach.ts";
@@ -17,7 +17,7 @@ export interface LitArea {
 }
 
 export interface Lighting {
-  readonly ambient: AmbientLight;
+  readonly ambientLight: AmbientLight;
   readonly zones: readonly Zone[];
   readonly gridSize: number;
   readonly lights: readonly LitArea[];
@@ -61,6 +61,7 @@ const THROUGH_DARKVISION = { darkness: "dim", dim: "bright", bright: "bright" } 
 
 /** To do again only when walls or openings change. */
 export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "openings">): Obstacles {
+  const { width, height } = scene.image;
   const cut = cutOpenings(scene.walls, scene.openings);
   const segments = [...cut.walls];
   for (const [i, { segment }] of cut.openings.entries()) {
@@ -72,22 +73,22 @@ export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "open
     vertices.set(`${ax},${ay}`, [ax, ay]);
     vertices.set(`${bx},${by}`, [bx, by]);
   }
-  return { segments, vertices: [...vertices.values()], ...scene.image };
+  return { segments, vertices: [...vertices.values()], width, height };
 }
 
 /** To do again only when the obstacles, the lights, the grid, the zones or the ambient change. */
 export function lightScene(
   obstacles: Obstacles,
-  scene: Pick<VttScene, "grid" | "lights" | "zones"> & { ambient: AmbientLight },
+  scene: Pick<Scene, "grid" | "lights" | "zones" | "ambientLight">,
 ): Lighting {
-  const { ambient, zones, grid } = scene;
+  const { ambientLight, zones, grid } = scene;
   const lights = scene.lights.map((light): LitArea => {
     const bright = light.bright * grid.size;
     const lit = (light.bright + light.dim) * grid.size;
     const reach = reachFrom(obstacles, light.position, lit + EPSILON);
     return { light, bright: reachArea(reach, bright), lit: reachArea(reach, lit), reach };
   });
-  return { ambient, zones, gridSize: grid.size, lights };
+  return { ambientLight, zones, gridSize: grid.size, lights };
 }
 
 /** To do again when this creature moves or the obstacles change. It does not depend on lights. */
@@ -105,9 +106,9 @@ export function lookFrom(obstacles: Obstacles, creature: Creature, gridSize: num
 
 /** The light that falls on a point, whoever looks at it. */
 export function lightLevelAt(lighting: Lighting, point: Point): LightLevel {
-  const { ambient, zones, gridSize, lights } = lighting;
+  const { ambientLight, zones, gridSize, lights } = lighting;
   const isIndoors = zones.some(({ polygon }) => pointInPolygon(point, polygon));
-  let level: LightLevel = isIndoors ? "darkness" : AMBIENT[ambient];
+  let level: LightLevel = isIndoors ? "darkness" : AMBIENT[ambientLight];
   for (const { light, reach } of lights) {
     if (level === "bright") break;
     const d = distance(light.position, point);

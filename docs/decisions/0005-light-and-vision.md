@@ -31,6 +31,9 @@ and joins vertices closer than 0.00001 pixels. Point queries use the exact radiu
   walls meet, even at a rounded point of a T-junction, their ranges overlap instead of just touching.
 - A wall seen end-on has no width. Its closest end hides what is behind it.
 - An origin within `EPSILON` of a wall reaches nothing. A point on a wall is not visible.
+- A line is computed from one of its ends and its length. Subtracting products of both ends loses so
+  many digits on a line as short as the tolerance that points on it could count as in front of it.
+- The edges of the map are 0.000002 pixels outside it, so a wall along an edge comes before the edge.
 
 **What is kept between updates.**
 
@@ -63,12 +66,12 @@ Sight without a limit ends at the edges of the map.
 5 characters. Intel Xeon at 2.10 GHz with 4 virtual cores, Linux, Node 22.24.0, one thread, 1000 runs
 after 200 of warm-up.
 
-| Update                                                             | Median  | p95     | Max     |
-| ------------------------------------------------------------------ | ------- | ------- | ------- |
-| (a) Everything: obstacles, 10 lights, 5 views                      | 6.45 ms | 7.33 ms | 9.55 ms |
-| (b) One token dragged: its view, and whether each token is visible | 0.62 ms | 1.27 ms | 2.56 ms |
+| Update                                                             | Median  | p95     | Max      |
+| ------------------------------------------------------------------ | ------- | ------- | -------- |
+| (a) Everything: obstacles, 10 lights, 5 views                      | 6.39 ms | 7.36 ms | 10.53 ms |
+| (b) One token dragged: its view, and whether each token is visible | 0.59 ms | 1.17 ms | 2.12 ms  |
 
-The very first computation in a new process took 34 ms, before the JavaScript engine had compiled
+The very first computation in a new process took 32 ms, before the JavaScript engine had compiled
 the code.
 
 Cutting the openings was the slowest part of (a). `cutOpenings` now discards distant walls early,
