@@ -1,6 +1,14 @@
 import type { Campaign, Scene, Session } from "@lucerna/schema";
 import type { Database } from "../database.ts";
-import { inCampaign, readCampaign, replaceCampaign, type CampaignRef } from "./campaigns.ts";
+import {
+  inCampaign,
+  readCampaign,
+  readGeneralTips,
+  replaceCampaign,
+  updateOthers,
+  type CampaignRef,
+  type OtherCampaign,
+} from "./campaigns.ts";
 import {
   deleteEntity,
   putEntity,
@@ -44,6 +52,13 @@ export interface SavedChanges extends Lists {
  * computed from: if the campaign has another one, it fails with `stale` and the caller must load
  * the campaign again.
  *
+ * It creates what does not exist. So a command that changes an entity must read it first, and answer
+ * `not_found` if it is missing: otherwise it would bring back something already deleted. The same id
+ * twice in one list is refused.
+ *
+ * Changing the general tips also changes the other campaigns of the owner, which are returned in
+ * `otherCampaigns`.
+ *
  * Deleting a scene or a creature also deletes its tokens and explored areas, and removes it from
  * the session, the tips and the effects.
  */
@@ -52,7 +67,7 @@ export function saveChanges(
   ref: CampaignRef,
   baseRevision: number,
   changes: Changes,
-): { revision: number; changes: SavedChanges } {
+): { revision: number; changes: SavedChanges; otherCampaigns: OtherCampaign[] } {
   const { campaignId } = ref;
   return inCampaign(database, ref, "write", (current) => {
     if (current !== baseRevision) {
@@ -61,8 +76,18 @@ export function saveChanges(
     }
     const put = <Kind extends EntityKind>(kind: Kind) => {
       const entities = (changes[kind] ?? []) as CampaignEntities[Kind][];
-      return entities.map((entity) => putEntity(database, TABLES[kind], campaignId, entity));
+      const ids = new Set<string>();
+      return entities.map((input) => {
+        const entity = putEntity(database, TABLES[kind], campaignId, input);
+        const id = TABLES[kind].idOf(entity);
+        if (ids.has(id)) {
+          throw new StorageError("invalid_entity", `${TABLES[kind].name} ${id} is there twice`);
+        }
+        ids.add(id);
+        return entity;
+      });
     };
+    const generalTips = changes.campaign && readGeneralTips(database, campaignId);
     // What others refer to comes first.
     const saved: SavedChanges = {
       campaign: changes.campaign && replaceCampaign(database, ref, changes.campaign),
@@ -79,7 +104,8 @@ export function saveChanges(
 
     const revision = current + 1;
     database.prepare("UPDATE campaigns SET revision = ? WHERE id = ?").run(revision, campaignId);
-    return { revision, changes: saved };
+    const otherCampaigns = generalTips ? updateOthers(database, ref, generalTips) : [];
+    return { revision, changes: saved, otherCampaigns };
   });
 }
 
@@ -119,17 +145,7 @@ function deleteAll(
     const newCampaign = removeFromCampaign(campaign, gone);
     if (newCampaign !== campaign) saved.campaign = replaceCampaign(database, ref, newCampaign);
 
-    const changedScenes = select(
-      `SELECT id, data FROM scenes WHERE campaign_id = ? AND EXISTS (
-         SELECT 1 FROM json_each(scenes.data, '$.effects') AS effect
-         WHERE effect.value ->> '$.attachedCreatureId' IN (SELECT value FROM json_each(?)))`,
-      creatures,
-    ).map((row): Scene => {
-      const scene = removeFromScene(readRow("scenes", TABLES.scenes.schema, row), gone);
-      return putEntity(database, TABLES.scenes, campaignId, scene);
-    });
-    const changedIds = new Set(changedScenes.map(({ id }) => id));
-    saved.scenes = [...saved.scenes.filter(({ id }) => !changedIds.has(id)), ...changedScenes];
+    if (gone.creatures.size > 0) detachEffects(database, campaignId, gone, saved);
   }
 
   const unique = (own: string[] | undefined, rows: Row[] = []) => [
@@ -162,4 +178,30 @@ function deleteAll(
   );
   saved.tokens = saved.tokens.filter(({ id }) => !isGone("tokens", id));
   saved.explorations = saved.explorations.filter(({ sceneId }) => !isGone("explorations", sceneId));
+}
+
+/** Removes from the scenes that remain the effects that follow a deleted creature. */
+function detachEffects(
+  database: Database,
+  campaignId: string,
+  gone: Gone,
+  saved: SavedChanges,
+): void {
+  // A scene with damaged JSON is selected too, so that reading it gives the error with its id.
+  const rows = database
+    .prepare<[string, string, string], Row>(
+      `SELECT id, data FROM scenes
+       WHERE campaign_id = ? AND id NOT IN (SELECT value FROM json_each(?))
+       AND CASE WHEN json_valid(data) THEN EXISTS (
+         SELECT 1 FROM json_tree(scenes.data, '$.effects')
+         WHERE key = 'attachedCreatureId' AND atom IN (SELECT value FROM json_each(?))
+       ) ELSE TRUE END`,
+    )
+    .all(campaignId, JSON.stringify([...gone.scenes]), JSON.stringify([...gone.creatures]));
+  const scenes = rows.map((row): Scene => {
+    const scene = removeFromScene(readRow("scenes", TABLES.scenes.schema, row), gone);
+    return putEntity(database, TABLES.scenes, campaignId, scene);
+  });
+  const changed = new Set(scenes.map(({ id }) => id));
+  saved.scenes = [...saved.scenes.filter(({ id }) => !changed.has(id)), ...scenes];
 }

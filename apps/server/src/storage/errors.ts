@@ -14,7 +14,10 @@ export type StorageErrorCode =
   /** What is in the database does not follow its schema. The log has the details. */
   | "unreadable_entity";
 
-/** Whoever calls the storage answers it with an error and goes on: the data is as it was before. */
+/**
+ * Whoever calls the storage answers it with an error and goes on: the data is as it was before. Locks
+ * and disks that fail are not among these: they throw the `SqliteError` of the library.
+ */
 export class StorageError extends Error {
   readonly code: StorageErrorCode;
 

@@ -4,8 +4,8 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, onTestFinished, test, vi } from "vitest";
-import type { Session } from "@lucerna/schema";
-import { DATABASE_FILE, openDatabase } from "../src/database.ts";
+import type { Campaign, Session } from "@lucerna/schema";
+import { DATABASE_FILE, openDatabase, type Database } from "../src/database.ts";
 import { MIGRATIONS } from "../src/migrations.ts";
 import * as storage from "../src/storage/index.ts";
 import {
@@ -213,12 +213,12 @@ test("users: create, read, update, list", () => {
   const ada = createUser(database, { ...user("u1", "  Ada "), language: "it" });
   expect(ada.name).toBe("Ada");
   createUser(database, user("u2", "bob"));
-  updateUser(database, { ...ada, name: "Zoë", disabled: true });
+  updateUser(database, "u1", (current) => ({ ...current, name: "Zoë", disabled: true }));
   expect(readUser(database, "u1")).toEqual({ ...ada, name: "Zoë", disabled: true });
   expect(readUser(database, "missing")).toBeUndefined();
   expect(findUserByName(database, "ada")).toBeUndefined();
   expect(listUsers(database).entities.map(({ id }) => id)).toEqual(["u2", "u1"]);
-  expect(() => updateUser(database, user("missing"))).toThrow(error("not_found"));
+  expect(() => updateUser(database, "missing", (current) => current)).toThrow(error("not_found"));
   expect(() => createUser(database, user("u3", " "))).toThrow(error("invalid_entity"));
 });
 
@@ -226,6 +226,8 @@ test.each([
   ["Ada", "aDA"],
   ["Zoë", "ZOE\u0308"],
   ["Straße", "STRASSE"],
+  ["Weiß", "WEIẞ"],
+  ["WEIẞ", "weiss"],
   ["ΟΔΟΣ", "οδος"],
   ["İpek", "i\u0307PEK"],
   ["Ada", "Ａｄａ"],
@@ -235,12 +237,29 @@ test.each([
   const database = open();
   createUser(database, user("u1", name));
   createUser(database, user("u2", "Somebody else"));
+  const rename = (id: string, to: string) =>
+    updateUser(database, id, (current) => ({ ...current, name: to }));
   expect(findUserByName(database, other)?.id).toBe("u1");
   expect(() => createUser(database, user("u3", other))).toThrow(error("already_exists"));
-  expect(() => updateUser(database, user("u2", other))).toThrow(error("already_exists"));
+  expect(() => rename("u2", other)).toThrow(error("already_exists"));
   // Changing only the case of one's own name is fine.
-  expect(updateUser(database, user("u1", other)).id).toBe("u1");
+  expect(rename("u1", other).id).toBe("u1");
   expect(listUsers(database).entities).toHaveLength(2);
+});
+
+test("changing a user starts from what is stored, and a change that fails does nothing", () => {
+  const database = open();
+  createUser(database, user("u1"));
+  updateUser(database, "u1", (current) => ({ ...current, disabled: true }));
+  updateUser(database, "u1", (current) => ({ ...current, language: "it" }));
+  const expected = { ...user("u1"), disabled: true, language: "it" };
+  expect(readUser(database, "u1")).toEqual(expected);
+
+  const refused = error("broken_reference");
+  expect(() => updateUser(database, "u1", () => user("u2"))).toThrow(refused);
+  const invalid = error("invalid_entity");
+  expect(() => updateUser(database, "u1", () => user("u1", ""))).toThrow(invalid);
+  expect(readUser(database, "u1")).toEqual(expected);
 });
 
 test("names that only look alike are different", () => {
@@ -328,6 +347,7 @@ test("a command creates, changes and deletes together, and the revision grows by
   });
   expect(result).toEqual({
     revision: 2,
+    otherCampaigns: [],
     changes: {
       campaign: undefined,
       session: undefined,
@@ -405,6 +425,8 @@ test("a command that fails half-way leaves everything as it was", () => {
     ["broken_reference", { ...good, campaign: { ...campaign(ada), id: "other" } }],
     ["already_exists", { ...good, session: { ...session(c), id: "second-session" } }],
     ["invalid_entity", { ...good, tokens: [{ ...token("t9", "s1", "k9"), size: -1 }] }],
+    ["invalid_entity", { ...good, creatures: [creature(c, "k9"), creature(c, "k9")] }],
+    ["invalid_entity", { ...good, explorations: [exploration("s1"), exploration("s1")] }],
     ["not_found", { ...good, deleted: { creatures: ["k1", "missing"] } }],
   ];
   const before = dump(database);
@@ -475,6 +497,44 @@ test("deleting a creature removes its tokens, its effects and its place in the i
   expect(changes.scenes[0]).toEqual(state.scene);
 });
 
+/** In the first campaign. Only the scene `s1` can be read after this. */
+function damageScene(database: Database, { campaignId }: CampaignRef): void {
+  database.pragma("ignore_check_constraints = ON");
+  database
+    .prepare("UPDATE scenes SET data = 'not JSON' WHERE id = 's2' AND campaign_id = ?")
+    .run(campaignId);
+  database.pragma("ignore_check_constraints = OFF");
+}
+
+test("a damaged scene does not block the deletion of other scenes, nor its own", () => {
+  const { database, ada } = openWithTwoOwners();
+  damageScene(database, ada);
+  const errors = captureErrors();
+  saveChanges(database, ada, 1, { deleted: { scenes: ["s1"] } });
+  // Together with a creature that its effects could follow.
+  saveChanges(database, ada, 2, { deleted: { scenes: ["s2"], creatures: ["k1"] } });
+  expect(listEntities(database, ada, "scenes")).toEqual({ entities: [], unreadable: [] });
+  expect(loadGameState(database, ada).state.campaign.tips.map(({ id }) => id)).toEqual([
+    "t1",
+    "t2",
+  ]);
+  expect(errors).toEqual([]);
+});
+
+test("deleting a creature that a damaged scene could refer to fails, and names the scene", () => {
+  const { database, ada } = openWithTwoOwners();
+  damageScene(database, ada);
+  const before = dump(database);
+  const errors = captureErrors();
+  expect(() => saveChanges(database, ada, 1, { deleted: { creatures: ["k1"] } })).toThrow(
+    error("unreadable_entity"),
+  );
+  expect(errors.map((line) => JSON.parse(line) as unknown)).toMatchObject([
+    { table: "scenes", id: "s2", problems: "not JSON" },
+  ]);
+  expect(dump(database)).toEqual(before);
+});
+
 test.each([
   [["k2"], { round: 3, creatureId: "k3" }],
   [["k2", "k3"], { round: 4, creatureId: "k1" }],
@@ -519,6 +579,56 @@ test("deleting a campaign leaves nothing of it", () => {
   expect(tables.tokens).toHaveLength(6);
   expect(loadGameState(database, bob)).toEqual(other);
   expect(database.pragma("foreign_key_check")).toEqual([]);
+});
+
+// General tips, which are in the state of every campaign of the owner
+
+test("changing general tips raises the revision of every campaign that shows them", () => {
+  const { database, ada, bob } = openWithTwoOwners();
+  const second = { ...ada, campaignId: "second" };
+  const general = (text: string) => ({ id: "g1", scope: "general" as const, text });
+  const revisions = () => [ada, second, bob].map((ref) => readRevision(database, ref));
+
+  const created = createCampaign(database, campaign(second), session("second"));
+  expect(created.otherCampaigns).toEqual([]);
+  expect(revisions()).toEqual([1, 0, 1]);
+
+  const save = (baseRevision: number, changes: Partial<Campaign>) =>
+    saveChanges(database, second, baseRevision, { campaign: { ...campaign(second), ...changes } });
+  const other = (revision: number) => [{ campaignId: ada.campaignId, revision }];
+  expect(save(0, { tips: [general("One")] }).otherCampaigns).toEqual(other(2));
+  expect(loadGameState(database, ada).state.otherGeneralTips).toEqual([general("One")]);
+  expect(save(1, { tips: [general("Two")] }).otherCampaigns).toEqual(other(3));
+  // Nothing that the others show.
+  const tips = [general("Two"), { id: "c1", scope: "campaign" as const, text: "Here" }];
+  expect(save(2, { name: "Renamed", tips }).otherCampaigns).toEqual([]);
+  expect(revisions()).toEqual([3, 3, 1]);
+
+  expect(() => saveChanges(database, ada, 1, {})).toThrow(error("stale"));
+  expect(deleteCampaign(database, second).otherCampaigns).toEqual(other(4));
+  expect(loadGameState(database, ada).state.otherGeneralTips).toEqual([]);
+
+  const again = createCampaign(
+    database,
+    { ...campaign(second), tips: [general("Three")] },
+    session("second"),
+  );
+  expect(again.otherCampaigns).toEqual(other(5));
+  expect(readRevision(database, bob)).toBe(1);
+});
+
+test("a campaign that cannot be read does not stop changes of general tips, and can be deleted", () => {
+  const { database, ada } = openWithTwoOwners();
+  const second = { ...ada, campaignId: "second" };
+  createCampaign(database, campaign(second), session("second"));
+  database.exec("UPDATE campaigns SET data = json_remove(data, '$.name') WHERE id = 'second'");
+  captureErrors();
+  const noTips = { campaign: campaign(ada) };
+  expect(saveChanges(database, ada, 1, noTips).otherCampaigns).toEqual([
+    { campaignId: "second", revision: 1 },
+  ]);
+  expect(deleteCampaign(database, second).otherCampaigns).toEqual([]);
+  expect(listCampaigns(database, "ada").unreadable).toEqual([]);
 });
 
 // Ownership

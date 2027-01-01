@@ -74,6 +74,10 @@ number 12 after 10 knows that it missed something and asks for the whole state. 
 revision that the command started from, and refuses with `stale` if it is no longer the current one. So
 changes computed from an old state cannot overwrite newer ones, even from another process.
 
+**General tips** are in the state of every campaign of their owner. When they change, or their campaign is
+created or deleted, the revision of the others grows too, and `otherCampaigns` tells which ones and their new
+revision. The server must send them to the tables that are running.
+
 ### Ownership
 
 Every function on a campaign takes `{ ownerId, campaignId }` and runs inside `inCampaign`, which looks for a
@@ -115,4 +119,14 @@ The last one depends on the disk. A test checks that a move writes only a few pa
   index, in a migration.
 - An older program that finds a field it does not know calls the entity unreadable. Going back to an older version needs the
   backup made before the update.
-- The server must turn a `StorageError` into an answer. Not catching it would stop the process.
+
+Callers must know that:
+
+- **Saving creates what does not exist.** A command reads the entity first, and answers `not_found` if it is missing.
+  Otherwise a command on a token just deleted would bring it back.
+- **`updateUser` takes a function,** which receives the stored user inside the transaction. So two changes
+  cannot overwrite each other. It cannot wait: a password hash is computed before.
+- **Not every error is a `StorageError`.** A database locked for more than 5 seconds and a disk that fails or is full
+  give the `SqliteError` of the library. Both must become an answer: an error that nobody catches stops the
+  process.
+- **A damaged scene** stops the deletion of creatures, because its effects could follow them. It can itself be deleted.

@@ -1,4 +1,10 @@
-import { campaignSchema, type Campaign, type GameState, type Session } from "@lucerna/schema";
+import {
+  campaignSchema,
+  type Campaign,
+  type GameState,
+  type Session,
+  type Tip,
+} from "@lucerna/schema";
 import type { Database } from "../database.ts";
 import {
   putEntity,
@@ -48,10 +54,58 @@ export function inCampaign<Result>(
   return mode === "write" ? run.immediate() : run.deferred();
 }
 
-/** A campaign has one session from the start, so that its table can always be loaded. */
-export function createCampaign(database: Database, input: Campaign, session: Session): Campaign {
+/** Another campaign of the same owner whose state changed too, with its new revision. */
+export interface OtherCampaign {
+  campaignId: string;
+  revision: number;
+}
+
+/**
+ * The general tips that the other campaigns of the owner get from this one: none if it does not exist
+ * or cannot be read.
+ */
+export function readGeneralTips(database: Database, campaignId: string): Tip[] {
+  const rows = database
+    .prepare<[string], Row>("SELECT id, data FROM campaigns WHERE id = ?")
+    .all(campaignId);
+  return generalTips(readRows(TABLE, campaignSchema, rows).entities);
+}
+
+function generalTips(campaigns: readonly Campaign[]): Tip[] {
+  return campaigns.flatMap(({ tips }) => tips.filter(({ scope }) => scope === "general"));
+}
+
+/**
+ * Raises the revision of the other campaigns of the owner if the general tips of this one are no
+ * longer those of `before`, because they are in the state of all of them.
+ */
+export function updateOthers(
+  database: Database,
+  { ownerId, campaignId }: CampaignRef,
+  before: readonly Tip[],
+): OtherCampaign[] {
+  const after = readGeneralTips(database, campaignId);
+  if (JSON.stringify(after) === JSON.stringify(before)) return [];
+  return database
+    .prepare<[string, string], OtherCampaign>(
+      `UPDATE campaigns SET revision = revision + 1
+       WHERE owner_id = ? AND id <> ?
+       RETURNING id AS campaignId, revision`,
+    )
+    .all(ownerId, campaignId);
+}
+
+/**
+ * A campaign has one session from the start, so that its table can always be loaded. General tips
+ * in it also change the other campaigns of the owner.
+ */
+export function createCampaign(
+  database: Database,
+  input: Campaign,
+  session: Session,
+): { campaign: Campaign; otherCampaigns: OtherCampaign[] } {
   const campaign = validate(TABLE, campaignSchema, input);
-  database
+  return database
     .transaction(() => {
       explainConstraints(`Campaign ${campaign.id}`, () =>
         database
@@ -60,9 +114,10 @@ export function createCampaign(database: Database, input: Campaign, session: Ses
       );
       const stored = putEntity(database, SESSIONS, campaign.id, session);
       checkReferences(database, campaign.id, { campaign, session: stored, scenes: [] });
+      const ref = { ownerId: campaign.ownerId, campaignId: campaign.id };
+      return { campaign, otherCampaigns: updateOthers(database, ref, []) };
     })
     .immediate();
-  return campaign;
 }
 
 export function listCampaigns(database: Database, ownerId: string): Listing<Campaign> {
@@ -72,14 +127,25 @@ export function listCampaigns(database: Database, ownerId: string): Listing<Camp
   return readRows(TABLE, campaignSchema, rows);
 }
 
-/** With all that belongs to it. */
-export function deleteCampaign(database: Database, ref: CampaignRef): void {
-  inCampaign(database, ref, "write", () => {
+/**
+ * With all that belongs to it. Returns the other campaigns of the owner that change, because they
+ * lose its general tips.
+ */
+export function deleteCampaign(
+  database: Database,
+  ref: CampaignRef,
+): { otherCampaigns: OtherCampaign[] } {
+  return inCampaign(database, ref, "write", () => {
+    const tips = readGeneralTips(database, ref.campaignId);
     database.prepare("DELETE FROM campaigns WHERE id = ?").run(ref.campaignId);
+    return { otherCampaigns: updateOthers(database, ref, tips) };
   });
 }
 
-/** It grows by one with each saved change of the campaign. */
+/**
+ * It grows by one with each saved change of the campaign, or of the general tips of another one of
+ * the same owner.
+ */
 export function readRevision(database: Database, ref: CampaignRef): number {
   return inCampaign(database, ref, "read", (revision) => revision);
 }
@@ -108,9 +174,7 @@ export function loadGameState(
       revision,
       state: {
         campaign: readCampaign(database, campaignId),
-        otherGeneralTips: entities.flatMap(({ tips }) =>
-          tips.filter(({ scope }) => scope === "general"),
-        ),
+        otherGeneralTips: generalTips(entities),
         session,
         scene: sceneId === undefined ? undefined : readOne(database, campaignId, "scenes", sceneId),
         tokens: readAll("tokens"),

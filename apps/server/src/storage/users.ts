@@ -6,13 +6,14 @@ import { explainConstraints, StorageError } from "./errors.ts";
 const TABLE = "users";
 
 /**
- * Two names with the same key look the same, or differ only by case. Upper case first, because it
- * also joins letters such as `ß` and `ss`.
+ * Two names with the same key look the same, or differ only by case. Upper case joins letters such
+ * as `ß` and `ss`, and the lower case before it does the same for the capital `ẞ`.
  */
 function nameKey(name: string): string {
   return name
     .normalize("NFKC")
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
+    .toLowerCase()
     .toUpperCase()
     .toLowerCase()
     .normalize("NFKC")
@@ -31,16 +32,25 @@ export function createUser(database: Database, input: User): User {
   return user;
 }
 
-/** Fails with `already_exists` if the new name is taken. */
-export function updateUser(database: Database, input: User): User {
-  const user = validate(TABLE, userSchema, input);
-  const { changes } = explainConstraints(`The name of user ${user.id}`, () =>
-    database
-      .prepare("UPDATE users SET name_key = ?, data = ? WHERE id = ?")
-      .run(nameKey(user.name), JSON.stringify(user), user.id),
-  );
-  if (changes === 0) throw new StorageError("not_found", `User ${user.id} does not exist`);
-  return user;
+/**
+ * Replaces the user with what `change` makes of it. The function runs inside the transaction and
+ * cannot wait for anything: compute a password hash before the call. Fails with `not_found`, or with
+ * `already_exists` if the new name is taken.
+ */
+export function updateUser(database: Database, id: string, change: (user: User) => User): User {
+  return database
+    .transaction(() => {
+      const current = readUser(database, id);
+      if (!current) throw new StorageError("not_found", `User ${id} does not exist`);
+      const user = validate(TABLE, userSchema, change(current));
+      explainConstraints(`User ${id}, with its new name or id,`, () =>
+        database
+          .prepare("UPDATE users SET name_key = ?, data = ? WHERE id = ?")
+          .run(nameKey(user.name), JSON.stringify(user), id),
+      );
+      return user;
+    })
+    .immediate();
 }
 
 export function readUser(database: Database, id: string): User | undefined {
