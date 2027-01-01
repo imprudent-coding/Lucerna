@@ -1,0 +1,514 @@
+import type { Point } from "@lucerna/engine";
+import { Container, Graphics, WebGLRenderer } from "pixi.js";
+// Lets PixiJS work under a content security policy without `unsafe-eval`.
+import "pixi.js/unsafe-eval";
+import {
+  between,
+  fitRect,
+  limitCamera,
+  panBy,
+  toMap,
+  toScreen,
+  visibleRect,
+  zoomAt,
+  type Camera,
+  type Rect,
+  type Size,
+} from "./camera.ts";
+import { MapInput } from "./map-input.ts";
+import type {
+  CameraOptions,
+  MapModel,
+  MapPointerEvent,
+  MapView,
+  MapViewOptions,
+} from "./map-view.ts";
+import { PixiGrid } from "./pixi-grid.ts";
+import { PixiPicture } from "./pixi-picture.ts";
+import { TokenImages } from "./pixi-textures.ts";
+import { PixiToken, type TokenContext } from "./pixi-token.ts";
+import { squareAt } from "./squares.ts";
+import { easeOut, TokenBoard, type Drop } from "./token-board.ts";
+
+const ZOOM_STEP = 1.5;
+const FLIGHT_MS = 300;
+/** How long dropped tokens wait for the model to change. */
+const ANSWER_MS = 1000;
+const GHOST_ALPHA = 0.35;
+const FRAME_COLOR = "#ffc14d";
+const FRAME_BORDER = "#15120f";
+
+const EMPTY_MAP: MapModel = {
+  image: { source: "", width: 1, height: 1 },
+  grid: { size: 1, offsetX: 0, offsetY: 0, isShown: false },
+  tokens: [],
+};
+
+export class PixiMapView implements MapView {
+  readonly canvas: HTMLCanvasElement;
+  readonly #container: HTMLElement;
+  readonly #options: MapViewOptions;
+  readonly #renderer: WebGLRenderer<HTMLCanvasElement>;
+  readonly #input: MapInput | null;
+  readonly #listeners = new AbortController();
+  readonly #resizes: ResizeObserver;
+  readonly #reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  readonly #answers = new Set<ReturnType<typeof setTimeout>>();
+
+  readonly #picture: PixiPicture;
+  readonly #grid = new PixiGrid();
+  readonly #ghostLayer = new Container({ alpha: GHOST_ALPHA });
+  readonly #tokenLayer = new Container();
+  readonly #frame = new Graphics();
+  /** Everything on the map, from the bottom to the top. Its coordinates are those of the map. */
+  readonly #world = new Container();
+  readonly #tokenContext: TokenContext;
+  readonly #tokens = new Map<string, PixiToken>();
+  readonly #ghosts = new Map<string, PixiToken>();
+
+  #model = EMPTY_MAP;
+  readonly #board = new TokenBoard(EMPTY_MAP, () => this.#hasMotion());
+  #view: Size = { width: 0, height: 0 };
+  #camera: Camera = { center: [0, 0], scale: 1 };
+  #flight: { readonly from: Camera; readonly start: number } | null = null;
+  /** What stays in view when the size changes. `null` after the user moved the camera. */
+  #subject: Rect | "map" | null = "map";
+  /** Of the pointer that drags, in the view: the map can move under it. */
+  #dragPoint: Point | null = null;
+  #request: number | null = null;
+  #isLost = false;
+  /** What the last `onCameraChange` was about. */
+  #reported: { readonly camera: Camera; readonly view: Size } | null = null;
+
+  static async create(container: HTMLElement, options: MapViewOptions): Promise<PixiMapView> {
+    const renderer = new WebGLRenderer<HTMLCanvasElement>();
+    await renderer.init({ antialias: true, backgroundAlpha: 0, autoDensity: true });
+    return new PixiMapView(container, options, renderer);
+  }
+
+  private constructor(
+    container: HTMLElement,
+    options: MapViewOptions,
+    renderer: WebGLRenderer<HTMLCanvasElement>,
+  ) {
+    this.#container = container;
+    this.#options = options;
+    this.#renderer = renderer;
+    this.canvas = renderer.canvas;
+    this.#picture = new PixiPicture(renderer);
+    this.#tokenContext = {
+      renderer,
+      images: new TokenImages(renderer),
+      hasMotion: () => this.#hasMotion(),
+      requestFrame: () => {
+        this.#requestFrame();
+      },
+    };
+    this.#world.addChild(
+      this.#picture.container,
+      this.#grid.mesh,
+      this.#ghostLayer,
+      this.#tokenLayer,
+      this.#frame,
+    );
+    const { canvas } = this;
+    // Otherwise it would take part in the size of the container that it follows.
+    canvas.style.position = "absolute";
+    if (getComputedStyle(container).position === "static") container.style.position = "relative";
+    container.append(canvas);
+
+    const { signal } = this.#listeners;
+    canvas.addEventListener("webglcontextlost", () => (this.#isLost = true), { signal });
+    canvas.addEventListener("webglcontextrestored", this.#restore, { signal });
+    this.#input = options.isInteractive ? this.#listen() : null;
+    this.#resizes = new ResizeObserver(() => {
+      this.#resize();
+    });
+    this.#resizes.observe(container);
+    this.#followPixelRatio();
+    this.#resize();
+  }
+
+  update(model: MapModel): void {
+    if (this.#isDisposed) return;
+    const last = this.#model;
+    const now = performance.now();
+    this.#model = model;
+    this.#board.update(model, now);
+    const { image, grid, tokens } = model;
+    const isOtherMap = image.source !== last.image.source;
+    if (isOtherMap) this.#loadPicture();
+    const isResized = image.width !== last.image.width || image.height !== last.image.height;
+    if (isResized) this.#picture.resize(image);
+    if (isOtherMap || isResized) this.fit();
+
+    this.#grid.mesh.visible = grid.isShown;
+    this.#grid.update(image, grid);
+    const gone = new Set(this.#tokens.keys());
+    for (const token of tokens) {
+      let shape = this.#tokens.get(token.id);
+      if (!shape) {
+        shape = new PixiToken(this.#tokenContext);
+        this.#tokens.set(token.id, shape);
+        this.#tokenLayer.addChild(shape.container);
+      }
+      shape.update(token, grid.size);
+      gone.delete(token.id);
+    }
+    for (const id of gone) {
+      this.#tokens.get(id)?.destroy();
+      this.#tokens.delete(id);
+    }
+    this.#followDrag();
+    this.#requestFrame();
+  }
+
+  fit(options?: CameraOptions): void {
+    this.#subject = "map";
+    this.#frameSubject(options);
+  }
+
+  showRect(rect: Rect, options?: CameraOptions): void {
+    this.#subject = rect;
+    this.#frameSubject(options);
+  }
+
+  centerOn(center: Point, options?: CameraOptions): void {
+    this.#aim(limitCamera({ ...this.#camera, center }, this.#view, this.#model.image), options);
+  }
+
+  zoomIn(options?: CameraOptions): void {
+    this.#zoomStep(ZOOM_STEP, options);
+  }
+
+  zoomOut(options?: CameraOptions): void {
+    this.#zoomStep(1 / ZOOM_STEP, options);
+  }
+
+  panBy(dx: number, dy: number, options?: CameraOptions): void {
+    this.#aim(panBy(this.#camera, this.#view, this.#model.image, dx, dy), options);
+  }
+
+  get camera(): Camera {
+    return this.#cameraAt(performance.now());
+  }
+
+  get visibleRect(): Rect {
+    return visibleRect(this.camera, this.#view, this.#model.image);
+  }
+
+  toClient(point: Point): Point {
+    const { left, top } = this.canvas.getBoundingClientRect();
+    const [x, y] = toScreen(this.camera, this.#view, point);
+    return [left + x, top + y];
+  }
+
+  holdPan(isHeld: boolean): void {
+    this.#input?.holdPan(isHeld);
+  }
+
+  cancelDrag(): boolean {
+    this.#input?.cancelDrag();
+    return this.#endDrag();
+  }
+
+  dispose(): void {
+    if (this.#isDisposed) return;
+    if (this.#request !== null) cancelAnimationFrame(this.#request);
+    for (const timer of this.#answers) clearTimeout(timer);
+    this.#listeners.abort();
+    this.#input?.dispose();
+    this.#resizes.disconnect();
+    this.#destroyTokens();
+    this.#picture.clear();
+    this.#grid.destroy();
+    this.#world.destroy({ children: true });
+    this.#renderer.destroy({ removeView: true });
+  }
+
+  get #isDisposed(): boolean {
+    return this.#listeners.signal.aborted;
+  }
+
+  // Camera
+
+  /** Without the animation: `#camera` is where it goes, and the calls in the meantime start there. */
+  #aim(camera: Camera, { animate = false }: CameraOptions = {}): void {
+    // Without a size there is nothing to move, and what to show is still to be framed.
+    if (this.#view.width === 0) return;
+    const now = performance.now();
+    const from = this.#cameraAt(now);
+    this.#camera = camera;
+    this.#subject = null;
+    this.#flight = animate && this.#hasMotion() ? { from, start: now } : null;
+    this.#followDrag();
+    this.#requestFrame();
+  }
+
+  #cameraAt(now: number): Camera {
+    const flight = this.#flight;
+    if (!flight) return this.#camera;
+    return between(flight.from, this.#camera, easeOut(now - flight.start, FLIGHT_MS));
+  }
+
+  #frameSubject(options?: CameraOptions): void {
+    const subject = this.#subject;
+    const { image } = this.#model;
+    if (subject === null || this.#view.width === 0) return;
+    const rect = subject === "map" ? { x: 0, y: 0, ...image } : subject;
+    this.#aim(fitRect(rect, this.#view, image), options);
+    this.#subject = subject;
+  }
+
+  #zoomStep(factor: number, options?: CameraOptions): void {
+    const center: Point = [this.#view.width / 2, this.#view.height / 2];
+    this.#aim(zoomAt(this.#camera, this.#view, this.#model.image, center, factor), options);
+  }
+
+  #resize(): void {
+    const { clientWidth: width, clientHeight: height } = this.#container;
+    if (width === 0 || height === 0) return;
+    const subject = this.#subject;
+    this.#view = { width, height };
+    this.#renderer.resize(width, height, window.devicePixelRatio);
+    this.#aim(limitCamera(this.camera, this.#view, this.#model.image));
+    this.#subject = subject;
+    this.#frameSubject();
+    // The new size empties the canvas, which would flash until the next frame.
+    this.#draw(performance.now());
+  }
+
+  /** A window can go to a screen with another density and keep its size. */
+  #followPixelRatio(): void {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    const { signal } = this.#listeners;
+    query.addEventListener(
+      "change",
+      () => {
+        this.#resize();
+        this.#followPixelRatio();
+      },
+      { signal, once: true },
+    );
+  }
+
+  // Pointers
+
+  #listen(): MapInput {
+    const mapPoint = (point: Point) => toMap(this.camera, this.#view, point);
+    const report = (point: Point, source: MouseEvent): MapPointerEvent => {
+      const { image, grid } = this.#model;
+      const position = mapPoint(point);
+      const [x, y] = position;
+      const isInside = x >= 0 && y >= 0 && x <= image.width && y <= image.height;
+      return {
+        tokenId: this.#board.tokenAt(position, performance.now())?.id ?? null,
+        position: isInside ? position : null,
+        square: isInside ? squareAt(position, image, grid) : null,
+        source,
+      };
+    };
+    return new MapInput(this.canvas, {
+      canDrag: (point) =>
+        this.#board.tokenAt(mapPoint(point), performance.now())?.isDraggable ?? false,
+      startDrag: (point) => {
+        const now = performance.now();
+        const token = this.#board.tokenAt(mapPoint(point), now);
+        if (!token || !this.#board.startDrag(token.id, mapPoint(point), now)) return false;
+        this.#dragPoint = point;
+        return true;
+      },
+      drag: (point) => {
+        this.#dragPoint = point;
+        this.#followDrag();
+        this.#requestFrame();
+      },
+      drop: (point, isFree) => {
+        this.#dragPoint = point;
+        this.#followDrag();
+        const drop = this.#board.drop(isFree, performance.now());
+        this.#dragPoint = null;
+        this.#requestFrame();
+        if (drop) this.#ask(drop);
+      },
+      cancelDrag: () => this.#endDrag(),
+      pan: (dx, dy) => {
+        this.#stopFlight();
+        this.panBy(dx, dy);
+      },
+      zoom: (anchor, factor) => {
+        this.#stopFlight();
+        this.#aim(zoomAt(this.#camera, this.#view, this.#model.image, anchor, factor));
+      },
+      click: (point, event) => this.#options.onClick?.(report(point, event)),
+      doubleClick: (point, event) => this.#options.onDoubleClick?.(report(point, event)),
+      contextMenu: (point, event) => this.#options.onContextMenu?.(report(point, event)),
+    });
+  }
+
+  /** The hand takes the map where it is, not where it was going. */
+  #stopFlight(): void {
+    this.#camera = this.camera;
+    this.#flight = null;
+  }
+
+  #followDrag(): void {
+    if (this.#dragPoint) this.#board.dragTo(toMap(this.camera, this.#view, this.#dragPoint));
+  }
+
+  #endDrag(): boolean {
+    this.#dragPoint = null;
+    this.#requestFrame();
+    return this.#board.cancelDrag(performance.now());
+  }
+
+  /** Lets the owner of the model decide about a drop. */
+  #ask(drop: Drop): void {
+    const giveBack = () => {
+      if (this.#isDisposed) return;
+      this.#board.giveBack(drop, performance.now());
+      this.#requestFrame();
+    };
+    const wait = () => {
+      if (this.#isDisposed) return;
+      drop.isAwaited = false;
+      const timer = setTimeout(() => {
+        this.#answers.delete(timer);
+        giveBack();
+      }, ANSWER_MS);
+      this.#answers.add(timer);
+    };
+    const answer = this.#options.onTokensMove?.(drop.moves);
+    if (answer) {
+      drop.isAwaited = true;
+      answer.then(wait, giveBack);
+    } else {
+      wait();
+    }
+  }
+
+  // Drawing
+
+  #hasMotion(): boolean {
+    return !this.#reducedMotion.matches;
+  }
+
+  #requestFrame(): void {
+    if (this.#isDisposed) return;
+    this.#request ??= requestAnimationFrame((now) => {
+      this.#request = null;
+      this.#draw(now);
+    });
+  }
+
+  #draw(time: number): void {
+    // The time of a frame is that of its start, so it can come before what happened just now.
+    const now = Math.max(time, performance.now());
+    if (this.#isLost || this.#view.width === 0) return;
+    const camera = this.#cameraAt(now);
+    if (this.#flight && now >= this.#flight.start + FLIGHT_MS) this.#flight = null;
+    const [x, y] = toScreen(camera, this.#view, [0, 0]);
+    this.#world.position.set(x, y);
+    this.#world.scale.set(camera.scale);
+    const { resolution } = this.#renderer;
+    this.#grid.setScale(camera.scale * resolution, resolution);
+    this.#drawFrame(camera.scale);
+    const isMoving = this.#placeTokens(now);
+    this.#renderer.render({ container: this.#world });
+    if (isMoving || this.#flight) this.#requestFrame();
+    this.#reportCamera(camera);
+  }
+
+  #reportCamera(camera: Camera): void {
+    const last = this.#reported;
+    // Before the first model the caller does not have the view yet.
+    if (this.#model === EMPTY_MAP) return;
+    if (
+      last?.view === this.#view &&
+      last.camera.scale === camera.scale &&
+      last.camera.center[0] === camera.center[0] &&
+      last.camera.center[1] === camera.center[1]
+    ) {
+      return;
+    }
+    this.#reported = { camera, view: this.#view };
+    this.#options.onCameraChange?.(camera);
+  }
+
+  #placeTokens(now: number): boolean {
+    this.#followDrag();
+    let isMoving = this.#board.isMoving(now);
+    const { ghosts } = this.#board;
+    const positions = this.#board.positions(now);
+    for (const [index, [id, position]] of [...positions].entries()) {
+      const shape = this.#tokens.get(id);
+      if (!shape) continue;
+      // The dragged tokens pass over the others.
+      shape.container.zIndex = ghosts.has(id) ? index + positions.size : index;
+      shape.container.position.set(...position);
+      isMoving = shape.animate(now) || isMoving;
+    }
+    for (const token of this.#model.tokens) {
+      const place = ghosts.get(token.id);
+      let ghost = this.#ghosts.get(token.id);
+      if (!place) continue;
+      if (!ghost) {
+        ghost = new PixiToken(this.#tokenContext);
+        this.#ghosts.set(token.id, ghost);
+        this.#ghostLayer.addChild(ghost.container);
+      }
+      ghost.update(token, this.#model.grid.size);
+      ghost.container.position.set(...place);
+      isMoving = ghost.animate(now) || isMoving;
+    }
+    for (const [id, ghost] of this.#ghosts) {
+      if (ghosts.has(id)) continue;
+      ghost.destroy();
+      this.#ghosts.delete(id);
+    }
+    return isMoving;
+  }
+
+  /** As thick at every zoom. */
+  #drawFrame(scale: number): void {
+    const { frame } = this.#model;
+    this.#frame.clear();
+    if (!frame) return;
+    const { x, y, width, height } = frame;
+    for (const [thickness, color] of [
+      [5, FRAME_BORDER],
+      [3, FRAME_COLOR],
+    ] as const) {
+      this.#frame.rect(x, y, width, height).stroke({ width: thickness / scale, color });
+    }
+  }
+
+  #loadPicture(): void {
+    const { image } = this.#model;
+    this.#picture.load(image.source, image).then(
+      (isShown) => {
+        if (!isShown) return;
+        // The size can have been corrected while the image was loading.
+        this.#picture.resize(this.#model.image);
+        this.#draw(performance.now());
+        this.#options.onImageShown?.();
+      },
+      (error: unknown) => this.#options.onImageError?.(error),
+    );
+  }
+
+  #destroyTokens(): void {
+    for (const shapes of [this.#tokens, this.#ghosts]) {
+      for (const shape of shapes.values()) shape.destroy();
+      shapes.clear();
+    }
+  }
+
+  /** The browser took the graphics memory away, and the bitmaps copied there are closed. */
+  readonly #restore = () => {
+    this.#isLost = false;
+    this.#destroyTokens();
+    this.#loadPicture();
+    this.update(this.#model);
+  };
+}
