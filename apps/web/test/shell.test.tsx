@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
+import type { Point } from "@lucerna/engine";
 import type { Language } from "@lucerna/schema";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -8,8 +9,48 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
 import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
+import type { GmPanel, GmTool } from "../src/gm/extensions.ts";
 import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
-import { createMapView, type MapView, type MapViewOptions } from "../src/rendering/map-view.ts";
+import { saveLanguage } from "../src/i18n/language.ts";
+import {
+  createMapView,
+  type MapPointerEvent,
+  type MapView,
+  type MapViewOptions,
+} from "../src/rendering/map-view.ts";
+
+/** A tool and a panel of the tests, beside the real ones. */
+const probe = vi.hoisted(() => ({
+  toolKey: vi.fn(),
+  panelKey: vi.fn(),
+  click: vi.fn<(event: MapPointerEvent) => boolean | void>(),
+}));
+vi.mock("../src/gm/extensions.ts", async (importActual) => {
+  const actual = await importActual<typeof import("../src/gm/extensions.ts")>();
+  const { useShortcuts } = await import("../src/gm/shortcuts.ts");
+  const { useMapEvents } = await import("../src/gm/map-events.ts");
+  const { MapOverlay } = await import("../src/gm/MapOverlay.tsx");
+  const { useTranslation } = await import("react-i18next");
+  const Active = () => {
+    // Its name changes with the language, so it registers again.
+    const name = useTranslation().t("gm.keys.escape");
+    useShortcuts([{ keys: ["Escape"], name: `Tool: ${name}`, run: probe.toolKey }]);
+    useMapEvents({ onClick: probe.click });
+    return (
+      <MapOverlay data-testid="overlay">
+        <rect width="70" height="70" />
+      </MapOverlay>
+    );
+  };
+  const Content = () => {
+    const name = useTranslation().t("gm.keys.escape");
+    useShortcuts([{ keys: ["Escape", "X"], name: `Panel: ${name}`, run: probe.panelKey }]);
+    return null;
+  };
+  const tool: GmTool = { id: "probe", kind: "mode", order: 99, name: () => "Probe", icon: null, keys: ["Q"], Active }; // prettier-ignore
+  const panel: GmPanel = { id: "probe", order: 99, name: () => "Probe panel", Content };
+  return { ...actual, TOOLS: [...actual.TOOLS, tool], PANELS: [...actual.PANELS, panel] };
+});
 
 vi.mock("../src/rendering/map-view.ts", () => ({ createMapView: vi.fn() }));
 
@@ -24,6 +65,8 @@ function createFakeView() {
     centerOn: vi.fn(),
     holdPan: vi.fn(),
     cancelDrag: vi.fn(() => false),
+    camera: { center: [0, 0], scale: 2 },
+    toClient: ([x, y]: Point): Point => [x * 2 + 10, y * 2 + 20],
     visibleRect: { x: 0, y: 0, width: 1e6, height: 1e6 },
     dispose: vi.fn(),
   };
@@ -34,6 +77,7 @@ let options: MapViewOptions | undefined;
 
 beforeEach(() => {
   views = [];
+  vi.clearAllMocks();
   vi.mocked(createMapView).mockImplementation((_, given) => {
     const view = createFakeView();
     views.push(view);
@@ -57,6 +101,7 @@ async function start(
   change(data);
   const backend = createMemoryBackend(data);
   window.history.replaceState(null, "", `/${hash}`);
+  saveLanguage(language);
   const i18n = createI18n(language);
   syncDocument(i18n);
   const page = render(
@@ -96,7 +141,7 @@ test("without a login a campaign leads to the login, then comes back", async () 
   expect(window.location.hash).toBe("#/login?next=%2Fcampaigns%2Fsample");
   await user.type(screen.getByLabelText("Name"), "admin");
   await user.type(screen.getByLabelText("Password"), "wrong{Enter}");
-  expect(await screen.findByText("The name or the password is wrong.")).toBeTruthy();
+  expect(await screen.findByText("Wrong name or password.")).toBeTruthy();
   await user.type(screen.getByLabelText("Password"), "sample-password{Enter}");
   const title = await heading("The sunken road");
   expect(window.location.hash).toBe("#/campaigns/sample");
@@ -127,11 +172,11 @@ test("the first start leads to the setup from any address", async () => {
   });
   await heading("First start");
   expect(window.location.hash).toBe("#/setup");
-  await user.type(screen.getByLabelText("Setup code"), "setup-code");
+  await user.type(screen.getByLabelText("Setup code"), "sample-setup-code");
   await user.type(screen.getByLabelText("Name"), "Ada");
   await user.type(screen.getByLabelText("Password"), "short{Enter}");
-  expect(await screen.findByText(/too short. Minimum: 8/)).toBeTruthy();
-  await user.type(screen.getByLabelText("Password"), " no more{Enter}");
+  expect(await screen.findByText(/length of the text. Minimum: 12/)).toBeTruthy();
+  await user.type(screen.getByLabelText("Password"), " no more, long enough{Enter}");
   await heading("Campaigns");
   expect(await screen.findByText("There are no campaigns yet")).toBeTruthy();
 });
@@ -154,7 +199,7 @@ test("unknown addresses and campaigns say so", async () => {
     window.location.hash = "#/campaigns/other";
   });
   await heading("Impossibile aprire questa campagna");
-  expect(screen.getByText("Questa campagna non esiste.")).toBeTruthy();
+  expect(screen.getByText(/^Elemento non trovato: campagna/)).toBeTruthy();
 });
 
 test("a server that does not answer can be tried again", async () => {
@@ -265,4 +310,139 @@ test("a link that was revoked says so", async () => {
   await start("#/players/old", signedOut);
   await heading("This screen cannot be opened");
   expect(screen.getByText(/no longer valid/)).toBeTruthy();
+});
+
+const pointerAt = (tokenId: string | null, position: Point = [35, 35]): MapPointerEvent => ({
+  tokenId,
+  position,
+  square: { column: 0, row: 0 },
+  source: new MouseEvent("click", { clientX: 30, clientY: 40 }),
+});
+const isSelected = () => shownToken("mira-token").isSelected;
+
+test("a key goes to the active tool, then to the panel, then to the page", async () => {
+  const { user } = await openTable();
+  await user.click(screen.getByRole("button", { name: "Mira" }));
+  await user.click(screen.getByRole("tab", { name: "Probe panel" }));
+  screen.getByRole("tabpanel").focus();
+  await user.keyboard("{Escape}");
+  expect(probe.panelKey).toHaveBeenCalledTimes(1);
+
+  await user.keyboard("q{Escape}");
+  expect(probe.toolKey).toHaveBeenCalledTimes(1);
+
+  // Everything registers again, the page last.
+  await user.click(screen.getByRole("button", { name: "Account of admin" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Italiano" }));
+  await user.keyboard("{Escape}");
+  expect(probe.toolKey).toHaveBeenCalledTimes(2);
+  // The panel again, after the tool.
+  await user.keyboard("pp{Escape}");
+  expect(probe.toolKey).toHaveBeenCalledTimes(3);
+  await user.keyboard("v{Escape}");
+  expect(probe.panelKey).toHaveBeenCalledTimes(2);
+  expect(isSelected()).toBe(true);
+  await user.keyboard("p{Escape}");
+  expect(isSelected()).toBe(false);
+});
+
+test("a key that the tool took is listed once, with the name of the tool", async () => {
+  const { user } = await openTable();
+  await user.keyboard("q");
+  await user.click(screen.getByRole("tab", { name: "Shortcuts" }));
+  expect(screen.getAllByText(/Cancel or deselect/).map((item) => item.textContent)).toEqual([
+    "Tool: Cancel or deselect",
+  ]);
+});
+
+test("the active tool takes the clicks on the map, or leaves them to the selection", async () => {
+  const { user } = await openTable();
+  await user.keyboard("q");
+  expect(shownToken("mira-token").isDraggable).toBe(false);
+  const event = pointerAt("mira-token", [70, 105]);
+  act(() => options?.onClick?.(event));
+  expect(probe.click).toHaveBeenCalledExactlyOnceWith(event);
+  expect(isSelected()).toBe(false);
+  probe.click.mockReturnValueOnce(false);
+  act(() => options?.onClick?.(event));
+  expect(isSelected()).toBe(true);
+  await user.keyboard("v");
+  expect(shownToken("mira-token").isDraggable).toBe(true);
+  act(() => options?.onClick?.(pointerAt(null)));
+  expect(probe.click).toHaveBeenCalledTimes(2);
+  expect(isSelected()).toBe(false);
+});
+
+test("the drawing of a tool follows the camera", async () => {
+  const { user } = await openTable();
+  await user.keyboard("q");
+  const world = screen.getByTestId("overlay").firstElementChild;
+  expect(world?.getAttribute("transform")).toBe("translate(10 20) scale(2)");
+  const view = lastView();
+  view.camera = { center: [0, 0], scale: 3 };
+  act(() => options?.onCameraChange?.({ center: [0, 0], scale: 3 }));
+  expect(world?.getAttribute("transform")).toBe("translate(10 20) scale(3)");
+});
+
+test("the menu of a token opens from the map, the list and the keyboard", async () => {
+  const { user } = await openTable();
+  act(() => options?.onContextMenu?.(pointerAt(null)));
+  expect(screen.queryByRole("menu")).toBeNull();
+  act(() => options?.onContextMenu?.(pointerAt("mira-token")));
+  const menu = screen.getByRole("menu", { name: "Menu of Mira" });
+  expect(menu.style.left).toBe("30px");
+  await user.click(within(menu).getByRole("menuitem", { name: "Show in the middle" }));
+  expect(lastView().centerOn.mock.lastCall?.[0]).toEqual(shownToken("mira-token").position);
+  expect(screen.queryByRole("menu")).toBeNull();
+
+  await user.keyboard("t{Escape}");
+  expect(isSelected()).toBe(true);
+  await user.pointer({
+    keys: "[MouseRight]",
+    target: screen.getByRole("button", { name: "Ogre" }),
+  });
+  expect(screen.getByRole("menu", { name: "Menu of Ogre" })).toBeTruthy();
+});
+
+test("a double click or Enter runs the main action of a token", async () => {
+  const { user } = await openTable();
+  const { centerOn } = lastView();
+  act(() => options?.onDoubleClick?.(pointerAt("mira-token")));
+  expect(centerOn).toHaveBeenCalledTimes(1);
+  act(() => options?.onClick?.(pointerAt("mira-token")));
+  screen.getByRole("group", { name: "Map" }).focus();
+  await user.keyboard("{Enter}");
+  expect(centerOn).toHaveBeenCalledTimes(2);
+  // A button keeps its own Enter.
+  screen.getByRole("button", { name: "Mira" }).focus();
+  await user.keyboard("{Enter}");
+  expect(centerOn).toHaveBeenCalledTimes(2);
+  expect(isSelected()).toBe(false);
+});
+
+test("the players' screen does not keep the notifications of the GM", async () => {
+  const { backend } = await openTable();
+  act(() => backend.setOnline(false));
+  await act(async () => {
+    await options?.onTokensMove?.([{ id: "mira-token", position: [1, 1] }])?.catch(() => {});
+  });
+  expect(screen.getByRole("alert").textContent).toContain("does not answer");
+  act(() => backend.setOnline(true));
+  act(() => {
+    window.location.hash = `#/players/${SAMPLE_PLAYERS_KEY}`;
+  });
+  await waitFor(() => expect(options?.isInteractive).toBe(false));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/does not answer/)).toBeNull();
+});
+
+test("without a code in the configuration the setup says so", async () => {
+  await start("", (data) => {
+    data.users = [];
+    delete data.setupCode;
+    signedOut(data);
+  });
+  await heading("First start");
+  expect(await screen.findByText(/has no setup code/)).toBeTruthy();
+  expect(screen.queryByLabelText("Name")).toBeNull();
 });

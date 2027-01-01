@@ -9,18 +9,21 @@ import { useBackend, useTable } from "../backend/context.tsx";
 import { IconButton } from "../components/buttons.tsx";
 import { useErrorText } from "../components/error-text.ts";
 import { BackIcon, PanelIcon } from "../components/icons.tsx";
+import { Menu } from "../components/menu.tsx";
 import { useNotify } from "../components/notifications.tsx";
 import { PageTitle } from "../components/page.tsx";
 import { EmptyState, ErrorPage, Loading } from "../components/states.tsx";
 import { Tabs } from "../components/tabs.tsx";
-import { listSceneTokens, toGmMapModel } from "../map/map-model.ts";
+import { listSceneTokens, toGmMapModel, type SceneToken } from "../map/map-model.ts";
 import { SceneMap } from "../map/SceneMap.tsx";
 import type { MapView } from "../rendering/map-view.ts";
 import { snapToken } from "../rendering/squares.ts";
 import { hrefOf } from "../routes.ts";
-import { PANELS, TOOLS } from "./extensions.ts";
+import { PANELS, TOKEN_ACTIONS, TOOLS } from "./extensions.ts";
 import { GmContext, type Gm } from "./gm-context.ts";
 import "./gm.css";
+import { LayerContext } from "./layers.ts";
+import { reportCamera, takeMapEvent } from "./map-events.ts";
 import { SelectedToken } from "./SelectedToken.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -64,7 +67,7 @@ function GmScreen({
   const [view, setView] = useState<MapView | null>(null);
   const [chosenId, select] = useState<string | null>(null);
   const [hasMapFocus, setHasMapFocus] = useState(false);
-  const [modeId, setModeId] = useState("select");
+  const [modeId, setMode] = useState("select");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const panelButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -76,9 +79,9 @@ function GmScreen({
   const [panelId, setPanelId] = useState(PANELS[0]?.id ?? "");
 
   const send = useCallback(
-    async (command: CommandInput) => {
+    async (command: CommandInput, { isSilent = false } = {}) => {
       const result = await table.send(command);
-      if (!result.ok) notify.error(result.error);
+      if (!result.ok && !isSilent) notify.error(result.error);
       return result;
     },
     [table, notify],
@@ -92,12 +95,19 @@ function GmScreen({
   );
   const selected = tokens.find(({ id }) => id === chosenId);
   const selectedId = selected?.id ?? null;
+  const mode = TOOLS.find((tool) => tool.kind === "mode" && tool.id === modeId);
+  const ActiveTool = mode?.kind === "mode" ? mode.Active : undefined;
+  const isMovable = mode?.kind === "mode" && mode.movesTokens === true;
   const model = useMemo(
     () =>
       scene
-        ? toGmMapModel(scene, tokens, table.imageSource, { selectedId, hasFocus: hasMapFocus })
+        ? toGmMapModel(scene, tokens, table.imageSource, {
+            selectedId,
+            hasFocus: hasMapFocus,
+            isMovable,
+          })
         : null,
-    [scene, tokens, table, selectedId, hasMapFocus],
+    [scene, tokens, table, selectedId, hasMapFocus, isMovable],
   );
 
   const moveSelected = useCallback(
@@ -115,6 +125,17 @@ function GmScreen({
     [scene, selected, moveTokens, view],
   );
 
+  const [menu, setMenu] = useState<{ tokenId: string; at: Point } | null>(null);
+  const openTokenMenu = useCallback(
+    (tokenId: string, at?: Point) => {
+      const token = tokens.find(({ id }) => id === tokenId);
+      if (!token) return;
+      select(tokenId);
+      setMenu({ tokenId, at: at ?? view?.toClient(token.position) ?? [0, 0] });
+    },
+    [tokens, view],
+  );
+
   const gm = useMemo<Gm>(
     () => ({
       state,
@@ -124,12 +145,38 @@ function GmScreen({
       select,
       view,
       imageSource: table.imageSource,
+      modeId,
+      setMode,
+      openTokenMenu,
       send,
       moveTokens,
       moveSelected,
     }),
-    [state, scene, tokens, selectedId, view, table, send, moveTokens, moveSelected],
+    [
+      state,
+      scene,
+      tokens,
+      selectedId,
+      view,
+      table,
+      modeId,
+      openTokenMenu,
+      send,
+      moveTokens,
+      moveSelected,
+    ],
   );
+
+  const actionsOf = (token: SceneToken | undefined) =>
+    token ? TOKEN_ACTIONS.filter(({ isFor }) => !isFor || isFor(token)) : [];
+  const openToken = (tokenId: string | null) => {
+    const token = tokens.find(({ id }) => id === tokenId);
+    if (token)
+      actionsOf(token)
+        .find(({ isMain }) => isMain)
+        ?.run(gm, token);
+  };
+  const menuToken = tokens.find(({ id }) => id === menu?.tokenId);
 
   const moveOrPan = (squares: Point) => {
     if (selected) moveSelected(squares);
@@ -147,20 +194,25 @@ function GmScreen({
         if (!view?.cancelDrag()) select(null);
       },
     },
+    { keys: ["Enter"], name: t("gm.tokens.open"), run: () => openToken(selectedId) },
+    {
+      keys: ["T"],
+      name: t("gm.tokens.menu"),
+      run: () => {
+        if (selectedId !== null) openTokenMenu(selectedId);
+      },
+    },
     { keys: [PANEL_KEY], name: t("gm.panel"), run: togglePanel },
     ...TOOLS.flatMap((tool) =>
       tool.keys
         ? {
             keys: tool.keys,
             name: tool.name(t),
-            run: () => (tool.kind === "mode" ? setModeId(tool.id) : tool.run(gm)),
+            run: () => (tool.kind === "mode" ? setMode(tool.id) : tool.run(gm)),
           }
         : [],
     ),
   ]);
-
-  const mode = TOOLS.find((tool) => tool.kind === "mode" && tool.id === modeId);
-  const ActiveTool = mode?.kind === "mode" ? mode.Active : undefined;
 
   return (
     <GmContext value={gm}>
@@ -185,14 +237,24 @@ function GmScreen({
             onClick={togglePanel}
           />
         </header>
-        <Toolbar modeId={modeId} onMode={setModeId} />
+        <Toolbar />
         <main className="gm-map">
           {model ? (
             <SceneMap
               model={model}
               isInteractive
               onView={setView}
-              onClick={({ tokenId }) => select(tokenId)}
+              onClick={(event) => {
+                if (!takeMapEvent("onClick", event)) select(event.tokenId);
+              }}
+              onDoubleClick={(event) => {
+                if (!takeMapEvent("onDoubleClick", event)) openToken(event.tokenId);
+              }}
+              onContextMenu={(event) => {
+                if (takeMapEvent("onContextMenu", event) || event.tokenId === null) return;
+                openTokenMenu(event.tokenId, [event.source.clientX, event.source.clientY]);
+              }}
+              onCameraChange={reportCamera}
               onTokensMove={(moves) => {
                 if (moves[0]) select(moves[0].id);
                 return moveTokens(moves);
@@ -207,8 +269,17 @@ function GmScreen({
                 aria-description={t("gm.map.help")}
                 onFocus={() => setHasMapFocus(true)}
                 onBlur={() => setHasMapFocus(false)}
+                // From the keyboard only: the pointer does not reach this element.
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  if (selectedId !== null) openTokenMenu(selectedId);
+                }}
               />
-              {ActiveTool && <ActiveTool />}
+              {ActiveTool && (
+                <LayerContext value="tool">
+                  <ActiveTool />
+                </LayerContext>
+              )}
               <SelectedToken />
             </SceneMap>
           ) : (
@@ -222,12 +293,29 @@ function GmScreen({
               tabs={PANELS.map(({ id, name, Content }) => ({
                 id,
                 label: name(t),
-                content: <Content />,
+                content: (
+                  <LayerContext value="panel">
+                    <Content />
+                  </LayerContext>
+                ),
               }))}
               selectedId={panelId}
               onSelect={setPanelId}
             />
           </aside>
+        )}
+        {menu && menuToken && (
+          <Menu
+            key={menu.tokenId}
+            label={t("gm.tokens.menuOf", { name: menuToken.creature.name })}
+            at={menu.at}
+            onClose={() => setMenu(null)}
+            items={actionsOf(menuToken).map(({ name, run, isDangerous }) => ({
+              label: name(t),
+              onSelect: () => run(gm, menuToken),
+              ...(isDangerous && { isDangerous }),
+            }))}
+          />
         )}
       </div>
     </GmContext>

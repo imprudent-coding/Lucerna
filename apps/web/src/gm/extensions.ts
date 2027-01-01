@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { ComponentType, ReactNode } from "react";
+import type { SceneToken } from "../map/map-model.ts";
 import type { Gm } from "./gm-context.ts";
 
 interface Extension {
@@ -19,7 +20,12 @@ interface Tool extends Extension {
 /** What the pointer does on the map. One is active at a time. */
 export interface ModeTool extends Tool {
   readonly kind: "mode";
-  /** Rendered over the map while the tool is active. */
+  /** The tokens can be dragged while it is active. */
+  readonly movesTokens?: boolean;
+  /**
+   * Rendered over the map while the tool is active. It follows the pointer with `useMapEvents`, and
+   * draws with `MapOverlay`.
+   */
   readonly Active?: ComponentType;
 }
 
@@ -36,6 +42,16 @@ export interface GmPanel extends Extension {
   readonly Content: ComponentType;
 }
 
+/** An entry of the menu of a token. */
+export interface TokenAction extends Extension {
+  readonly isDangerous?: boolean;
+  /** Also done by a double click and by Enter. Of more than one, the first. */
+  readonly isMain?: boolean;
+  /** Absent for every token. */
+  readonly isFor?: (token: SceneToken) => boolean;
+  readonly run: (gm: Gm, token: SceneToken) => void;
+}
+
 /** The default exports of some modules, in order. */
 function collect<Item extends Extension>(modules: Record<string, { default: Item }>): Item[] {
   return Object.values(modules)
@@ -49,4 +65,7 @@ export const TOOLS = collect(
 );
 export const PANELS = collect(
   import.meta.glob<{ default: GmPanel }>("./panels/*/index.tsx", { eager: true }),
+);
+export const TOKEN_ACTIONS = collect(
+  import.meta.glob<{ default: TokenAction }>("./token-actions/*/index.tsx", { eager: true }),
 );

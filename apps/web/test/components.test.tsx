@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { StrictMode, useState, type ReactNode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import type { Result } from "../src/backend/backend.ts";
 import { Button, IconButton } from "../src/components/buttons.tsx";
 import { ConfirmDialog, Dialog } from "../src/components/dialogs.tsx";
 import { NumberField, Select, TextField } from "../src/components/fields.tsx";
@@ -129,9 +130,13 @@ test("a dialog has the name of its title, and closes from the button and with Es
   expect(cancel.defaultPrevented).toBe(true);
 });
 
-test("a confirmation waits for the action before closing", async () => {
-  const work = Promise.withResolvers<void>();
-  const onConfirm = vi.fn(() => work.promise);
+test("a confirmation waits for the result, and shows an error inside", async () => {
+  const answers = [
+    Promise.withResolvers<Result<unknown>>(),
+    Promise.withResolvers<Result<unknown>>(),
+  ] as const;
+  const onConfirm = vi.fn<() => Promise<Result<unknown>>>();
+  for (const { promise } of answers) onConfirm.mockReturnValueOnce(promise);
   const onClose = vi.fn();
   const user = show(
     <ConfirmDialog title="Delete?" confirmLabel="Delete" onConfirm={onConfirm} onClose={onClose}>
@@ -142,13 +147,65 @@ test("a confirmation waits for the action before closing", async () => {
   await user.click(button);
   await user.click(button);
   expect(onConfirm).toHaveBeenCalledOnce();
-  expect(onClose).not.toHaveBeenCalled();
   await act(async () => {
-    work.resolve();
-    await work.promise;
+    answers[0].resolve({ ok: false, error: { code: "connection_lost", params: {} } });
+    await answers[0].promise;
+  });
+  expect(onClose).not.toHaveBeenCalled();
+  const dialog = screen.getByRole("alertdialog");
+  expect(within(dialog).getByRole("alert").textContent).toContain("does not answer");
+
+  await user.click(button);
+  expect(screen.queryByRole("alert")).toBeNull();
+  await act(async () => {
+    answers[1].resolve({ ok: true, value: null });
+    await answers[1].promise;
   });
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+test("the notifications are inside the last open dialog, then back in the page", async () => {
+  function Example() {
+    const [open, setOpen] = useState(0);
+    return (
+      <>
+        <Button onClick={() => setOpen(1)}>{"open"}</Button>
+        {open > 0 && (
+          <Dialog title="First" onClose={() => setOpen(0)}>
+            <Notifier />
+            <Button onClick={() => setOpen(2)}>{"again"}</Button>
+            {open > 1 && (
+              <Dialog title="Second" onClose={() => setOpen(1)}>
+                <p>{"Text"}</p>
+              </Dialog>
+            )}
+          </Dialog>
+        )}
+      </>
+    );
+  }
+  const user = show(
+    <NotificationsProvider>
+      <Example />
+    </NotificationsProvider>,
+  );
+  const region = () => screen.getByRole("status");
+  expect(region().closest("dialog")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "open" }));
+  await user.click(screen.getByRole("button", { name: "again" }));
+  const second = screen.getByRole("dialog", { name: "Second" });
+  await user.click(screen.getByRole("button", { name: "info" }));
+  expect(within(second).getByText("Saved")).toBeTruthy();
+  pressEscape(second);
+  expect(region().closest("dialog")).toBe(screen.getByRole("dialog", { name: "First" }));
+  pressEscape(screen.getByRole("dialog", { name: "First" }));
+  expect(region().closest("dialog")).toBeNull();
+});
+
+/** As Escape does. */
+function pressEscape(dialog: HTMLElement) {
+  act(() => void dialog.dispatchEvent(new Event("cancel")));
+}
 
 test("a menu works with the keyboard and gives the focus back", async () => {
   const onSelect = vi.fn();

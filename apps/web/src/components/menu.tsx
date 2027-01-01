@@ -1,9 +1,9 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from "react";
@@ -26,16 +26,24 @@ export function Menu({
   label,
   items,
   onClose,
-  style,
+  at,
 }: {
   id?: string;
   label: string;
   items: readonly MenuItem[];
   onClose: () => void;
-  /** Where it opens. */
-  style?: CSSProperties;
+  /** A point of the window to open at, moved if the menu would not fit. */
+  at?: readonly [x: number, y: number] | undefined;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  const [x, y] = at ?? [];
+  useLayoutEffect(() => {
+    const menu = element.current;
+    if (!menu || x === undefined || y === undefined) return;
+    menu.style.position = "fixed";
+    menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth))}px`;
+    menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight))}px`;
+  }, [x, y]);
   const opener = useRef<Element | null>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -87,7 +95,6 @@ export function Menu({
       className="menu"
       role="menu"
       aria-label={label}
-      style={style}
       onKeyDown={moveFocus}
     >
       {items.map((item) => (

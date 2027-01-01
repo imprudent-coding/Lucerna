@@ -31,9 +31,7 @@ export function App({ backend }: { backend: Backend | null }) {
   return (
     <ErrorBoundary>
       <BackendProvider backend={backend}>
-        <NotificationsProvider>
-          <Pages />
-        </NotificationsProvider>
+        <Pages />
       </BackendProvider>
     </ErrorBoundary>
   );
@@ -44,9 +42,12 @@ function Pages() {
   if (route.page === "players") return <PlayersPage key={route.key} accessKey={route.key} />;
   if (route.page === "not_found") return <NotFoundPage />;
   return (
-    <SessionProvider>
-      <GmPages route={route} />
-    </SessionProvider>
+    // Not around the players' screen, which never shows them.
+    <NotificationsProvider>
+      <SessionProvider>
+        <GmPages route={route} />
+      </SessionProvider>
+    </NotificationsProvider>
   );
 }
 
@@ -54,7 +55,8 @@ function Pages() {
 function GmPages({ route }: { route: Exclude<Route, { page: "players" | "not_found" }> }) {
   const { state } = useSession();
   if (state.status === "setup") {
-    return route.page === "setup" ? <SetupPage /> : <Redirect to={{ page: "setup" }} />;
+    if (route.page !== "setup") return <Redirect to={{ page: "setup" }} />;
+    return <SetupPage isConfigured={state.isConfigured} />;
   }
   if (state.status === "logged_out") {
     if (route.page === "login") return <LoginPage />;

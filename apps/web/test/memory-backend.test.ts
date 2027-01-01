@@ -107,11 +107,11 @@ test("a wrong key or the campaign of another GM closes the table", async () => {
   });
   const gm = backend.openGmTable("sample");
   await open(gm);
-  expect(gm.getSnapshot().error?.code).toBe("campaign_not_found");
+  expect(gm.getSnapshot().error?.code).toBe("not_found");
   expect(gm.imageSource("sample-map")).toBeUndefined();
   expect(codeOf(await gm.send(MOVE))).toBe("connection_lost");
-  expect(valueOf(await backend.requests.listCampaigns())).toEqual([]);
-  expect(codeOf(await backend.requests.deleteCampaign("sample"))).toBe("campaign_not_found");
+  expect(valueOf(await backend.requests.listCampaigns()).campaigns).toEqual([]);
+  expect(codeOf(await backend.requests.deleteCampaign("sample"))).toBe("not_found");
 });
 
 test("the first start creates one administrator, with the code", async () => {
@@ -119,52 +119,79 @@ test("the first start creates one administrator, with the code", async () => {
     data.users = [];
     delete data.currentUserId;
   });
-  expect(valueOf(await requests.getSetupStatus()).isNeeded).toBe(true);
-  const input = { code: "setup-code", name: "Ada", password: "long enough" };
+  expect(valueOf(await requests.getSetupStatus())).toEqual({ needed: true, configured: true });
+  const input = { code: "sample-setup-code", name: "Ada", password: "long enough for it" };
   expect(codeOf(await requests.setUp({ ...input, code: "no" }))).toBe("wrong_setup_code");
   expect(codeOf(await requests.setUp({ ...input, name: " " }))).toBe("invalid_message");
-  expect(codeOf(await requests.setUp({ ...input, password: "short" }))).toBe("password_too_short");
+  expect(codeOf(await requests.setUp({ ...input, password: "short" }))).toBe("invalid_message");
   const user = valueOf(await requests.setUp(input));
   expect(user).toMatchObject({ name: "Ada", role: "administrator" });
   expect(valueOf(await requests.getCurrentUser())).toEqual(user);
-  expect(codeOf(await requests.setUp(input))).toBe("not_applicable");
+  expect(codeOf(await requests.setUp(input))).toBe("setup_done");
+});
+
+test("without a code in the configuration there is no setup", async () => {
+  const { requests } = await setUp((data) => {
+    data.users = [];
+    delete data.setupCode;
+  });
+  expect(valueOf(await requests.getSetupStatus()).configured).toBe(false);
+  const input = { code: "x", name: "Ada", password: "long enough for it" };
+  expect(codeOf(await requests.setUp(input))).toBe("setup_not_configured");
 });
 
 test("accounts: login, logout, changes and what a GM cannot do", async () => {
   const { backend, requests } = await setUp();
-  const gm = valueOf(await requests.createUser({ name: "Bo", password: "password-1", role: "gm" }));
-  expect(JSON.stringify(valueOf(await requests.listUsers()))).not.toContain("password");
+  const gm = valueOf(
+    await requests.createUser({ name: "Bo", password: "first password", role: "gm" }),
+  );
+  expect(JSON.stringify(valueOf(await requests.listUsers()))).not.toContain("first password");
   expect(
-    codeOf(await requests.createUser({ name: "BO", password: "password-1", role: "gm" })),
+    codeOf(await requests.createUser({ name: "BO", password: "first password", role: "gm" })),
   ).toBe("name_taken");
-  expect(codeOf(await requests.updateUser("gm", { disabled: true }))).toBe("not_applicable");
+  expect(codeOf(await requests.changeUser("gm", { role: "gm" }))).toBe("last_administrator");
 
   valueOf(await requests.logOut());
   expect(valueOf(await requests.getCurrentUser())).toBeNull();
-  expect(codeOf(await requests.listCampaigns())).toBe("not_logged_in");
+  expect(codeOf(await requests.listCampaigns())).toBe("not_signed_in");
   expect(codeOf(await requests.logIn({ name: "Bo", password: "wrong" }))).toBe("wrong_credentials");
-  valueOf(await requests.logIn({ name: "bo", password: "password-1" }));
+  valueOf(await requests.logIn({ name: "bo", password: "first password" }));
   expect(codeOf(await requests.listUsers())).toBe("forbidden");
-  expect(valueOf(await requests.changeLanguage("it")).language).toBe("it");
-  const change = { current: "password-1", next: "password-2" };
-  expect(codeOf(await requests.changePassword({ ...change, current: "x" }))).toBe("wrong_password");
-  valueOf(await requests.changePassword(change));
+  expect(valueOf(await requests.changeOwnAccount({ language: "it" })).language).toBe("it");
+  expect(valueOf(await requests.changeOwnAccount({ language: null })).language).toBeUndefined();
+  const change = { currentPassword: "first password", newPassword: "second password" };
+  expect(codeOf(await requests.changeOwnPassword({ ...change, currentPassword: "x" }))).toBe(
+    "wrong_password",
+  );
+  valueOf(await requests.changeOwnPassword(change));
 
   const listener = vi.fn();
   backend.onSessionEnd(listener);
   backend.endSession();
   expect(listener).toHaveBeenCalledOnce();
   valueOf(await requests.logIn({ name: "admin", password: "sample-password" }));
-  valueOf(await requests.updateUser(gm.id, { disabled: true }));
-  expect(codeOf(await requests.logIn({ name: "Bo", password: "password-2" }))).toBe(
+  valueOf(await requests.changeUser(gm.id, { disabled: true }));
+  expect(codeOf(await requests.logIn({ name: "Bo", password: "second password" }))).toBe(
     "wrong_credentials",
   );
+
+  valueOf(await requests.setPassword("gm", { password: "another password" }));
+  expect(listener).toHaveBeenCalledTimes(2);
+  expect(codeOf(await requests.logOutEverywhere())).toBe("not_signed_in");
+});
+
+test("a player has no campaigns", async () => {
+  const { requests } = await setUp((data) => {
+    for (const user of data.users) user.role = "player";
+  });
+  expect(codeOf(await requests.listCampaigns())).toBe("forbidden");
+  expect(codeOf(await requests.createCampaign({ name: "Mine" }))).toBe("forbidden");
 });
 
 test("a new campaign takes an uploaded image as its first scene", async () => {
   const { backend, requests } = await setUp();
   const { id } = valueOf(await requests.createCampaign({ name: "New", distanceUnit: "feet" }));
-  expect(valueOf(await requests.updateCampaign(id, { name: "Newer" })).name).toBe("Newer");
+  expect(valueOf(await requests.renameCampaign(id, { name: "Newer" })).name).toBe("Newer");
   const onProgress = vi.fn();
   const image = valueOf(await requests.uploadImage(id, new Blob(["x"]), { onProgress }));
   expect(onProgress).toHaveBeenLastCalledWith(1);
@@ -177,7 +204,7 @@ test("a new campaign takes an uploaded image as its first scene", async () => {
     { id: sceneId, image: { width: 20, height: 10 } },
   ]);
   valueOf(await requests.deleteCampaign(id));
-  expect(table.getSnapshot().error?.code).toBe("campaign_not_found");
+  expect(table.getSnapshot().error?.code).toBe("not_found");
 });
 
 test("an upload can be cancelled or refused", async () => {

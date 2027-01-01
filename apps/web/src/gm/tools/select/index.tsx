@@ -5,6 +5,7 @@ import type { GmTool } from "../../extensions.ts";
 export default {
   id: "select",
   kind: "mode",
+  movesTokens: true,
   order: 10,
   name: (t) => t("gm.tools.select"),
   keys: ["V"],

@@ -77,7 +77,7 @@ export async function createSampleData(
     explorations: [],
   });
   return {
-    setupCode: "setup-code",
+    setupCode: "sample-setup-code",
     users: [
       {
         id: "gm",

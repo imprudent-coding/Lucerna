@@ -6,7 +6,7 @@ import { useGm } from "../../gm-context.ts";
 /** The tokens of the scene. Selecting one here is the keyboard alternative to a click on the map. */
 function TokensPanel() {
   const { t } = useTranslation();
-  const { tokens, selectedId, select } = useGm();
+  const { tokens, selectedId, select, openTokenMenu } = useGm();
   if (tokens.length === 0) return <EmptyState title={t("gm.tokens.empty")} />;
   return (
     <>
@@ -17,6 +17,10 @@ function TokensPanel() {
             <button
               type="button"
               aria-pressed={id === selectedId}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openTokenMenu(id, [event.clientX, event.clientY]);
+              }}
               onClick={() => select(id === selectedId ? null : id)}
             >
               <span>{creature.name}</span>

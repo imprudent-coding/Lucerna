@@ -1,3 +1,4 @@
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, type Language } from "@lucerna/schema";
 import { useState, type SubmitEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackendError } from "../backend/backend.ts";
@@ -6,11 +7,12 @@ import { Button } from "../components/buttons.tsx";
 import { useErrorText } from "../components/error-text.ts";
 import { TextField } from "../components/fields.tsx";
 import { Page } from "../components/page.tsx";
+import { ErrorPage } from "../components/states.tsx";
 import { useSession } from "./session.tsx";
 
 /** Creates the administrator at the first start. */
-export function SetupPage() {
-  const { t } = useTranslation();
+export function SetupPage({ isConfigured }: { isConfigured: boolean }) {
+  const { t, i18n } = useTranslation();
   const { requests } = useBackend();
   const { setUser } = useSession();
   const errorText = useErrorText();
@@ -24,17 +26,24 @@ export function SetupPage() {
     event.preventDefault();
     setIsBusy(true);
     setError(null);
-    const result = await requests.setUp({ code, name, password });
+    const result = await requests.setUp({
+      code,
+      name,
+      password,
+      language: i18n.language as Language,
+    });
     setIsBusy(false);
     if (result.ok) setUser(result.value);
     else setError(result.error);
   };
 
-  const textOf = (isHere: boolean) => (error && isHere ? errorText(error) : undefined);
-  const isAboutCode = error?.code === "wrong_setup_code";
-  const isAboutPassword = error?.code === "password_too_short";
-  const isAboutName = error?.code === "invalid_message";
-  const isOther = !isAboutCode && !isAboutPassword && !isAboutName;
+  if (!isConfigured) {
+    const message = errorText({ code: "setup_not_configured", params: {} });
+    return <ErrorPage title={t("account.setup.title")} message={message} />;
+  }
+
+  const place = fieldOf(error);
+  const textOf = (field: Field) => (error && place === field ? errorText(error) : undefined);
 
   return (
     <Page title={t("account.setup.title")}>
@@ -47,7 +56,7 @@ export function SetupPage() {
           onChange={setCode}
           autoComplete="off"
           required
-          error={textOf(isAboutCode)}
+          error={textOf("code")}
         />
         <TextField
           label={t("account.name")}
@@ -55,7 +64,7 @@ export function SetupPage() {
           onChange={setName}
           autoComplete="username"
           required
-          error={textOf(isAboutName)}
+          error={textOf("name")}
         />
         <TextField
           label={t("account.password")}
@@ -63,8 +72,10 @@ export function SetupPage() {
           value={password}
           onChange={setPassword}
           autoComplete="new-password"
+          hint={t("account.passwordHint", { min: MIN_PASSWORD_LENGTH })}
+          maxLength={MAX_PASSWORD_LENGTH}
           required
-          error={textOf(isAboutPassword || isOther)}
+          error={textOf("password")}
         />
         <Button type="submit" kind="primary" isBusy={isBusy}>
           {t("account.setup.submit")}
@@ -72,4 +83,13 @@ export function SetupPage() {
       </form>
     </Page>
   );
+}
+
+type Field = "code" | "name" | "password";
+
+/** Where to show an error. What is about no field goes under the last one, beside the button. */
+function fieldOf(error: BackendError | null): Field {
+  if (error?.code === "wrong_setup_code") return "code";
+  const place = error?.code === "invalid_message" ? error.params.errors[0]?.path[0] : undefined;
+  return place === "code" || place === "name" ? place : "password";
 }

@@ -1,7 +1,8 @@
+import type { CampaignsResponse } from "@lucerna/schema";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountMenu } from "../accounts/AccountMenu.tsx";
-import type { CampaignSummary, Result } from "../backend/backend.ts";
+import type { Result } from "../backend/backend.ts";
 import { useBackend } from "../backend/context.tsx";
 import { Button } from "../components/buttons.tsx";
 import { useErrorText } from "../components/error-text.ts";
@@ -13,7 +14,7 @@ export function CampaignsPage() {
   const { t } = useTranslation();
   const { requests } = useBackend();
   const errorText = useErrorText();
-  const [result, setResult] = useState<Result<CampaignSummary[]> | null>(null);
+  const [result, setResult] = useState<Result<CampaignsResponse> | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -35,17 +36,28 @@ export function CampaignsPage() {
           <p role="alert">{errorText(result.error)}</p>
           <Button onClick={() => setAttempt(attempt + 1)}>{t("common.retry")}</Button>
         </div>
-      ) : result.value.length === 0 ? (
-        <EmptyState title={t("campaigns.empty")} />
       ) : (
-        <ul className="campaigns">
-          {result.value.map(({ id, name }) => (
-            <li key={id}>
-              <a href={hrefOf({ page: "table", campaignId: id })}>{name}</a>
-            </li>
-          ))}
-        </ul>
+        <CampaignList {...result.value} />
       )}
     </Page>
+  );
+}
+
+function CampaignList({ campaigns, unreadable }: CampaignsResponse) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {unreadable.length > 0 && <p>{t("campaigns.unreadable", { count: unreadable.length })}</p>}
+      {campaigns.length === 0 && unreadable.length === 0 && (
+        <EmptyState title={t("campaigns.empty")} />
+      )}
+      <ul className="campaigns">
+        {campaigns.map(({ id, name }) => (
+          <li key={id}>
+            <a href={hrefOf({ page: "table", campaignId: id })}>{name}</a>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

@@ -14,12 +14,13 @@ import { useBackend } from "../backend/context.tsx";
 import { Button } from "../components/buttons.tsx";
 import { useErrorText } from "../components/error-text.ts";
 import { ErrorPage, Loading } from "../components/states.tsx";
+import { detectLanguage, readSavedLanguage } from "../i18n/language.ts";
 
 type SessionState =
   | { status: "loading" }
   | { status: "failed"; error: BackendError }
   /** There is no administrator yet. */
-  | { status: "setup" }
+  | { status: "setup"; isConfigured: boolean }
   /** `isLeaving` after a logout, which does not come back to the same page. */
   | { status: "logged_out"; isLeaving: boolean }
   | { status: "logged_in"; user: PublicUser };
@@ -58,7 +59,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const setUser = useCallback(
     (user: PublicUser) => {
       setState({ status: "logged_in", user });
-      if (user.language) void i18n.changeLanguage(user.language);
+      // Without a choice of the account, that of the browser.
+      const language = user.language ?? detectLanguage(readSavedLanguage(), navigator.languages);
+      void i18n.changeLanguage(language);
     },
     [i18n],
   );
@@ -68,12 +71,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const load = async () => {
       const setup = await requests.getSetupStatus();
       if (!setup.ok) return setup;
-      if (setup.value.isNeeded) return "setup";
+      if (setup.value.needed) return setup.value;
       return requests.getCurrentUser();
     };
     void load().then((result) => {
       if (!isCurrent) return;
-      if (result === "setup") setState({ status: "setup" });
+      if ("configured" in result) setState({ status: "setup", isConfigured: result.configured });
       else if (!result.ok) setState({ status: "failed", error: result.error });
       else if (result.value) setUser(result.value);
       else setState({ status: "logged_out", isLeaving: false });

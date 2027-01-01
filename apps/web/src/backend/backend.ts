@@ -1,84 +1,74 @@
 import type {
-  Campaign,
+  ApiError,
+  CampaignsResponse,
+  CampaignSummary,
+  ChangeOwnAccountRequest,
+  ChangeOwnPasswordRequest,
+  ChangeUserRequest,
   Command,
-  DistanceUnit,
+  CreateCampaignRequest,
+  CreateUserRequest,
   ImageSize,
-  Language,
+  LoginRequest,
   PlayersView,
   ProtocolError,
   PublicUser,
-  Role,
+  RenameCampaignRequest,
+  SetPasswordRequest,
+  SetupRequest,
+  SetupStatus,
   TableState,
+  UsersResponse,
 } from "@lucerna/schema";
 import type { ImageSource } from "../rendering/map-view.ts";
 
 // All that the screens know of the server. See docs/decisions/0016 before changing it.
 
-type None = Record<string, never>;
-
-/** Errors that the protocol does not have. Each one needs a text in `errors`. */
-interface RequestErrorParams {
-  /** There was no answer, so it is not known whether the request had an effect. */
-  connection_lost: None;
-  cancelled: None;
-  not_logged_in: None;
-  /** It does not tell whether the name exists. */
-  wrong_credentials: None;
-  too_many_attempts: None;
-  wrong_setup_code: None;
-  wrong_password: None;
-  password_too_short: { min: number };
-  name_taken: None;
-  /** It does not exist, or belongs to someone else. */
-  campaign_not_found: None;
-  user_not_found: None;
-  link_not_valid: None;
-  unsupported_image: None;
+/** Errors that the server does not send. Each one needs a text in `errors`. */
+interface ClientError {
+  code:
+    /** There was no answer, so it is not known whether the request had an effect. */
+    "connection_lost" | "cancelled" | "link_not_valid" | "unsupported_image";
+  params: Record<string, never>;
 }
 
-export type BackendError =
-  | ProtocolError
-  | {
-      [Code in keyof RequestErrorParams]: { code: Code; params: RequestErrorParams[Code] };
-    }[keyof RequestErrorParams];
+export type BackendError = ApiError | ProtocolError | ClientError;
 
 export type Result<Value = void> = { ok: true; value: Value } | { ok: false; error: BackendError };
-
-export type CampaignSummary = Pick<Campaign, "id" | "name" | "distanceUnit">;
 
 export interface UploadedImage extends ImageSize {
   readonly id: string;
 }
 
-/** The promises are never rejected: a failure is a result. */
+/**
+ * The routes under `/api`, with the limits of their schemas. The promises are never rejected: a
+ * failure is a result.
+ */
 export interface Requests {
-  getSetupStatus(): Promise<Result<{ isNeeded: boolean }>>;
+  getSetupStatus(): Promise<Result<SetupStatus>>;
   /** Creates the administrator, and logs in. */
-  setUp(input: { code: string; name: string; password: string }): Promise<Result<PublicUser>>;
-  logIn(input: { name: string; password: string }): Promise<Result<PublicUser>>;
+  setUp(input: SetupRequest): Promise<Result<PublicUser>>;
+  logIn(input: LoginRequest): Promise<Result<PublicUser>>;
   logOut(): Promise<Result>;
-  /** Null without a login. */
+  /** On every device, this one too. */
+  logOutEverywhere(): Promise<Result>;
+  /** Null without a login, instead of `not_signed_in`. */
   getCurrentUser(): Promise<Result<PublicUser | null>>;
-  changeLanguage(language: Language): Promise<Result<PublicUser>>;
-  changePassword(input: { current: string; next: string }): Promise<Result>;
+  changeOwnAccount(input: ChangeOwnAccountRequest): Promise<Result<PublicUser>>;
+  /** The other devices must log in again. */
+  changeOwnPassword(input: ChangeOwnPasswordRequest): Promise<Result<PublicUser>>;
 
-  listUsers(): Promise<Result<PublicUser[]>>;
-  createUser(input: { name: string; password: string; role: Role }): Promise<Result<PublicUser>>;
-  updateUser(
-    id: string,
-    changes: { role?: Role; disabled?: boolean; password?: string },
-  ): Promise<Result<PublicUser>>;
+  listUsers(): Promise<Result<UsersResponse>>;
+  createUser(input: CreateUserRequest): Promise<Result<PublicUser>>;
+  /** A new role and disabling end the sessions of the user. */
+  changeUser(id: string, changes: ChangeUserRequest): Promise<Result<PublicUser>>;
+  /** It ends the sessions of the user. */
+  setPassword(id: string, input: SetPasswordRequest): Promise<Result>;
 
   /** Those of the current user. */
-  listCampaigns(): Promise<Result<CampaignSummary[]>>;
-  createCampaign(input: {
-    name: string;
-    distanceUnit: DistanceUnit;
-  }): Promise<Result<CampaignSummary>>;
-  updateCampaign(
-    id: string,
-    changes: { name?: string; distanceUnit?: DistanceUnit },
-  ): Promise<Result<CampaignSummary>>;
+  listCampaigns(): Promise<Result<CampaignsResponse>>;
+  createCampaign(input: CreateCampaignRequest): Promise<Result<CampaignSummary>>;
+  renameCampaign(id: string, input: RenameCampaignRequest): Promise<Result<CampaignSummary>>;
   deleteCampaign(id: string): Promise<Result>;
 
   uploadImage(
@@ -131,6 +121,6 @@ export interface Backend {
   openGmTable(campaignId: string): GmTable;
   /** The key is a secret: it never goes into the address of a request. */
   openPlayersTable(key: string): PlayersTable;
-  /** The login ended without `logOut`: it expired, or the account was disabled. */
+  /** The login ended without `logOut`: it expired, or the account changed. */
   onSessionEnd(listener: () => void): () => void;
 }

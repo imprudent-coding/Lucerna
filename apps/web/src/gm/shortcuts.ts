@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { byStrength, useLayer, type Layered } from "./layers.ts";
 
 export interface Shortcut {
   /** Any of these values of `KeyboardEvent.key`. A letter is given in upper case. */
@@ -12,7 +13,21 @@ export interface Shortcut {
 const OWN_KEYS =
   "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=menu], [role=tablist], dialog";
 
-let active: readonly (readonly Shortcut[])[] = [];
+/** They already use these keys. */
+const PRESSED_KEYS = new Set(["Enter", " "]);
+const PRESSED = "button, a[href], summary, [role=button]";
+
+interface Entry extends Layered {
+  readonly shortcuts: readonly Shortcut[];
+}
+
+let active: readonly Entry[] = [];
+
+const find = (key: string): Shortcut | undefined =>
+  byStrength(active)
+    .flatMap(({ shortcuts }) => shortcuts)
+    .find(({ keys }) => keys.includes(key));
+
 const listeners = new Set<() => void>();
 
 /** The one place that listens to the keys of the GM screen. */
@@ -23,7 +38,10 @@ function handleKey(event: KeyboardEvent): void {
   if (document.querySelector("dialog[open]")) return;
   if (event.target instanceof Element && event.target.closest(OWN_KEYS)) return;
   const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
-  const shortcut = active.flat().findLast(({ keys }) => keys.includes(key));
+  if (PRESSED_KEYS.has(key) && event.target instanceof Element && event.target.closest(PRESSED)) {
+    return;
+  }
+  const shortcut = find(key);
   if (!shortcut) return;
   event.preventDefault();
   shortcut.run();
@@ -38,9 +56,11 @@ function change(next: typeof active): void {
 
 /**
  * Keys that work on the whole screen while the component is shown, except while the user types or a
- * dialog is open. The last component to ask for a key has it.
+ * dialog is open. If several parts ask for the same key, the active tool has it, then the panel, then
+ * the page. Two components of the same part must not ask for the same one.
  */
 export function useShortcuts(shortcuts: readonly Shortcut[]): void {
+  const layer = useLayer();
   const latest = useRef(shortcuts);
   useEffect(() => {
     latest.current = shortcuts;
@@ -48,13 +68,14 @@ export function useShortcuts(shortcuts: readonly Shortcut[]): void {
   // Registers again only if what is listed changes, not for each new `run`.
   const listed = JSON.stringify(shortcuts.map(({ keys, name }) => ({ keys, name })));
   useEffect(() => {
-    const entries = (JSON.parse(listed) as Omit<Shortcut, "run">[]).map((entry, index) => ({
+    const own = (JSON.parse(listed) as Omit<Shortcut, "run">[]).map((entry, index) => ({
       ...entry,
       run: () => latest.current[index]?.run(),
     }));
-    change([...active, entries]);
-    return () => change(active.filter((other) => other !== entries));
-  }, [listed]);
+    const entry = { layer, shortcuts: own };
+    change([...active, entry]);
+    return () => change(active.filter((other) => other !== entry));
+  }, [layer, listed]);
 }
 
 const subscribe = (listener: () => void) => {
@@ -64,5 +85,7 @@ const subscribe = (listener: () => void) => {
 
 /** All those that work now, for the help. */
 export function useActiveShortcuts(): readonly Shortcut[] {
-  return useSyncExternalStore(subscribe, () => active).flat();
+  return useSyncExternalStore(subscribe, () => active)
+    .flatMap(({ shortcuts }) => shortcuts)
+    .filter((shortcut) => find(shortcut.keys[0] ?? "") === shortcut);
 }

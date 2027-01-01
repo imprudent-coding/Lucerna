@@ -1,21 +1,32 @@
 import {
   campaignSchema,
   canSend,
+  changeOwnAccountRequestSchema,
+  changeOwnPasswordRequestSchema,
+  changeUserRequestSchema,
+  createCampaignRequestSchema,
+  createUserRequestSchema,
+  loginRequestSchema,
   parseCommand,
   parseEntity,
-  publicUserSchema,
+  renameCampaignRequestSchema,
   sessionSchema,
+  setPasswordRequestSchema,
+  setupRequestSchema,
   toPublicUser,
+  type CampaignSummary,
+  type CreateUserRequest,
+  type Language,
   type ImageSize,
   type PlayersView,
   type PublicUser,
   type TableState,
 } from "@lucerna/schema";
 import { applyCommand, playersFileIds, playersView } from "@lucerna/table";
+import { defaultDistanceUnit } from "../i18n/format.ts";
 import type {
   Backend,
   BackendError,
-  CampaignSummary,
   CommandInput,
   GmTable,
   PlayersTable,
@@ -25,13 +36,12 @@ import type {
   TableSnapshot,
 } from "./backend.ts";
 
-const MIN_PASSWORD_LENGTH = 8;
-
 /** The password is in clear: nothing here is a real account. */
 export type MemoryUser = PublicUser & { password: string };
 
 export interface MemoryData {
-  setupCode: string;
+  /** Without one, the administrator cannot be created. */
+  setupCode?: string;
   users: MemoryUser[];
   tables: TableState[];
   images: Map<string, ImageSize & { source: Blob }>;
@@ -62,10 +72,10 @@ function validate<Entity extends object>(
 }
 
 const LOST: BackendError = { code: "connection_lost", params: {} };
-const NO_LOGIN: BackendError = { code: "not_logged_in", params: {} };
-const NO_CAMPAIGN: BackendError = { code: "campaign_not_found", params: {} };
+const NO_LOGIN: BackendError = { code: "not_signed_in", params: {} };
 const FORBIDDEN: BackendError = { code: "forbidden", params: {} };
-const NOT_APPLICABLE: BackendError = { code: "not_applicable", params: {} };
+const notFound = (of: "user" | "campaign", id: string) =>
+  fail({ code: "not_found", params: { of, id } });
 
 /**
  * A backend inside the page, with the rules of the server: who can do what, and what the players can
@@ -108,131 +118,173 @@ export function createMemoryBackend(
 
   /** Runs a request later, as a server does, and only for those who can make it. */
   const request = async <Value>(
-    access: "anyone" | "user" | "administrator",
+    access: "anyone" | "user" | "gm" | "administrator",
     answer: (user: MemoryUser) => Result<Value> | Promise<Result<Value>>,
   ): Promise<Result<Value>> => {
     await Promise.resolve();
     if (!isOnline) return fail(LOST);
     const user = currentUser();
     if (!user && access !== "anyone") return fail(NO_LOGIN);
+    if (access === "gm" && user?.role === "player") return fail(FORBIDDEN);
     if (access === "administrator" && user?.role !== "administrator") return fail(FORBIDDEN);
     return answer(user as MemoryUser);
   };
 
-  const addUser = (fields: Pick<MemoryUser, "name" | "password" | "role">): Result<PublicUser> => {
-    const user = validate(publicUserSchema, { id: newId(), name: fields.name, role: fields.role });
-    if (!user.ok) return user;
-    if (fields.password.length < MIN_PASSWORD_LENGTH) return fail(tooShort());
-    if (findUser(user.value.name)) return fail({ code: "name_taken", params: {} });
-    data.users = [...data.users, { ...user.value, password: fields.password }];
-    return user;
+  const addUser = (input: CreateUserRequest, language?: Language): Result<PublicUser> => {
+    const { name, role, password } = input;
+    if (findUser(name)) return fail({ code: "name_taken", params: {} });
+    const user = { id: newId(), name, role, password, disabled: false };
+    data.users = [...data.users, { ...user, ...(language && { language }) }];
+    return succeed(publicUser({ ...user, ...(language && { language }) }));
   };
   const findUser = (name: string) =>
-    data.users.find((user) => user.name.toLowerCase() === name.trim().toLowerCase());
+    data.users.find((user) => user.name.toLowerCase() === name.toLowerCase());
+  const logOut = () => {
+    userId = null;
+    refresh();
+    return succeed(undefined);
+  };
 
   const requests: Requests = {
-    getSetupStatus: () => request("anyone", () => succeed({ isNeeded: data.users.length === 0 })),
-    setUp: ({ code, name, password }) =>
+    getSetupStatus: () =>
+      request("anyone", () =>
+        succeed({ needed: data.users.length === 0, configured: data.setupCode !== undefined }),
+      ),
+    setUp: (input) =>
       request("anyone", () => {
-        if (data.users.length > 0) return fail(NOT_APPLICABLE);
+        const body = validate(setupRequestSchema, input);
+        if (!body.ok) return body;
+        const { code, name, password, language } = body.value;
+        if (data.users.length > 0) return fail({ code: "setup_done", params: {} });
+        if (data.setupCode === undefined) return fail({ code: "setup_not_configured", params: {} });
         if (code !== data.setupCode) return fail({ code: "wrong_setup_code", params: {} });
-        const result = addUser({ name, password, role: "administrator" });
+        const result = addUser({ name, password, role: "administrator" }, language);
         if (result.ok) userId = result.value.id;
         return result;
       }),
-    logIn: ({ name, password }) =>
+    logIn: (input) =>
       request("anyone", () => {
-        const user = findUser(name);
-        if (!user || user.disabled || user.password !== password) {
+        const body = validate(loginRequestSchema, input);
+        if (!body.ok) return body;
+        const user = findUser(body.value.name);
+        if (!user || user.disabled || user.password !== body.value.password) {
           return fail({ code: "wrong_credentials", params: {} });
         }
         userId = user.id;
         return succeed(publicUser(user));
       }),
-    logOut: () =>
-      request("anyone", () => {
-        userId = null;
-        refresh();
-        return succeed(undefined);
-      }),
+    logOut: () => request("anyone", logOut),
+    // There are no other devices.
+    logOutEverywhere: () => request("user", logOut),
     getCurrentUser: () =>
       request("anyone", () => {
         const user = currentUser();
         return succeed(user ? publicUser(user) : null);
       }),
-    changeLanguage: (language) =>
+    changeOwnAccount: (input) =>
       request("user", (user) => {
-        const changed = { ...user, language };
+        const body = validate(changeOwnAccountRequestSchema, input);
+        if (!body.ok) return body;
+        const changed = { ...user, language: body.value.language ?? undefined };
         replaceUser(changed);
         return succeed(publicUser(changed));
       }),
-    changePassword: ({ current, next }) =>
+    changeOwnPassword: (input) =>
       request("user", (user) => {
-        if (user.password !== current) return fail({ code: "wrong_password", params: {} });
-        if (next.length < MIN_PASSWORD_LENGTH) return fail(tooShort());
-        replaceUser({ ...user, password: next });
+        const body = validate(changeOwnPasswordRequestSchema, input);
+        if (!body.ok) return body;
+        if (user.password !== body.value.currentPassword) {
+          return fail({ code: "wrong_password", params: {} });
+        }
+        replaceUser({ ...user, password: body.value.newPassword });
+        return succeed(publicUser(user));
+      }),
+
+    listUsers: () =>
+      request("administrator", () =>
+        succeed({ users: data.users.map(publicUser), unreadable: [] }),
+      ),
+    createUser: (input) =>
+      request("administrator", () => {
+        const body = validate(createUserRequestSchema, input);
+        return body.ok ? addUser(body.value) : body;
+      }),
+    changeUser: (id, input) =>
+      request("administrator", () => {
+        const body = validate(changeUserRequestSchema, input);
+        if (!body.ok) return body;
+        const user = data.users.find((other) => other.id === id);
+        if (!user) return notFound("user", id);
+        const changed = { ...user, ...body.value };
+        const isActive = (other: MemoryUser) => other.role === "administrator" && !other.disabled;
+        const hasOther = data.users.some((other) => other.id !== id && isActive(other));
+        if (isActive(user) && !isActive(changed) && !hasOther) {
+          return fail({ code: "last_administrator", params: {} });
+        }
+        replaceUser(changed);
+        if (id === userId && (changed.disabled || changed.role !== user.role)) endSession();
+        return succeed(publicUser(changed));
+      }),
+    setPassword: (id, input) =>
+      request("administrator", () => {
+        const body = validate(setPasswordRequestSchema, input);
+        if (!body.ok) return body;
+        const user = data.users.find((other) => other.id === id);
+        if (!user) return notFound("user", id);
+        replaceUser({ ...user, password: body.value.password });
+        if (id === userId) endSession();
         return succeed(undefined);
       }),
 
-    listUsers: () => request("administrator", () => succeed(data.users.map(publicUser))),
-    createUser: (input) => request("administrator", () => addUser(input)),
-    updateUser: (id, changes) =>
-      request("administrator", () => {
-        const user = data.users.find((other) => other.id === id);
-        if (!user) return fail({ code: "user_not_found", params: {} });
-        const { password } = changes;
-        if (password !== undefined && password.length < MIN_PASSWORD_LENGTH)
-          return fail(tooShort());
-        const changed = { ...user, ...changes };
-        const isLast = !data.users.some(
-          (other) => other.id !== id && other.role === "administrator" && !other.disabled,
-        );
-        // Nobody could manage the accounts any more.
-        if (isLast && (changed.disabled || changed.role !== "administrator")) {
-          return fail(NOT_APPLICABLE);
-        }
-        replaceUser(changed);
-        if (id === userId && (changed.disabled || password !== undefined)) endSession();
-        return succeed(publicUser(changed));
-      }),
-
     listCampaigns: () =>
-      request("user", (user) =>
-        succeed(
-          data.tables
+      request("gm", (user) =>
+        succeed({
+          campaigns: data.tables
             .filter(({ campaign }) => campaign.ownerId === user.id)
             .map(({ campaign }) => summary(campaign)),
-        ),
+          unreadable: [],
+        }),
       ),
     createCampaign: (input) =>
-      request("user", (user) => {
-        if (user.role === "player") return fail(FORBIDDEN);
-        const campaign = validate(campaignSchema, { ...input, id: newId(), ownerId: user.id });
-        if (!campaign.ok) return campaign;
-        const state = emptyTable(campaign.value, newId(), user.language ?? "en");
+      request("gm", (user) => {
+        const body = validate(createCampaignRequestSchema, input);
+        if (!body.ok) return body;
+        const { name, distanceUnit } = body.value;
+        const language = user.language ?? "en";
+        const state = emptyTable(
+          campaignSchema.parse({
+            id: newId(),
+            ownerId: user.id,
+            name,
+            distanceUnit: distanceUnit ?? defaultDistanceUnit(language),
+          }),
+          newId(),
+          language,
+        );
         data.tables = [...data.tables, state];
-        return succeed(summary(campaign.value));
+        return succeed(summary(state.campaign));
       }),
-    updateCampaign: (id, changes) =>
-      request("user", () => {
+    renameCampaign: (id, input) =>
+      request("gm", () => {
+        const body = validate(renameCampaignRequestSchema, input);
+        if (!body.ok) return body;
         const state = ownTable(id);
-        if (!state) return fail(NO_CAMPAIGN);
-        const campaign = validate(campaignSchema, { ...state.campaign, ...changes });
-        if (!campaign.ok) return campaign;
-        replaceTable({ ...state, campaign: campaign.value });
-        return succeed(summary(campaign.value));
+        if (!state) return notFound("campaign", id);
+        const campaign = { ...state.campaign, name: body.value.name };
+        replaceTable({ ...state, campaign });
+        return succeed(summary(campaign));
       }),
     deleteCampaign: (id) =>
-      request("user", () => {
-        if (!ownTable(id)) return fail(NO_CAMPAIGN);
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
         data.tables = data.tables.filter(({ campaign }) => campaign.id !== id);
         refresh();
         return succeed(undefined);
       }),
 
     uploadImage: (campaignId, file, { onProgress, signal } = {}) =>
-      request("user", async () => {
-        if (!ownTable(campaignId)) return fail(NO_CAMPAIGN);
+      request("gm", async () => {
+        if (!ownTable(campaignId)) return notFound("campaign", campaignId);
         onProgress?.(0);
         const size = await measureImage(file).catch(() => null);
         if (signal?.aborted) return fail({ code: "cancelled", params: {} });
@@ -254,7 +306,7 @@ export function createMemoryBackend(
     const table = connect(() => {
       if (!currentUser()) return fail(NO_LOGIN);
       const state = ownTable(campaignId);
-      return state ? succeed(state) : fail(NO_CAMPAIGN);
+      return state ? succeed(state) : notFound("campaign", campaignId);
     });
     const send = async (input: CommandInput): Promise<Result<{ createdIds: string[] }>> => {
       await Promise.resolve();
@@ -264,7 +316,7 @@ export function createMemoryBackend(
       const user = currentUser();
       const state = ownTable(campaignId);
       if (!user || !canSend(user.role, parsed.command.type)) return fail(FORBIDDEN);
-      if (!state) return fail(NO_CAMPAIGN);
+      if (!state) return notFound("campaign", campaignId);
       const findImage = (id: string) => data.images.get(id);
       const result = applyCommand(state, parsed.command, { newId, findImage });
       if (!result.ok) return fail(result.error);
@@ -386,11 +438,6 @@ class MemoryTable<Content> implements Omit<Table<Content>, "imageSource"> {
     for (const listener of [...this.#listeners]) listener();
   }
 }
-
-const tooShort = (): BackendError => ({
-  code: "password_too_short",
-  params: { min: MIN_PASSWORD_LENGTH },
-});
 
 const publicUser = (user: MemoryUser): PublicUser =>
   toPublicUser({ ...user, passwordHash: "none" });

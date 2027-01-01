@@ -20,15 +20,18 @@ grow without everyone changing the same files.
 
 Rules for every implementation:
 
-- No promise is ever rejected. A failure is `{ ok: false, error }`, with an error of the protocol or one
-  of those listed there. Each code has a text in `errors`, which `useErrorText()` finds.
+- Bodies, answers and limits are those of `packages/schema/src/api.ts` (note 0015).
+- No promise is ever rejected. A failure is `{ ok: false, error }`, with an error of the routes, of the
+  protocol, or one of the few that only a client knows, such as `connection_lost`. Each code has a text in
+  `errors`, which `useErrorText()` finds.
 - `send` always settles, with `connection_lost` if the answer cannot arrive any more. Otherwise the map
   would wait for ever for a dropped token (note 0011).
 - When `send` succeeds, the content already has the change. The other order would send the token back for a
   moment. So the server must send `changes` before `accepted`, or the client must wait for both.
 - `createdIds` must reach the client that sent the command. The `accepted` message does not have it yet.
 - `closed` is final and has an error, such as a revoked link. The other states recover without help.
-- `onSessionEnd` is for a login that ends by itself. The GM then logs in and comes back to the same page.
+- `onSessionEnd` is for a login that ends by itself: `not_signed_in` from a route, or a socket closed with
+  `SESSION_ENDED`. The GM then logs in and comes back to the same page.
 
 `memory-backend.ts` runs in the page and applies commands with `packages/table`. Tests and `pnpm dev` use
 it, and the preview can. It checks owners and roles and gives the players only their view and its files, as
@@ -63,19 +66,29 @@ have no file, as their ids are not known.
 
 ### GM screen
 
-To add a tool or a panel, create a folder. `import.meta.glob` finds it, and no shared file changes except the
+To add something, create a folder. `import.meta.glob` finds it, and no shared file changes except the
 translations.
 
 - `gm/tools/<id>/index.tsx` exports by default a `GmTool`. A `mode` is what the pointer does, one at a time,
   and can render `Active` over the map. An `action` does one thing at once.
 - `gm/panels/<id>/index.tsx` exports by default a `GmPanel`, a tab of the panel on the right.
+- `gm/token-actions/<id>/index.tsx` exports by default a `TokenAction`, an entry of the menu of a token. The
+  menu opens with the right button, the menu key or T. A double click or Enter runs the first one with `isMain`.
 - `order` places it. Modes start from 10, actions from 110.
 
-Both use `useGm()`: state, scene on the map, tokens, selection, map view, `send`, which also shows the errors,
-and `moveTokens`.
+All use `useGm()`: state, scene on the map, tokens, selection, map view, active tool, `send`, which also shows
+the errors, and `moveTokens`. Inside a tool or a panel:
 
-**Keys** go through `useShortcuts`, which any component can call. There is one listener. It is silent while the
-user types, in menus and tabs, and while a dialog is open. The "Shortcuts" panel lists the keys active now.
+- `useMapEvents` gives clicks, double clicks and the context menu with the position on the map, and the
+  movements of the camera.
+- `MapOverlay` draws SVG shapes in pixels of the image, which follow the camera. With `isCapturing` it takes the
+  pointer, to draw by dragging, and `clientToMap` gives the positions.
+- `useShortcuts` adds keys. It is silent while the user types, in menus and tabs, and while a dialog is open.
+  The "Shortcuts" panel lists the keys active now.
+
+**Who comes first.** A key or an event that several parts want goes to the active tool, then to the panel, then to
+the page. `GmPage` marks each part with `LayerContext`, because the order in which React runs the effects puts
+children before their parents and changes when something registers again.
 
 **Layout.** Tools and panel stand beside the map and not over it, so that the whole map can be seen and every
 token reached. The map takes all the rest and grows when the panel closes. The panel is 22 rem wide and as
@@ -86,7 +99,9 @@ A moved token appears in its new place before the answer, and goes back if the m
 ### Components and style
 
 `components/` has the shared components, without a library: dialogs are the native `<dialog>`, which keeps and
-gives back the focus. Colors and measures are variables in `theme.css`.
+gives back the focus. An open dialog makes the rest of the page inert, the top layer too, so the notifications
+move inside it. An error of a confirmation is shown in the confirmation. The players' screen has no
+notifications at all. Colors and measures are variables in `theme.css`.
 
 ## Consequences
 

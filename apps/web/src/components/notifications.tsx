@@ -3,10 +3,12 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { BackendError } from "../backend/backend.ts";
 import { IconButton } from "./buttons.tsx";
@@ -37,12 +39,31 @@ export function useNotify(): Notify {
   return notify;
 }
 
+type Hosts = readonly HTMLElement[];
+const HostsContext = createContext<((change: (hosts: Hosts) => Hosts) => void) | null>(null);
+
+/**
+ * Takes the notifications inside an open dialog, which makes the rest of the page inert: even in the
+ * top layer, from outside they could be seen but neither clicked nor read by a screen reader.
+ */
+export function NotificationsHost() {
+  const changeHosts = use(HostsContext);
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!host || !changeHosts) return;
+    changeHosts((hosts) => [...hosts, host]);
+    return () => changeHosts((hosts) => hosts.filter((other) => other !== host));
+  }, [host, changeHosts]);
+  return <div ref={setHost} />;
+}
+
 let lastId = 0;
 
 /** Shows short messages in a corner and reads them to screen readers, errors at once. */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
+  const [hosts, setHosts] = useState<Hosts>([]);
   const [shown, setShown] = useState<readonly Notification[]>([]);
 
   const add = useCallback((kind: Notification["kind"], text: string) => {
@@ -64,30 +85,37 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     [add, errorText],
   );
 
+  // Both are always there: screen readers only follow regions that they already know.
+  const regions = (
+    <div className="notifications">
+      {(["info", "error"] as const).map((kind) => (
+        <div key={kind} role={kind === "error" ? "alert" : "status"}>
+          {shown
+            .filter((notification) => notification.kind === kind)
+            .map(({ id, text }) => (
+              <NotificationView key={id} id={id} kind={kind} onClose={close}>
+                <span>{text}</span>
+                <IconButton
+                  label={t("common.close")}
+                  icon={<CloseIcon />}
+                  tooltipSide="bottom-left"
+                  onClick={() => close(id)}
+                />
+              </NotificationView>
+            ))}
+        </div>
+      ))}
+    </div>
+  );
+  const host = hosts.at(-1);
+
   return (
-    <NotifyContext value={notify}>
-      {children}
-      {/* Both are always there: screen readers only follow regions that they already know. */}
-      <div className="notifications">
-        {(["info", "error"] as const).map((kind) => (
-          <div key={kind} role={kind === "error" ? "alert" : "status"}>
-            {shown
-              .filter((notification) => notification.kind === kind)
-              .map(({ id, text }) => (
-                <NotificationView key={id} id={id} kind={kind} onClose={close}>
-                  <span>{text}</span>
-                  <IconButton
-                    label={t("common.close")}
-                    icon={<CloseIcon />}
-                    tooltipSide="bottom-left"
-                    onClick={() => close(id)}
-                  />
-                </NotificationView>
-              ))}
-          </div>
-        ))}
-      </div>
-    </NotifyContext>
+    <HostsContext value={setHosts}>
+      <NotifyContext value={notify}>
+        {children}
+        {host ? createPortal(regions, host) : regions}
+      </NotifyContext>
+    </HostsContext>
   );
 }
 

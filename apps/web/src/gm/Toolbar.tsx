@@ -4,7 +4,7 @@ import { TOOLS } from "./extensions.ts";
 import { useGm } from "./gm-context.ts";
 
 /** First what the pointer does, then the actions. */
-export function Toolbar({ modeId, onMode }: { modeId: string; onMode: (id: string) => void }) {
+export function Toolbar() {
   const { t } = useTranslation();
   const gm = useGm();
   return (
@@ -18,8 +18,8 @@ export function Toolbar({ modeId, onMode }: { modeId: string; onMode: (id: strin
                 label={tool.name(t)}
                 shortcut={tool.keys?.[0]}
                 icon={tool.icon}
-                aria-pressed={tool.id === modeId}
-                onClick={() => onMode(tool.id)}
+                aria-pressed={tool.id === gm.modeId}
+                onClick={() => gm.setMode(tool.id)}
               />
             ),
         )}

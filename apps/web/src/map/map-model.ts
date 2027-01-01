@@ -43,7 +43,11 @@ export function toGmMapModel(
   scene: Scene,
   tokens: readonly SceneToken[],
   findImage: FindImage,
-  selection: { selectedId: string | null; hasFocus: boolean },
+  {
+    selectedId,
+    hasFocus,
+    isMovable,
+  }: { selectedId: string | null; hasFocus: boolean; isMovable: boolean },
 ): MapModel | null {
   return toModel(
     scene,
@@ -59,9 +63,9 @@ export function toGmMapModel(
         ) ?? null,
       name: creature.name,
       color: COLORS[creature.kind],
-      isDraggable: true,
-      isSelected: id === selection.selectedId,
-      isFocused: id === selection.selectedId && selection.hasFocus,
+      isDraggable: isMovable,
+      isSelected: id === selectedId,
+      isFocused: id === selectedId && hasFocus,
       isHidden,
     })),
   );

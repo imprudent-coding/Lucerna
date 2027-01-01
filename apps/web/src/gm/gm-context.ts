@@ -17,8 +17,19 @@ export interface Gm {
   /** Null while it is not ready. */
   readonly view: MapView | null;
   readonly imageSource: GmTable["imageSource"];
-  /** Sends a command. An error is shown to the user, and is in the result too. */
-  readonly send: (command: CommandInput) => ReturnType<GmTable["send"]>;
+  /** The active tool, which a tool that has finished can change. */
+  readonly modeId: string;
+  readonly setMode: (id: string) => void;
+  /** At a point of the window, or beside the token. */
+  readonly openTokenMenu: (tokenId: string, at?: Point) => void;
+  /**
+   * Sends a command. An error is in the result, and is shown in a notification unless `isSilent`,
+   * for a dialog that shows it itself.
+   */
+  readonly send: (
+    command: CommandInput,
+    options?: { isSilent?: boolean },
+  ) => ReturnType<GmTable["send"]>;
   /** Shows the tokens there at once. The promise is rejected if the move is refused. */
   readonly moveTokens: (moves: readonly TokenMove[]) => Promise<void>;
   /** The selected token, by whole squares. */

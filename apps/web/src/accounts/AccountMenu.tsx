@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useBackend } from "../backend/context.tsx";
 import { MenuButton } from "../components/menu.tsx";
 import { useNotify } from "../components/notifications.tsx";
-import { chooseLanguage } from "../i18n/i18n.ts";
 import { useSession, useUser } from "./session.tsx";
 
 /** The language and the logout, in the corner of every page of the GM. */
@@ -15,8 +14,8 @@ export function AccountMenu() {
   const notify = useNotify();
 
   const changeLanguage = async (language: Language) => {
-    void chooseLanguage(i18n, language);
-    const result = await requests.changeLanguage(language);
+    void i18n.changeLanguage(language);
+    const result = await requests.changeOwnAccount({ language });
     if (result.ok) setUser(result.value);
     else notify.error(result.error);
   };

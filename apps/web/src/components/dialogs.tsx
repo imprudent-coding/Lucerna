@@ -1,7 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { BackendError, Result } from "../backend/backend.ts";
 import { Button, IconButton } from "./buttons.tsx";
+import { useErrorText } from "./error-text.ts";
 import { CloseIcon } from "./icons.tsx";
+import { NotificationsHost } from "./notifications.tsx";
 
 interface DialogProps {
   title: string;
@@ -56,6 +59,7 @@ export function Dialog({
           onClick={onClose}
         />
       )}
+      <NotificationsHost />
     </dialog>
   );
 }
@@ -69,22 +73,29 @@ export function ConfirmDialog({
   onClose,
 }: DialogProps & {
   confirmLabel: string;
-  /** The dialog waits for its end, then closes. */
-  onConfirm: () => void | Promise<unknown>;
+  /** The dialog waits for the result. It closes, or shows the error and can be confirmed again. */
+  onConfirm: () => Promise<Result<unknown>>;
 }) {
   const { t } = useTranslation();
+  const errorText = useErrorText();
   const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<BackendError | null>(null);
   const confirm = async () => {
     setIsBusy(true);
-    try {
-      await onConfirm();
-    } finally {
-      onClose();
-    }
+    setError(null);
+    const result = await onConfirm();
+    setIsBusy(false);
+    if (result.ok) onClose();
+    else setError(result.error);
   };
   return (
     <Dialog title={title} onClose={onClose} isAlert>
       {children}
+      {error && (
+        <p className="field-error" role="alert">
+          {errorText(error)}
+        </p>
+      )}
       <div className="dialog-actions">
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button kind="danger" isBusy={isBusy} onClick={() => void confirm()}>
