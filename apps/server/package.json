@@ -14,7 +14,9 @@
   "dependencies": {
     "@lucerna/engine": "workspace:*",
     "@lucerna/schema": "workspace:*",
+    "@lucerna/table": "workspace:*",
     "better-sqlite3": "13.2.0",
+    "sharp": "0.35.6",
     "ws": "^8.23.4"
   },
   "devDependencies": {
