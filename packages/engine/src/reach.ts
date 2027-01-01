@@ -55,21 +55,26 @@ export function reachFrom(obstacles: Obstacles, origin: Point, radius = Infinity
 
   /** Adds the line through two points relative to the origin, between their two directions. */
   const addLine = (ax: number, ay: number, bx: number, by: number) => {
-    const cross = ax * by - ay * bx;
+    // Measured from one end: a difference of products of both ends would lose the digits of a line
+    // as short as the tolerance.
+    const ex = bx - ax;
+    const ey = by - ay;
+    const cross = ax * ey - ay * ex;
     pieces.push(
       cross > 0
         ? between(directionOf(ax, ay), directionOf(bx, by), x.length)
         : between(directionOf(bx, by), directionOf(ax, ay), x.length),
     );
-    x.push((by - ay) / cross);
-    y.push((ax - bx) / cross);
+    x.push(ey / cross);
+    y.push(-ex / cross);
   };
 
-  // The edges of the map, moved outwards where needed to keep the origin strictly inside.
-  const left = Math.min(0, ox - 2 * EPSILON) - ox;
-  const top = Math.min(0, oy - 2 * EPSILON) - oy;
-  const right = Math.max(width, ox + 2 * EPSILON) - ox;
-  const bottom = Math.max(height, oy + 2 * EPSILON) - oy;
+  // The edges of the map, moved slightly outwards: the origin is strictly inside them, and a wall
+  // along an edge comes before it.
+  const left = Math.min(0, ox) - 2 * EPSILON - ox;
+  const top = Math.min(0, oy) - 2 * EPSILON - oy;
+  const right = Math.max(width, ox) + 2 * EPSILON - ox;
+  const bottom = Math.max(height, oy) + 2 * EPSILON - oy;
   addLine(left, top, right, top);
   addLine(right, top, right, bottom);
   addLine(right, bottom, left, bottom);

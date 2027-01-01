@@ -1,3 +1,4 @@
+import { generateMap } from "@lucerna/engine/mapgen";
 import type { AmbientLight, Light, Opening, Wall, Zone } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
 import {
@@ -36,7 +37,7 @@ function setUp({ walls = [], openings = [], lights = [], zones = [], ambient = "
     grid: { size: GRID, offsetX: 0, offsetY: 0 },
     lights,
     zones: zones.map((polygon, i): Zone => ({ id: `z${i}`, type: "indoor", polygon })),
-    ambient,
+    ambientLight: ambient,
   });
   return {
     lighting,
@@ -206,7 +207,7 @@ describe("obstacles", () => {
       [0, SIZE],
     ] as const) {
       expect(viewPoint([view], lighting, corner)).toEqual({ level: "bright", gray: false });
-      expect(Math.min(...view.sight.map((p) => distance(p, corner)))).toBeLessThan(1e-9);
+      expect(Math.min(...view.sight.map((p) => distance(p, corner)))).toBeLessThan(1e-5);
     }
     expect(viewPoint([view], lighting, [SIZE + 1, 70])).toBeNull();
   });
@@ -458,5 +459,74 @@ describe("hard cases", () => {
     ]);
     expect(sees([50, 90], [150, 90])).toBe(false);
     expect(sees([50, 90], [90, 90])).toBe(true);
+  });
+});
+
+describe("points on a wall are never reached", () => {
+  test("the end of a wall, from many positions", () => {
+    const end: XY = [1400, 700];
+    const obstacles = prepareObstacles({
+      image: { width: 2800, height: 2800 },
+      walls: [{ id: "w", points: [end, [1400, 1400]] }],
+      openings: [],
+    });
+    const grid = { size: 70, offsetX: 0, offsetY: 0 };
+    const lighting = lightScene(obstacles, { grid, ambientLight: "day", lights: [], zones: [] });
+    const seen: Point[] = [];
+    for (let x = 35; x < 2800; x += 35) {
+      for (let y = 35; y < 2800; y += 35) {
+        const view = lookFrom(
+          obstacles,
+          { id: "c", position: [x, y], darkvision: 0, contributes: true },
+          70,
+        );
+        if (distance([x, y], end) > 0 && viewPoint([view], lighting, end) !== null) {
+          seen.push([x, y]);
+        }
+      }
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test("every end of every wall, for creatures and lights of generated maps", () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const { scene, characters } = generateMap({ seed });
+      const obstacles = prepareObstacles(scene);
+      const day = lightScene(obstacles, { ...scene, ambientLight: "day", lights: [], zones: [] });
+      const lit = lightScene(obstacles, { ...scene, ambientLight: "night" });
+      const views = characters.map((position) =>
+        lookFrom(obstacles, { id: "c", position, darkvision: 0, contributes: true }, 70),
+      );
+      expect(obstacles.vertices.filter((end) => viewPoint(views, day, end) !== null)).toEqual([]);
+      expect(obstacles.vertices.filter((end) => lightLevelAt(lit, end) !== "darkness")).toEqual([]);
+    }
+  });
+
+  test("a wall along the edge of the map", () => {
+    const { look, lighting } = setUp({
+      ambient: "day",
+      walls: [
+        [
+          [0, 0],
+          [SIZE, 0],
+          [SIZE, SIZE],
+          [0, SIZE],
+          [0, 0],
+        ],
+      ],
+    });
+    for (let i = 1; i < 20; i++) {
+      const view = look([i * 9.7, 200 - i * 7.3]);
+      for (let along = 0; along <= SIZE; along += 7.7) {
+        for (const point of [
+          [along, 0],
+          [SIZE, along],
+          [along, SIZE],
+          [0, along],
+        ] as const) {
+          expect(viewPoint([view], lighting, point)).toBeNull();
+        }
+      }
+    }
   });
 });
