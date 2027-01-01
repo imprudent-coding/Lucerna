@@ -36,10 +36,8 @@ export const hitPointsSchema = z
   });
 export type HitPoints = z.infer<typeof hitPointsSchema>;
 
-/** What a monster copies from its template. */
-const sharedFields = {
-  id: idSchema,
-  campaignId: idSchema,
+/** What the GM writes in a creature or in a template. */
+const writtenFields = {
   name: nameSchema,
   gmNotes: gmNotesSchema,
   armorClass: z.int().min(0).max(MAX_ARMOR_CLASS),
@@ -47,6 +45,13 @@ const sharedFields = {
   /** Range of darkvision: 0 without it. */
   darkvision: distanceSchema.default(0),
   initiativeBonus: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE).default(0),
+};
+
+/** What a monster copies from its template. */
+const sharedFields = {
+  id: idSchema,
+  campaignId: idSchema,
+  ...writtenFields,
   quickCards: uniqueList(quickCardSchema, MAX_QUICK_CARDS, ({ id }) => id, "id").default([]),
   appearances: uniqueList(appearanceSchema, MAX_APPEARANCES, ({ id }) => id, "id").min(1, {
     abort: true,
@@ -99,3 +104,29 @@ export const monsterTemplateSchema = z
     checkAppearance("defaultAppearanceId", template, ctx);
   });
 export type MonsterTemplate = z.infer<typeof monsterTemplateSchema>;
+
+/** An appearance that does not have its id yet. */
+export const newAppearanceSchema = appearanceSchema.omit({ id: true });
+
+/** What a command gives to create a creature or a template. The first appearance is the default. */
+export const newCreatureFields = {
+  ...writtenFields,
+  maxHitPoints: maxHitPointsSchema,
+  appearances: z
+    .array(newAppearanceSchema)
+    .min(1, { abort: true })
+    .max(MAX_APPEARANCES, { abort: true }),
+};
+
+/** What a command changes in a creature or in a template. What is absent stays as it is. */
+export const creatureChangesSchema = z.strictObject({
+  name: nameSchema.exactOptional(),
+  // Without removing the defaults, an absent field would be set to its default.
+  gmNotes: gmNotesSchema.removeDefault().exactOptional(),
+  armorClass: writtenFields.armorClass.exactOptional(),
+  speed: writtenFields.speed.exactOptional(),
+  darkvision: writtenFields.darkvision.removeDefault().exactOptional(),
+  initiativeBonus: writtenFields.initiativeBonus.removeDefault().exactOptional(),
+  maxHitPoints: maxHitPointsSchema.exactOptional(),
+  defaultAppearanceId: idSchema.exactOptional(),
+});

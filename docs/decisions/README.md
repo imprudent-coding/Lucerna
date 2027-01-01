@@ -20,3 +20,5 @@ One note for each relevant choice: context, decision, consequences.
 - [0011: Map view](0011-map-view.md): image, grid, tokens and camera, for both screens.
 - [0012: Storage of users and campaigns](0012-storage.md): tables, entities as JSON, revisions and
   ownership.
+- [0013: Table logic](0013-table-logic.md): how a command changes the state, new ids, and the files
+  that the players' screen can load.

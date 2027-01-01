@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { idSchema, languageSchema, uniqueList } from "./common.ts";
 import { idIssue } from "./errors.ts";
-import { MAX_COMBATANTS, MAX_INITIATIVE, MAX_ROUNDS } from "./limits.ts";
+import {
+  MAX_COMBATANTS,
+  MAX_COORDINATE,
+  MAX_IMAGE_SIDE,
+  MAX_INITIATIVE,
+  MAX_ROUNDS,
+} from "./limits.ts";
 
 export const visionModeSchema = z.enum([
   "everything",
@@ -21,6 +27,18 @@ const combatantSchema = z.strictObject({
 /** What the players see while it is lowered: an image, with the tips of the campaign. */
 export const curtainSchema = z.strictObject({ lowered: z.boolean(), imageId: idSchema.optional() });
 
+const areaSideSchema = z.number().min(1).max(MAX_IMAGE_SIDE);
+const areaCornerSchema = z.number().min(-MAX_COORDINATE).max(MAX_COORDINATE);
+
+/** A rectangle in pixels of the image, from its top left corner. */
+export const areaSchema = z.strictObject({
+  x: areaCornerSchema,
+  y: areaCornerSchema,
+  width: areaSideSchema,
+  height: areaSideSchema,
+});
+export type Area = z.infer<typeof areaSchema>;
+
 /** The state of the table, for both screens. */
 export const sessionSchema = z
   .strictObject({
@@ -28,6 +46,8 @@ export const sessionSchema = z
     campaignId: idSchema,
     /** The scene on the players' screen. Absent before the first one is shown. */
     sceneId: idSchema.optional(),
+    /** The part of that scene that the players' screen fits. Absent for the whole map. */
+    framing: areaSchema.optional(),
     visionMode: visionModeSchema.default("active_highlighted"),
     /** In turn order, which the GM can change whatever the results are. */
     initiative: uniqueList(

@@ -8,6 +8,7 @@ const workspaces = {
   "@lucerna/server": "apps/server",
   "@lucerna/schema": "packages/schema",
   "@lucerna/engine": "packages/engine",
+  "@lucerna/table": "packages/table",
 };
 
 /**

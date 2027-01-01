@@ -49,6 +49,7 @@ how to run one of them alone. Other commands:
 | `apps/server`       | HTTP, WebSocket and database                                            |
 | `packages/schema`   | Schemas of files, entities and messages                                 |
 | `packages/engine`   | Geometry, light, vision and the test map generator                      |
+| `packages/table`    | Commands applied to the state of a table, and the players' view of it   |
 | `skills/map-import` | Map detection skill, not written yet                                    |
 | `eslint`, `tests`   | Local lint rules and their tests                                        |
 | `docs`              | [Specification](docs/SPEC.md) and [decisions](docs/decisions/README.md) |

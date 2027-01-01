@@ -20,12 +20,25 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
   z.strictObject({
     code: z.literal("not_found"),
     params: z.strictObject({
-      of: z.enum(["scene", "token", "opening", "creature", "appearance", "marker", "file"]),
+      of: z.enum([
+        "scene",
+        "token",
+        "opening",
+        "creature",
+        "monster_template",
+        "appearance",
+        "marker",
+        "file",
+      ]),
       id: z.string(),
     }),
   }),
   /** The command makes no sense in the current state, such as the next turn outside combat. */
-  z.strictObject({ code: z.literal("not_applicable"), params: noParams }),
+  z.strictObject({
+    code: z.literal("not_applicable"),
+    /** `not_supported` is for the commands that this version declares but does not run yet. */
+    params: z.strictObject({ reason: z.literal("not_supported").exactOptional() }),
+  }),
   z.strictObject({ code: z.literal("internal_error"), params: noParams }),
 ]);
 export type ProtocolError = z.infer<typeof protocolErrorSchema>;

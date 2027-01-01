@@ -50,11 +50,14 @@ export const MAX_DEATH_SAVES = 3;
 export const MAX_USES = 1_000;
 
 export const MAX_TIPS = 1_000;
+export const MAX_SCENES = 1_000;
 export const MAX_APPEARANCES = 100;
 export const MAX_QUICK_CARDS = 200;
 export const MAX_MARKERS = 100;
 export const MAX_EFFECTS = 500;
 export const MAX_CONTROLLERS = 100;
 export const MAX_COMBATANTS = 500;
+/** Monsters made from a template by one command. */
+export const MAX_COPIES = 100;
 /** Cells of the exploration mask of one scene: 128 KiB, one bit each. */
 export const MAX_EXPLORATION_CELLS = 1_048_576;

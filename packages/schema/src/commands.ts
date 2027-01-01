@@ -1,11 +1,14 @@
 import { z } from "zod";
-import { idSchema, languageSchema, uniqueList } from "./common.ts";
+import { idSchema, languageSchema, nameSchema, uniqueList } from "./common.ts";
+import { creatureChangesSchema, newAppearanceSchema, newCreatureFields } from "./creature.ts";
 import { ambientLightSchema, doorSchema, elementIdSchema, pointSchema } from "./geometry.ts";
-import { MAX_COMBATANTS, MAX_HIT_POINTS } from "./limits.ts";
+import { gridSchema } from "./grid.ts";
+import { MAX_COMBATANTS, MAX_COPIES, MAX_HIT_POINTS, MAX_SCENES } from "./limits.ts";
 import { parseEntity } from "./parse-entity.ts";
 import type { ProtocolError } from "./protocol-errors.ts";
-import { curtainSchema, visionModeSchema } from "./session.ts";
+import { areaSchema, curtainSchema, visionModeSchema } from "./session.ts";
 import { conditionSchema, statusMarkerSchema } from "./status-marker.ts";
+import { tokenSizeSchema } from "./token.ts";
 
 /** Chosen by the client, which finds it in the reply. */
 const requestIdSchema = idSchema;
@@ -26,20 +29,93 @@ const markerRefSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("custom"), id: idSchema }),
 ]);
 
+/** Who has the appearance. */
+const appearanceOwnerSchema = z.strictObject({
+  kind: z.enum(["creature", "monster_template"]),
+  id: idSchema,
+});
+export type AppearanceOwner = z.infer<typeof appearanceOwnerSchema>;
+
+const tokenMovesSchema = uniqueList(
+  z.strictObject({ tokenId: idSchema, position: pointSchema }),
+  MAX_COMBATANTS,
+  ({ tokenId }) => tokenId,
+  "tokenId",
+).min(1, { abort: true });
+
 function command<Type extends string, Shape extends z.ZodRawShape>(type: Type, shape: Shape) {
   return z.strictObject({ type: z.literal(type), requestId: requestIdSchema, ...shape });
 }
 
 /** What a client asks the server to do. Each one has an entry in `permissions.ts`. */
 export const commandSchema = z.discriminatedUnion("type", [
+  // Ids of new entities are not in the commands: the server chooses them.
+  command("create_scene", { name: nameSchema, imageId: idSchema, grid: gridSchema }),
+  command("rename_scene", { sceneId: idSchema, name: nameSchema }),
+  command("delete_scene", { sceneId: idSchema }),
+  /** The whole new order, with the same scenes. */
+  command("reorder_scenes", { sceneIds: uniqueList(idSchema, MAX_SCENES, (id) => id) }),
+  /** Moves nothing: what is on the map is anchored to the image. */
+  command("set_grid", { sceneId: idSchema, grid: gridSchema }),
+  /** If the new image has another size, what is on the map is scaled with it. */
+  command("set_scene_image", { sceneId: idSchema, imageId: idSchema }),
+  command("create_creature", { kind: z.enum(["character", "monster"]), ...newCreatureFields }),
+  command("edit_creature", { creatureId: idSchema, changes: creatureChangesSchema }),
+  /** The copy has all its hit points and no markers. */
+  command("duplicate_creature", { creatureId: idSchema }),
+  command("delete_creature", { creatureId: idSchema }),
+  command("create_monster_template", newCreatureFields),
+  command("edit_monster_template", { templateId: idSchema, changes: creatureChangesSchema }),
+  command("duplicate_monster_template", { templateId: idSchema }),
+  /** Its monsters stay. */
+  command("delete_monster_template", { templateId: idSchema }),
+  /** With numbered names, such as "Guard 1" and "Guard 2". */
+  command("create_monsters_from_template", {
+    templateId: idSchema,
+    count: z.int().min(1).max(MAX_COPIES),
+  }),
+  command("add_appearance", { owner: appearanceOwnerSchema, appearance: newAppearanceSchema }),
+  command("edit_appearance", {
+    owner: appearanceOwnerSchema,
+    appearanceId: idSchema,
+    changes: z.strictObject({
+      name: nameSchema.exactOptional(),
+      imageId: idSchema.exactOptional(),
+      /** Null for the size of the token. */
+      size: tokenSizeSchema.nullable().exactOptional(),
+    }),
+  }),
+  command("remove_appearance", { owner: appearanceOwnerSchema, appearanceId: idSchema }),
+  command("place_tokens", {
+    sceneId: idSchema,
+    tokens: z
+      .array(
+        z.strictObject({
+          creatureId: idSchema,
+          position: pointSchema,
+          size: tokenSizeSchema,
+          hidden: z.boolean(),
+        }),
+      )
+      .min(1, { abort: true })
+      .max(MAX_COMBATANTS, { abort: true }),
+  }),
+  command("move_tokens", { moves: tokenMovesSchema }),
+  command("set_token_size", { tokenId: idSchema, size: tokenSizeSchema }),
+  command("remove_token", { tokenId: idSchema }),
+  /** The scene is the one that the GM sees on the players' screen. Null for the whole map. */
+  command("set_framing", { sceneId: idSchema, area: areaSchema.nullable() }),
   command("show_scene", { sceneId: idSchema }),
   command("move_token", { tokenId: idSchema, position: pointSchema }),
   command("set_token_hidden", { tokenId: idSchema, hidden: z.boolean() }),
+  /** For doors only. */
   command("set_door_state", {
     sceneId: idSchema,
     openingId: elementIdSchema,
     state: doorSchema.shape.state,
   }),
+  /** Turns it into an ordinary door, closed. */
+  command("reveal_secret_door", { sceneId: idSchema, openingId: elementIdSchema }),
   command("set_ambient_light", { sceneId: idSchema, ambientLight: ambientLightSchema }),
   command("set_vision_mode", { visionMode: visionModeSchema }),
   command("set_curtain", { curtain: curtainSchema }),

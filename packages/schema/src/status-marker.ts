@@ -108,5 +108,8 @@ export function isIncapacitated(markers: readonly StatusMarker[]): boolean {
 
 /** Tells whether what the creature sees is part of the view on the players' screen. */
 export function contributesToPartyView(markers: readonly StatusMarker[]): boolean {
-  return !hasCondition(markers, ["blinded", "unconscious"]);
+  return (
+    !hasCondition(markers, ["blinded", "unconscious"]) &&
+    !markers.some(({ type }) => type === "dead")
+  );
 }
