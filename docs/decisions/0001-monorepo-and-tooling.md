@@ -15,9 +15,9 @@ this structure, so the rules between its parts must be checked by machines, not 
 no build step.
 
 - Vite and vitest compile them like any other source file.
-- The server production build is a Vite SSR build, which bundles workspace packages into
-  `dist/main.js` and leaves npm dependencies external. A production image therefore needs
-  `dist` and the npm dependencies, but not the packages.
+- The server production build is a Vite SSR build, which bundles the workspace packages and the npm
+  dependencies into `dist/main.js`. Only `better-sqlite3`, a native module, stays external. Note 0009
+  lists the files that a production image needs.
 - In development Node runs the server directly, by stripping the types. This is why Node 22.18 is
   the minimum, why relative imports include the `.ts` extension, and why `erasableSyntaxOnly`
   forbids enums and parameter properties.

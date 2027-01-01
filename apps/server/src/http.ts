@@ -1,0 +1,67 @@
+import type { IncomingMessage, RequestListener } from "node:http";
+import type { ProtocolError } from "@lucerna/schema";
+import type { WebFile } from "./web-files.ts";
+
+/**
+ * `data:` is for the empty icon of the page. Without `unsafe-eval`, PixiJS needs its module
+ * `pixi.js/unsafe-eval`. `connect-src 'self'` includes the socket.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+const SECURITY_HEADERS = {
+  "Content-Security-Policy": CONTENT_SECURITY_POLICY,
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Referrer-Policy": "same-origin",
+  "X-Content-Type-Options": "nosniff",
+};
+
+const UNHEALTHY: ProtocolError = { code: "internal_error", params: {} };
+
+export function createRequestListener(options: {
+  webFiles: ReadonlyMap<string, WebFile>;
+  isHealthy: () => boolean;
+}): RequestListener {
+  return (request, response) => {
+    const reply = (status: number, headers: Record<string, string>, body: Buffer | string) => {
+      response.writeHead(status, {
+        ...SECURITY_HEADERS,
+        ...headers,
+        "Content-Length": Buffer.byteLength(body),
+      });
+      response.end(body);
+    };
+
+    // Node leaves out the body of the answer to a HEAD.
+    if (request.method !== "GET" && request.method !== "HEAD") {
+      return reply(405, { Allow: "GET, HEAD" }, "");
+    }
+
+    const pathname = pathOf(request);
+    if (pathname === "/health") {
+      const healthy = options.isHealthy();
+      return reply(
+        healthy ? 200 : 503,
+        { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+        JSON.stringify(healthy ? { status: "ok" } : { status: "error", error: UNHEALTHY }),
+      );
+    }
+
+    const file = options.webFiles.get(pathname);
+    if (!file) return reply(404, { "Cache-Control": "no-store" }, "");
+    reply(200, { "Content-Type": file.type, "Cache-Control": file.cacheControl }, file.content);
+  };
+}
+
+/** The path as it was sent, neither decoded nor normalized. */
+export function pathOf(request: IncomingMessage): string {
+  return (request.url ?? "").replace(/\?.*$/s, "");
+}

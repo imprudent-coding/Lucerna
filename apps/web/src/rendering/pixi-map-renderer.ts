@@ -14,6 +14,8 @@ import {
   WebGLRenderer,
   type BLEND_MODES,
 } from "pixi.js";
+// Lets PixiJS work under a content security policy without `unsafe-eval`.
+import "pixi.js/unsafe-eval";
 import { toTriangles } from "./fans.ts";
 import type {
   Area,
