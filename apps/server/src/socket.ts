@@ -92,7 +92,8 @@ export function attachSocket(
     closeTimeout: limits.closeTimeoutMs,
   };
   const sockets = new WebSocketServer(socketOptions);
-  const waitingForPong = new WeakSet<WebSocket>();
+  /** How much was still to be sent at the last ping, for those that have not answered it. */
+  const waitingForPong = new Map<WebSocket, number>();
   const open = new Map<WebSocket, { login: Login; connection: Connection }>();
   const { tables, findPlayersCampaign = () => undefined } = options;
   let closing = false;
@@ -124,7 +125,10 @@ export function attachSocket(
     sockets.handleUpgrade(request, stream, head, (socket) => {
       const connection = talk(socket, { login, limits, tables, findPlayersCampaign });
       open.set(socket, { login, connection });
-      socket.on("close", () => open.delete(socket));
+      socket.on("close", () => {
+        open.delete(socket);
+        waitingForPong.delete(socket);
+      });
       socket.on("pong", () => waitingForPong.delete(socket));
       // `ws` closes the connection after an error, which is always a fault of the client.
       socket.on("error", () => {});
@@ -135,9 +139,11 @@ export function attachSocket(
     const now = Date.now();
     for (const [socket, { login, connection }] of open) {
       if (login.expiresAt <= now) connection.close(SESSION_ENDED);
-      else if (waitingForPong.has(socket)) socket.terminate();
-      else {
-        waitingForPong.add(socket);
+      // On a slow line the ping can be waiting behind a large state.
+      else if (socket.bufferedAmount >= (waitingForPong.get(socket) ?? Infinity)) {
+        socket.terminate();
+      } else {
+        waitingForPong.set(socket, socket.bufferedAmount);
         socket.ping();
         // Browsers do not show the pings to the page.
         connection.sayAlive();
@@ -211,7 +217,7 @@ function talk(
       finish();
       return socket.terminate();
     }
-    largest = Math.max(largest, text.length);
+    largest = Math.max(largest, Buffer.byteLength(text));
     socket.send(text);
   };
   const send = (message: GmServerMessage | PlayersServerMessage) =>
