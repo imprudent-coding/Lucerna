@@ -1,5 +1,5 @@
 import type { Point } from "@lucerna/engine";
-import { Container, Graphics, WebGLRenderer } from "pixi.js";
+import { Container, WebGLRenderer } from "pixi.js";
 // Lets PixiJS work under a content security policy without `unsafe-eval`.
 import "pixi.js/unsafe-eval";
 import {
@@ -22,21 +22,24 @@ import type {
   MapPointerEvent,
   MapView,
   MapViewOptions,
+  ShapeLayer,
 } from "./map-view.ts";
 import { PixiGrid } from "./pixi-grid.ts";
 import { PixiPicture } from "./pixi-picture.ts";
+import { PixiShapes } from "./pixi-shapes.ts";
 import { TokenImages } from "./pixi-textures.ts";
 import { PixiToken, type TokenContext } from "./pixi-token.ts";
+import { Retries } from "./retries.ts";
+import type { MapShape } from "./shapes.ts";
 import { squareAt } from "./squares.ts";
 import { easeOut, TokenBoard, type Drop } from "./token-board.ts";
+import { ToolPointer } from "./tool-pointer.ts";
 
 const ZOOM_STEP = 1.5;
 const FLIGHT_MS = 300;
 /** How long dropped tokens wait for the model to change. */
 const ANSWER_MS = 1000;
 const GHOST_ALPHA = 0.35;
-const FRAME_COLOR = "#ffc14d";
-const FRAME_BORDER = "#15120f";
 
 const EMPTY_MAP: MapModel = {
   image: { source: "", width: 1, height: 1 },
@@ -55,11 +58,14 @@ export class PixiMapView implements MapView {
   readonly #reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   readonly #answers = new Set<ReturnType<typeof setTimeout>>();
 
+  readonly #retries = new Retries();
   readonly #picture: PixiPicture;
   readonly #grid = new PixiGrid();
   readonly #ghostLayer = new Container({ alpha: GHOST_ALPHA });
   readonly #tokenLayer = new Container();
-  readonly #frame = new Graphics();
+  /** Where the shapes are, by layer. */
+  readonly #shapeLayers = { below: new Container(), above: new Container() };
+  readonly #shapes = new Map<string, PixiShapes>();
   /** Everything on the map, from the bottom to the top. Its coordinates are those of the map. */
   readonly #world = new Container();
   readonly #tokenContext: TokenContext;
@@ -76,6 +82,9 @@ export class PixiMapView implements MapView {
   /** Of the pointer that drags, in the view: the map can move under it. */
   #dragPoint: Point | null = null;
   #request: number | null = null;
+  /** The next frame must draw. Without it, it only tells the tools where the pointer is. */
+  #isStale = false;
+  readonly #pointer: ToolPointer;
   #isLost = false;
   /** What the last `onCameraChange` was about. */
   #reported: { readonly camera: Camera; readonly view: Size } | null = null;
@@ -95,10 +104,10 @@ export class PixiMapView implements MapView {
     this.#options = options;
     this.#renderer = renderer;
     this.canvas = renderer.canvas;
-    this.#picture = new PixiPicture(renderer);
+    this.#picture = new PixiPicture(renderer, this.#retries);
     this.#tokenContext = {
       renderer,
-      images: new TokenImages(renderer),
+      images: new TokenImages(renderer, this.#retries),
       hasMotion: () => this.#hasMotion(),
       requestFrame: () => {
         this.#requestFrame();
@@ -107,9 +116,10 @@ export class PixiMapView implements MapView {
     this.#world.addChild(
       this.#picture.container,
       this.#grid.mesh,
+      this.#shapeLayers.below,
       this.#ghostLayer,
       this.#tokenLayer,
-      this.#frame,
+      this.#shapeLayers.above,
     );
     const { canvas } = this;
     // Otherwise it would take part in the size of the container that it follows.
@@ -120,6 +130,15 @@ export class PixiMapView implements MapView {
     const { signal } = this.#listeners;
     canvas.addEventListener("webglcontextlost", () => (this.#isLost = true), { signal });
     canvas.addEventListener("webglcontextrestored", this.#restore, { signal });
+    this.#pointer = new ToolPointer({
+      toMap: (point) => toMap(this.camera, this.#view, point),
+      isOnMap: (position) => this.#isOnMap(position),
+      onDrag: (event) => options.onDrag !== undefined && options.onDrag(event) !== false,
+      onPointerMove: (pointer) => options.onPointerMove?.(pointer),
+      requestFlush: () => {
+        this.#schedule();
+      },
+    });
     this.#input = options.isInteractive ? this.#listen() : null;
     this.#resizes = new ResizeObserver(() => {
       this.#resize();
@@ -140,7 +159,12 @@ export class PixiMapView implements MapView {
     if (isOtherMap) this.#loadPicture();
     const isResized = image.width !== last.image.width || image.height !== last.image.height;
     if (isResized) this.#picture.resize(image);
-    if (isOtherMap || isResized) this.fit();
+    if (isOtherMap || isResized) {
+      // Its positions were on the old one.
+      if (this.#pointer.cancel()) this.#input?.cancelDrag();
+      if (this.#isDisposed) return;
+      this.fit();
+    }
 
     this.#grid.mesh.visible = grid.isShown;
     this.#grid.update(image, grid);
@@ -203,17 +227,51 @@ export class PixiMapView implements MapView {
     return [left + x, top + y];
   }
 
-  holdPan(isHeld: boolean): void {
-    this.#input?.holdPan(isHeld);
+  fromClient([x, y]: Point): Point {
+    const { left, top } = this.canvas.getBoundingClientRect();
+    return toMap(this.camera, this.#view, [x - left, y - top]);
+  }
+
+  draw(owner: string, shapes: readonly MapShape[], layer: ShapeLayer = "below"): void {
+    if (this.#isDisposed) return;
+    let drawing = this.#shapes.get(owner);
+    if (shapes.length === 0) {
+      if (!drawing) return;
+      drawing.destroy();
+      this.#shapes.delete(owner);
+    } else {
+      if (!drawing) {
+        drawing = new PixiShapes();
+        this.#shapes.set(owner, drawing);
+      }
+      if (drawing.container.parent !== this.#shapeLayers[layer]) {
+        this.#shapeLayers[layer].addChild(drawing.container);
+      }
+      drawing.update(shapes);
+    }
+    this.#requestFrame();
+  }
+
+  setCursor(cursor: string | null): void {
+    this.#input?.setCursor(cursor);
+  }
+
+  retryImages(): void {
+    this.#retries.retryNow();
+  }
+
+  holdPan(isHeld: boolean, holder?: string): void {
+    this.#input?.holdPan(isHeld, holder);
   }
 
   cancelDrag(): boolean {
     this.#input?.cancelDrag();
-    return this.#endDrag();
+    return this.#pointer.cancel() || this.#endDrag();
   }
 
   dispose(): void {
     if (this.#isDisposed) return;
+    this.#pointer.cancel();
     if (this.#request !== null) cancelAnimationFrame(this.#request);
     for (const timer of this.#answers) clearTimeout(timer);
     this.#listeners.abort();
@@ -222,6 +280,8 @@ export class PixiMapView implements MapView {
     this.#destroyTokens();
     this.#picture.clear();
     this.#grid.destroy();
+    for (const drawing of this.#shapes.values()) drawing.destroy();
+    this.#shapes.clear();
     this.#world.destroy({ children: true });
     this.#renderer.destroy({ removeView: true });
   }
@@ -299,8 +359,7 @@ export class PixiMapView implements MapView {
     const report = (point: Point, source: MouseEvent): MapPointerEvent => {
       const { image, grid } = this.#model;
       const position = mapPoint(point);
-      const [x, y] = position;
-      const isInside = x >= 0 && y >= 0 && x <= image.width && y <= image.height;
+      const isInside = this.#isOnMap(position);
       return {
         tokenId: this.#board.tokenAt(position, performance.now())?.id ?? null,
         position: isInside ? position : null,
@@ -332,6 +391,19 @@ export class PixiMapView implements MapView {
         if (drop) this.#ask(drop);
       },
       cancelDrag: () => this.#endDrag(),
+      startDraw: (point, event) => this.#pointer.start(point, event),
+      draw: (point, event) => {
+        this.#pointer.move(point, event);
+      },
+      endDraw: (point, event) => {
+        this.#pointer.end(point, event);
+      },
+      cancelDraw: () => {
+        this.#pointer.cancel();
+      },
+      hover: (point, event) => {
+        this.#pointer.hover(point, event);
+      },
       pan: (dx, dy) => {
         this.#stopFlight();
         this.panBy(dx, dy);
@@ -344,6 +416,11 @@ export class PixiMapView implements MapView {
       doubleClick: (point, event) => this.#options.onDoubleClick?.(report(point, event)),
       contextMenu: (point, event) => this.#options.onContextMenu?.(report(point, event)),
     });
+  }
+
+  #isOnMap([x, y]: Point): boolean {
+    const { width, height } = this.#model.image;
+    return x >= 0 && y >= 0 && x <= width && y <= height;
   }
 
   /** The hand takes the map where it is, not where it was going. */
@@ -394,14 +471,25 @@ export class PixiMapView implements MapView {
   }
 
   #requestFrame(): void {
+    this.#isStale = true;
+    this.#schedule();
+  }
+
+  #schedule(): void {
     if (this.#isDisposed) return;
     this.#request ??= requestAnimationFrame((now) => {
-      this.#request = null;
-      this.#draw(now);
+      // While `#request` is still there, what the tools draw in answer is in this frame.
+      try {
+        this.#pointer.flush(this.#input?.isPressed ?? false);
+      } finally {
+        this.#request = null;
+      }
+      if (this.#isStale && !this.#isDisposed) this.#draw(now);
     });
   }
 
   #draw(time: number): void {
+    this.#isStale = false;
     // The time of a frame is that of its start, so it can come before what happened just now.
     const now = Math.max(time, performance.now());
     if (this.#isLost || this.#view.width === 0) return;
@@ -412,7 +500,7 @@ export class PixiMapView implements MapView {
     this.#world.scale.set(camera.scale);
     const { resolution } = this.#renderer;
     this.#grid.setScale(camera.scale * resolution, resolution);
-    this.#drawFrame(camera.scale);
+    for (const drawing of this.#shapes.values()) drawing.setScale(camera.scale, resolution);
     const isMoving = this.#placeTokens(now);
     this.#renderer.render({ container: this.#world });
     if (isMoving || this.#flight) this.#requestFrame();
@@ -469,32 +557,16 @@ export class PixiMapView implements MapView {
     return isMoving;
   }
 
-  /** As thick at every zoom. */
-  #drawFrame(scale: number): void {
-    const { frame } = this.#model;
-    this.#frame.clear();
-    if (!frame) return;
-    const { x, y, width, height } = frame;
-    for (const [thickness, color] of [
-      [5, FRAME_BORDER],
-      [3, FRAME_COLOR],
-    ] as const) {
-      this.#frame.rect(x, y, width, height).stroke({ width: thickness / scale, color });
-    }
-  }
-
   #loadPicture(): void {
     const { image } = this.#model;
-    this.#picture.load(image.source, image).then(
-      (isShown) => {
-        if (!isShown) return;
-        // The size can have been corrected while the image was loading.
-        this.#picture.resize(this.#model.image);
-        this.#draw(performance.now());
-        this.#options.onImageShown?.();
-      },
-      (error: unknown) => this.#options.onImageError?.(error),
-    );
+    const onFailure = (error: unknown) => this.#options.onImageError?.(error);
+    this.#picture.load(image.source, image, onFailure).then((isShown) => {
+      if (!isShown) return;
+      // The size can have been corrected while the image was loading.
+      this.#picture.resize(this.#model.image);
+      this.#draw(performance.now());
+      this.#options.onImageShown?.();
+    }, onFailure);
   }
 
   #destroyTokens(): void {

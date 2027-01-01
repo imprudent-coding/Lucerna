@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { TableSnapshot } from "../backend/backend.ts";
 import {
   createMapView,
   type MapModel,
@@ -7,17 +8,25 @@ import {
   type MapViewOptions,
 } from "../rendering/map-view.ts";
 import "./map.css";
+import { useSpacePan } from "./use-space-pan.ts";
 
 /** What can change while the map is shown. */
 type Handlers = Pick<
   MapViewOptions,
-  "onClick" | "onDoubleClick" | "onContextMenu" | "onTokensMove" | "onCameraChange"
+  | "onClick"
+  | "onDoubleClick"
+  | "onContextMenu"
+  | "onDrag"
+  | "onPointerMove"
+  | "onTokensMove"
+  | "onCameraChange"
 >;
 
 /** A map view that fills its parent, and follows `model`. */
 export function SceneMap({
   model,
   isInteractive,
+  connection,
   onView,
   children,
   ...handlers
@@ -26,6 +35,8 @@ export function SceneMap({
   model: MapModel | null;
   /** It cannot change. */
   isInteractive: boolean;
+  /** That of the table. When it returns, the images that failed are tried again at once. */
+  connection?: TableSnapshot<unknown>["connection"];
   /** The view when it is ready, then null when it is disposed of. */
   onView?: (view: MapView | null) => void;
   /** Over the map. */
@@ -51,6 +62,8 @@ export function SceneMap({
       onClick: (event) => latest.current.onClick?.(event),
       onDoubleClick: (event) => latest.current.onDoubleClick?.(event),
       onContextMenu: (event) => latest.current.onContextMenu?.(event),
+      onDrag: (event) => latest.current.onDrag?.(event) ?? latest.current.onDrag !== undefined,
+      onPointerMove: (pointer) => latest.current.onPointerMove?.(pointer),
       onTokensMove: (moves) => latest.current.onTokensMove?.(moves),
       onCameraChange: (camera) => latest.current.onCameraChange?.(camera),
       onImageShown: () => setStatus("ready"),
@@ -81,6 +94,12 @@ export function SceneMap({
   useEffect(() => {
     if (view && model) view.update(model);
   }, [view, model]);
+
+  useEffect(() => {
+    if (connection === "connected") view?.retryImages();
+  }, [view, connection]);
+
+  useSpacePan(view, isInteractive);
 
   return (
     <div className="scene-map">

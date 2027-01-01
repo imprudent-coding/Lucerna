@@ -12,6 +12,11 @@ const gestures = {
   drag: vi.fn<MapGestures["drag"]>(),
   drop: vi.fn<MapGestures["drop"]>(),
   cancelDrag: vi.fn<MapGestures["cancelDrag"]>(),
+  startDraw: vi.fn<MapGestures["startDraw"]>(),
+  draw: vi.fn<MapGestures["draw"]>(),
+  endDraw: vi.fn<MapGestures["endDraw"]>(),
+  cancelDraw: vi.fn<MapGestures["cancelDraw"]>(),
+  hover: vi.fn<MapGestures["hover"]>(),
   canDrag: vi.fn<MapGestures["canDrag"]>(),
   pan: vi.fn<MapGestures["pan"]>(),
   zoom: vi.fn<MapGestures["zoom"]>(),
@@ -164,4 +169,129 @@ test("a touchpad gesture that looks like a wheel for one event goes on panning",
   scroll(40, -120);
   expect(gestures.pan).toHaveBeenCalledTimes(2);
   expect(gestures.zoom).not.toHaveBeenCalled();
+});
+
+const points = (gesture: { mock: { calls: unknown[][] } }) =>
+  gesture.mock.calls.map(([point]) => point);
+
+test("the active tool has the drag before the token, and the release ends it once", () => {
+  gestures.startDraw.mockReturnValue(true);
+  gestures.startDrag.mockReturnValue(true);
+  send("pointerdown", 10, 10);
+  send("pointermove", 20, 10);
+  send("pointerup", 30, 10);
+  send("lostpointercapture", 30, 10);
+  expect(points(gestures.startDraw)).toEqual([[10, 10]]);
+  expect(points(gestures.draw)).toEqual([[20, 10]]);
+  expect(points(gestures.endDraw)).toEqual([[30, 10]]);
+  expect(gestures.cancelDraw).not.toHaveBeenCalled();
+  expect(gestures.startDrag).not.toHaveBeenCalled();
+  expect(gestures.pan).not.toHaveBeenCalled();
+});
+
+test("with an active tool the wheel zooms during a drag, and the middle button and space pan", () => {
+  gestures.startDraw.mockReturnValue(true);
+  send("pointerdown", 10, 10);
+  send("pointermove", 20, 10);
+  canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 3, deltaMode: 1, cancelable: true }));
+  expect(gestures.zoom).toHaveBeenCalledOnce();
+  send("pointerup", 20, 10);
+  expect(gestures.endDraw).toHaveBeenCalledOnce();
+
+  send("pointerdown", 10, 10, { button: 1 });
+  send("pointermove", 20, 10);
+  send("pointerup", 20, 10);
+  input.holdPan(true, "space");
+  input.holdPan(false);
+  send("pointerdown", 10, 10);
+  send("pointermove", 20, 10);
+  send("pointerup", 20, 10);
+  expect(gestures.pan).toHaveBeenCalledTimes(2);
+  expect(gestures.startDraw).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["Escape", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))],
+  ["a window without focus", () => window.dispatchEvent(new Event("blur"))],
+  ["a lost pointer", () => send("pointercancel", 30, 10)],
+])("%s cancels the drag of a tool once", (_, interrupt) => {
+  gestures.startDraw.mockReturnValue(true);
+  send("pointerdown", 10, 10);
+  send("pointermove", 30, 10, { buttons: 1 });
+  gestures.hover.mockClear();
+  interrupt();
+  interrupt();
+  send("pointermove", 40, 10, { buttons: 1 });
+  send("pointerup", 40, 10);
+  send("lostpointercapture", 40, 10);
+  expect(gestures.cancelDraw).toHaveBeenCalledOnce();
+  expect(gestures.draw).toHaveBeenCalledOnce();
+  expect(gestures.endDraw).not.toHaveBeenCalled();
+  expect(gestures.click).not.toHaveBeenCalled();
+  // The button is still down.
+  expect(gestures.hover).not.toHaveBeenCalled();
+});
+
+test("Escape is left to the page unless something is dragged", () => {
+  const press = () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(press()).toBe(false);
+  gestures.startDrag.mockReturnValue(true);
+  send("pointerdown", 10, 10);
+  send("pointermove", 30, 10);
+  expect(press()).toBe(true);
+  expect(gestures.cancelDrag).toHaveBeenCalledOnce();
+  expect(press()).toBe(false);
+});
+
+test("one finger draws, and a second one cancels that and zooms", () => {
+  gestures.startDraw.mockReturnValue(true);
+  const first = { pointerType: "touch", pointerId: 1 };
+  const second = { pointerType: "touch", pointerId: 2 };
+  send("pointerdown", 100, 100, first);
+  send("pointermove", 120, 100, first);
+  expect(gestures.draw).toHaveBeenCalledOnce();
+  send("pointerdown", 220, 100, second);
+  expect(gestures.cancelDraw).toHaveBeenCalledOnce();
+  send("pointermove", 320, 100, second);
+  expect(gestures.zoom.mock.calls).toEqual([[[220, 100], 2]]);
+  send("pointerup", 320, 100, second);
+  send("pointerup", 120, 100, first);
+  expect(gestures.endDraw).not.toHaveBeenCalled();
+  expect(gestures.cancelDraw).toHaveBeenCalledOnce();
+  expect(gestures.hover).not.toHaveBeenCalled();
+});
+
+test("a palm on the screen does not disturb a pen that draws", () => {
+  gestures.startDraw.mockReturnValue(true);
+  send("pointerdown", 100, 100, { pointerType: "pen" });
+  send("pointermove", 120, 100, { pointerType: "pen" });
+  send("pointerdown", 300, 300, { pointerType: "touch", pointerId: 2 });
+  send("pointerup", 130, 100, { pointerType: "pen" });
+  expect(gestures.cancelDraw).not.toHaveBeenCalled();
+  expect(gestures.endDraw).toHaveBeenCalledOnce();
+});
+
+test("follows the free pointer until it leaves", () => {
+  send("pointermove", 5, 6);
+  send("pointerleave", 0, 6);
+  expect(points(gestures.hover)).toEqual([[5, 6], null]);
+});
+
+test("the cursor is that of the tool, unless the map is held", () => {
+  gestures.canDrag.mockReturnValue(true);
+  send("pointermove", 5, 6);
+  expect(canvas.style.cursor).toBe("grab");
+  input.setCursor("crosshair");
+  send("pointermove", 6, 6);
+  expect(canvas.style.cursor).toBe("crosshair");
+  input.holdPan(true);
+  expect(canvas.style.cursor).toBe("grab");
+  input.holdPan(false);
+  expect(canvas.style.cursor).toBe("crosshair");
+  input.setCursor(null);
+  expect(canvas.style.cursor).toBe("default");
 });
