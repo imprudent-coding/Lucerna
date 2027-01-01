@@ -20,4 +20,83 @@ export const MIGRATIONS: readonly Migration[] = [
       VALUES (1, lower(hex(randomblob(16))), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
     `,
   },
+  {
+    // See docs/decisions/0012-storage.md. The columns read from `data` cannot disagree with it, and
+    // `campaign_id` in every reference keeps the campaigns apart.
+    name: "campaign_data",
+    sql: `
+      CREATE TABLE users (
+        id TEXT NOT NULL PRIMARY KEY,
+        name_key TEXT NOT NULL UNIQUE,
+        data TEXT NOT NULL,
+        CHECK (data ->> '$.id' IS id)
+      ) STRICT;
+
+      CREATE TABLE campaigns (
+        id TEXT NOT NULL PRIMARY KEY,
+        owner_id TEXT NOT NULL GENERATED ALWAYS AS (data ->> '$.ownerId') STORED REFERENCES users (id),
+        revision INTEGER NOT NULL DEFAULT 0,
+        data TEXT NOT NULL,
+        CHECK (data ->> '$.id' IS id)
+      ) STRICT;
+      CREATE INDEX campaigns_by_owner ON campaigns (owner_id);
+
+      CREATE TABLE scenes (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        CHECK (data ->> '$.id' IS id AND data ->> '$.campaignId' IS campaign_id)
+      ) STRICT;
+
+      CREATE TABLE creatures (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        CHECK (data ->> '$.id' IS id AND data ->> '$.campaignId' IS campaign_id)
+      ) STRICT;
+
+      CREATE TABLE monster_templates (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        CHECK (data ->> '$.id' IS id AND data ->> '$.campaignId' IS campaign_id)
+      ) STRICT;
+
+      CREATE TABLE tokens (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        scene_id TEXT NOT NULL GENERATED ALWAYS AS (data ->> '$.sceneId') STORED,
+        creature_id TEXT NOT NULL GENERATED ALWAYS AS (data ->> '$.creatureId') STORED,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        FOREIGN KEY (campaign_id, scene_id) REFERENCES scenes (campaign_id, id) ON DELETE CASCADE,
+        FOREIGN KEY (campaign_id, creature_id) REFERENCES creatures (campaign_id, id) ON DELETE CASCADE,
+        CHECK (data ->> '$.id' IS id)
+      ) STRICT;
+      CREATE INDEX tokens_by_scene ON tokens (campaign_id, scene_id);
+      CREATE INDEX tokens_by_creature ON tokens (campaign_id, creature_id);
+
+      CREATE TABLE explorations (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        scene_id TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, scene_id),
+        FOREIGN KEY (campaign_id, scene_id) REFERENCES scenes (campaign_id, id) ON DELETE CASCADE,
+        CHECK (data ->> '$.sceneId' IS scene_id)
+      ) STRICT;
+
+      CREATE TABLE sessions (
+        campaign_id TEXT NOT NULL UNIQUE REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        scene_id TEXT GENERATED ALWAYS AS (data ->> '$.sceneId') STORED,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        FOREIGN KEY (campaign_id, scene_id) REFERENCES scenes (campaign_id, id),
+        CHECK (data ->> '$.id' IS id AND data ->> '$.campaignId' IS campaign_id)
+      ) STRICT;
+    `,
+  },
 ];

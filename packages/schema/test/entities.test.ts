@@ -594,3 +594,10 @@ test("reports at most 100 errors", () => {
   expect(result).toMatchObject({ ok: false, truncated: true });
   expect(!result.ok && result.errors).toHaveLength(100);
 });
+
+test("a scene and a session stored before they had an order and a framing are still valid", () => {
+  const scene = without(valid.scene, "order");
+  expect(parseValid(sceneSchema, scene)).toEqual(scene);
+  const session = without(valid.session, "framing");
+  expect(parseValid(sessionSchema, session)).toEqual(session);
+});

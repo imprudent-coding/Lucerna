@@ -142,7 +142,7 @@ function viewMarker(marker: StatusMarker): CreatureView["markers"][number] {
 function viewScene(
   scene: Scene,
   walls: PlayersWalls,
-  { exploration }: GameState,
+  { exploration, session: { framing } }: GameState,
   tokens: readonly Token[],
   visible: ReadonlyMap<string, Creature>,
   shown: ReadonlyMap<string, Creature>,
@@ -151,6 +151,12 @@ function viewScene(
   return {
     image: { fileId: image.fileId, width: image.width, height: image.height },
     grid: { size: grid.size, offsetX: grid.offsetX, offsetY: grid.offsetY },
+    framing: framing && {
+      x: framing.x,
+      y: framing.y,
+      width: framing.width,
+      height: framing.height,
+    },
     ambientLight: scene.ambientLight,
     walls: walls.pieces.map(([from, to], index) => ({
       id: `wall-${index}`,

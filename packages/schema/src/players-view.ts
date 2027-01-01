@@ -105,6 +105,10 @@ const tokenViewSchema = z.strictObject({
 const sceneViewSchema = z.strictObject({
   image: z.strictObject({ fileId: idSchema, width: pixelsSchema, height: pixelsSchema }),
   grid: z.strictObject({ size: pixelsSchema, offsetX: pixelsSchema, offsetY: pixelsSchema }),
+  /** The part of the image to fit in the screen. Absent for the whole map. */
+  framing: z
+    .strictObject({ x: pixelsSchema, y: pixelsSchema, width: pixelsSchema, height: pixelsSchema })
+    .optional(),
   ambientLight: ambientLightSchema,
   walls: z.array(wallViewSchema),
   openings: z.array(openingViewSchema),

@@ -26,7 +26,7 @@ export {
   type ParseResult,
   type ReviewItem,
 } from "./parse-vtt-scene.ts";
-export { rescaleScene, type RescaleResult } from "./rescale.ts";
+export { rescaleScene, scaleBetween, type RescaleResult } from "./rescale.ts";
 export { colorSchema, idSchema, languageSchema, type Language } from "./common.ts";
 export {
   publicUserSchema,
@@ -76,12 +76,20 @@ export {
 } from "./effect.ts";
 export { sceneSchema, type Scene } from "./scene.ts";
 export { tokenSchema, type Token } from "./token.ts";
-export { sessionSchema, visionModeSchema, type Session, type VisionMode } from "./session.ts";
+export {
+  areaSchema,
+  sessionSchema,
+  visionModeSchema,
+  type Area,
+  type Session,
+  type VisionMode,
+} from "./session.ts";
 export { explorationSchema, type Exploration } from "./exploration.ts";
 export { parseEntity, type EntityResult } from "./parse-entity.ts";
 export {
   commandSchema,
   parseCommand,
+  type AppearanceOwner,
   type Command,
   type CommandResult,
   type CommandType,
@@ -99,7 +107,13 @@ export {
   type ProtocolError,
   type ProtocolErrorCode,
 } from "./protocol-errors.ts";
-export { gameStateSchema, type GameState } from "./game-state.ts";
+export {
+  gameStateSchema,
+  tableStateSchema,
+  type GameState,
+  type TableState,
+} from "./game-state.ts";
+export { changesSchema, type Changes } from "./changes.ts";
 export { gmServerMessageSchema, type GmServerMessage } from "./gm-messages.ts";
 export {
   playersServerMessageSchema,

@@ -6,7 +6,7 @@ export const CANARY = "CANARY";
 /** Every number that the players must not receive. None is part of a public one. */
 export const PRIVATE_NUMBERS = [
   97, 98, 901.25, 902.25, 903.25, 911, 912, 913, 914, 921, 922, 931, 932, 941, 942, 943, 951, 952,
-  953, 954, 961, 962, 963, 981, 982, 983, 984, 985, 0.991, 0.992, 0.993, 0.994, 0.995, 0.996,
+  953, 954, 961, 962, 963, 981, 982, 983, 984, 985, 986, 0.991, 0.992, 0.993, 0.994, 0.995, 0.996,
 ];
 
 let count = 0;
@@ -91,6 +91,7 @@ const input = {
     id: secret("session"),
     campaignId: secret("campaign"),
     sceneId: "s1",
+    framing: { x: 10, y: 20, width: 200, height: 150 },
     visionMode: "party",
     initiative: [
       { creatureId: hiddenId, result: 941 },
@@ -106,6 +107,7 @@ const input = {
     id: "s1",
     campaignId: secret("campaign"),
     name: secret("scene-name"),
+    order: 986,
     gmNotes: secret("scene-notes"),
     image: { fileId: "map", width: 400, height: 300 },
     grid: { size: 50, offsetX: 1, offsetY: 2 },

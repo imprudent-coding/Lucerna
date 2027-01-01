@@ -142,4 +142,7 @@ test("derives who is incapacitated and who does not see for the party", () => {
   expect(having((markers) => !contributesToPartyView(markers))).toEqual(["blinded", "unconscious"]);
   expect(isIncapacitated([])).toBe(false);
   expect(contributesToPartyView([])).toBe(true);
+  const vital = (type: "stable" | "dead"): StatusMarker => ({ type, visibility });
+  expect(contributesToPartyView([condition("prone"), vital("dead")])).toBe(false);
+  expect(contributesToPartyView([vital("stable")])).toBe(true);
 });

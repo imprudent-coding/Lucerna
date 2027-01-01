@@ -2,12 +2,12 @@ import { describe, expect, test } from "vitest";
 import {
   canSend,
   commandSchema,
-  gameStateSchema,
   gmServerMessageSchema,
   parseCommand,
   parseHello,
   playersServerMessageSchema,
   PROTOCOL_VERSION,
+  tableStateSchema,
   type ClientRole,
   type CommandType,
 } from "../src/index.ts";
@@ -15,12 +15,65 @@ import * as valid from "./entity-fixtures.ts";
 
 const requestId = "r1";
 
+const newCreature = {
+  name: "Guard",
+  gmNotes: "Sleeps.",
+  armorClass: 15,
+  speed: 6,
+  darkvision: 12,
+  initiativeBonus: -1,
+  maxHitPoints: 11,
+  appearances: [
+    { name: "Awake", imageId: "f1" },
+    { name: "Asleep", imageId: "f2", size: 2 },
+  ],
+};
+
 /** A valid example of every command. */
 const commands: Record<CommandType, object> = {
+  create_scene: { name: "Mill", imageId: "f3", grid: { size: 70, offsetX: 3, offsetY: -4 } },
+  rename_scene: { sceneId: "s1", name: "Old mill" },
+  delete_scene: { sceneId: "s1" },
+  reorder_scenes: { sceneIds: ["s2", "s1"] },
+  set_grid: { sceneId: "s1", grid: { size: 70.5, offsetX: 0, offsetY: 0 } },
+  set_scene_image: { sceneId: "s1", imageId: "f3" },
+  create_creature: { kind: "character", ...newCreature },
+  edit_creature: { creatureId: "k1", changes: { maxHitPoints: 12, defaultAppearanceId: "a2" } },
+  duplicate_creature: { creatureId: "k1" },
+  delete_creature: { creatureId: "k1" },
+  create_monster_template: newCreature,
+  edit_monster_template: { templateId: "mt1", changes: { gmNotes: "", darkvision: 0 } },
+  duplicate_monster_template: { templateId: "mt1" },
+  delete_monster_template: { templateId: "mt1" },
+  create_monsters_from_template: { templateId: "mt1", count: 8 },
+  add_appearance: {
+    owner: { kind: "creature", id: "k1" },
+    appearance: { name: "A", imageId: "f1" },
+  },
+  edit_appearance: {
+    owner: { kind: "monster_template", id: "mt1" },
+    appearanceId: "a1",
+    changes: { size: null },
+  },
+  remove_appearance: { owner: { kind: "creature", id: "k1" }, appearanceId: "a1" },
+  place_tokens: {
+    sceneId: "s1",
+    tokens: [{ creatureId: "k1", position: [1, 2], size: 1, hidden: true }],
+  },
+  move_tokens: {
+    moves: [
+      { tokenId: "tk1", position: [1, 2] },
+      { tokenId: "tk2", position: [3, 4] },
+    ],
+  },
+  set_token_size: { tokenId: "tk1", size: 2 },
+  remove_token: { tokenId: "tk1" },
+  set_framing: { sceneId: "s1", area: { x: 0, y: 5, width: 100, height: 50 } },
   show_scene: { sceneId: "s1" },
   move_token: { tokenId: "tk1", position: [10, 20.5] },
   set_token_hidden: { tokenId: "tk1", hidden: true },
   set_door_state: { sceneId: "s1", openingId: "Door n. 1", state: "open" },
+  reveal_secret_door: { sceneId: "s1", openingId: "Door n. 1" },
   set_ambient_light: { sceneId: "s1", ambientLight: "night" },
   set_vision_mode: { visionMode: "frozen" },
   set_curtain: { curtain: { lowered: true, imageId: "f4" } },
@@ -89,6 +142,14 @@ describe("commands", () => {
     ["half a hit point", "apply_healing", { amount: 0.5 }, { code: "wrong_type" }],
     ["a position off the scale", "move_token", { position: [1e9, 0] }, { code: "out_of_range" }],
     ["a position that is not one", "move_token", { position: [1] }, { code: "wrong_type" }],
+    ["an id for a new scene", "create_scene", { id: "s1" }, { code: "unknown_key" }],
+    ["a scene twice", "reorder_scenes", { sceneIds: ["a", "a"] }, { code: "duplicate_id" }],
+    ["no appearance", "create_creature", { appearances: [] }, { code: "out_of_range" }],
+    ["too many copies", "create_monsters_from_template", { count: 101 }, { code: "out_of_range" }],
+    ["hit points in an edit", "edit_creature", { changes: { hitPoints: 1 } }, { code: "unknown_key" }], // prettier-ignore
+    ["a token twice", "move_tokens", { moves: [{ tokenId: "a", position: [0, 0] }, { tokenId: "a", position: [1, 1] }] }, { code: "duplicate_id" }], // prettier-ignore
+    ["a token that may be hidden", "place_tokens", { tokens: [{ creatureId: "k1", position: [0, 0], size: 1 }] }, { code: "missing_field" }], // prettier-ignore
+    ["a flat area", "set_framing", { area: { x: 0, y: 0, width: 9, height: 0 } }, { code: "out_of_range" }], // prettier-ignore
     ["a door ajar", "set_door_state", { state: "ajar" }, { code: "invalid_value" }],
     [
       "a marker without visibility",
@@ -111,6 +172,11 @@ describe("commands", () => {
     });
   });
 
+  test("an edit has only the fields that were sent, without defaults", () => {
+    const edit = { type: "edit_creature", requestId, creatureId: "k1", changes: {} };
+    expect(parseCommand(edit)).toStrictEqual({ ok: true, command: edit });
+  });
+
   test.each([[null], [[]], ["next_turn"], [{ type: "drop_table", requestId: "../x" }]])(
     "refuses %j without a request id",
     (input) => {
@@ -124,6 +190,45 @@ describe("commands", () => {
 describe("permissions", () => {
   // Written by hand: a wrong entry in the table must not correct the test.
   test.each<[CommandType, Record<ClientRole, boolean>]>([
+    ["create_scene", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["rename_scene", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["delete_scene", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["reorder_scenes", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["set_grid", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["set_scene_image", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["create_creature", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["edit_creature", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["duplicate_creature", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["delete_creature", { administrator: true, gm: true, player: false, players_screen: false }],
+    [
+      "create_monster_template",
+      { administrator: true, gm: true, player: false, players_screen: false },
+    ],
+    [
+      "edit_monster_template",
+      { administrator: true, gm: true, player: false, players_screen: false },
+    ],
+    [
+      "duplicate_monster_template",
+      { administrator: true, gm: true, player: false, players_screen: false },
+    ],
+    [
+      "delete_monster_template",
+      { administrator: true, gm: true, player: false, players_screen: false },
+    ],
+    [
+      "create_monsters_from_template",
+      { administrator: true, gm: true, player: false, players_screen: false },
+    ],
+    ["add_appearance", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["edit_appearance", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["remove_appearance", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["place_tokens", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["move_tokens", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["set_token_size", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["remove_token", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["set_framing", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["reveal_secret_door", { administrator: true, gm: true, player: false, players_screen: false }],
     ["show_scene", { administrator: true, gm: true, player: false, players_screen: false }],
     ["move_token", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_token_hidden", { administrator: true, gm: true, player: false, players_screen: false }],
@@ -155,7 +260,7 @@ describe("permissions", () => {
     expect(commandSchema.options.map(({ shape }) => shape.type.value)).toEqual(
       entries.map(([type]) => type),
     );
-    expect(entries).toHaveLength(15);
+    expect(entries).toHaveLength(39);
   });
 
   test.each(["unknown", "toString", "__proto__", "hello"])("denies %s to everyone", (command) => {
@@ -176,20 +281,24 @@ describe("server messages", () => {
     tokens: [valid.token],
     creatures: [valid.character, valid.monster],
     exploration: valid.exploration,
+    scenes: [valid.scene],
+    monsterTemplates: [valid.template],
+    explorations: [valid.exploration],
   };
   const welcome = { type: "welcome", protocolVersion: 1 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([
     [{ ...welcome, role: "gm" }],
-    [{ type: "state", state: gameStateSchema.parse(state) }],
+    [{ type: "state", state: tableStateSchema.parse(state) }],
     [
       {
         type: "changes",
-        changes: [
-          { type: "session", session: valid.session },
-          { type: "token", token: valid.token },
-        ],
+        changes: {
+          session: valid.session,
+          tokens: [valid.token],
+          deleted: { creatures: ["k9"], tokens: ["tk9"] },
+        },
       },
     ],
     [{ type: "accepted", requestId }],
@@ -210,7 +319,8 @@ describe("server messages", () => {
     [{ type: "rejected", requestId, error: "You cannot do that" }],
     [{ type: "rejected", requestId, error: { code: "oops", params: {} } }],
     [{ type: "changes", changes: [] }],
-    [{ type: "changes", changes: [{ type: "token", token: { ...valid.token, hidden: "no" } }] }],
+    [{ type: "changes", changes: { tokens: [{ ...valid.token, hidden: "no" }] } }],
+    [{ type: "changes", changes: { deleted: { users: ["u1"] } } }],
   ])("a GM cannot receive %j", (message) => {
     expect(gmServerMessageSchema.safeParse(message).success).toBe(false);
   });

@@ -53,6 +53,7 @@ test("the view has exactly these fields", () => {
     scene: {
       image: { fileId: "map", width: 400, height: 300 },
       grid: { size: 50, offsetX: 1, offsetY: 2 },
+      framing: { x: 10, y: 20, width: 200, height: 150 },
       ambientLight: "night",
       walls: [
         { id: "wall-0", points: [[0, 100], [400, 100]] }, // prettier-ignore
@@ -181,6 +182,13 @@ describe("canaries", () => {
   });
 });
 
+test("without a framing, the view asks for the whole map", () => {
+  const state = richState();
+  delete state.session.framing;
+  expect(tableOf(state).scene).toMatchObject({ framing: undefined });
+  expectValid(state);
+});
+
 test("under the curtain, changing scene changes nothing", () => {
   const state = richState();
   state.campaign.tips = state.campaign.tips.filter(({ scope }) => scope !== "scene");
@@ -199,6 +207,9 @@ describe("private changes leave the message as it was", () => {
       state.campaign.gmNotes = "x";
       sceneOf(state).gmNotes = "x";
       for (const creature of state.creatures) creature.gmNotes = "x";
+    }],
+    ["place of the scene in the list", (state) => {
+      sceneOf(state).order = 1;
     }],
     ["names of the campaign and of the scene", (state) => {
       state.campaign.name = "x";
@@ -535,6 +546,14 @@ describe("creatures", () => {
     delete state.session.turn;
     expect(tableOf(state).creatures.map(({ id }) => id)).toEqual(["guard"]);
     expect(find(tableOf(state).scene?.effects ?? [], "e2").attachedCreatureId).toBeUndefined();
+  });
+
+  test("a dead character does not see", () => {
+    const state = richState();
+    const hero = find(state.creatures, "hero");
+    hero.markers = [{ type: "dead", visibility: "everyone" }];
+    expect(find(tableOf(state).creatures, "hero")).toMatchObject({ sight: undefined });
+    expectValid(state);
   });
 
   test.each(["blinded", "unconscious"] as const)("a character that is %s does not see", (name) => {

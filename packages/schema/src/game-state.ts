@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { campaignSchema, tipSchema } from "./campaign.ts";
-import { creatureSchema } from "./creature.ts";
+import { creatureSchema, monsterTemplateSchema } from "./creature.ts";
 import { explorationSchema } from "./exploration.ts";
 import { sceneSchema } from "./scene.ts";
 import { sessionSchema } from "./session.ts";
@@ -21,3 +21,14 @@ export const gameStateSchema = z.strictObject({
   exploration: explorationSchema.optional(),
 });
 export type GameState = z.infer<typeof gameStateSchema>;
+
+/**
+ * The same, with all that the GM can change in the campaign. `scene` and `exploration` are those of
+ * `session.sceneId` in the lists.
+ */
+export const tableStateSchema = gameStateSchema.extend({
+  scenes: z.array(sceneSchema),
+  monsterTemplates: z.array(monsterTemplateSchema),
+  explorations: z.array(explorationSchema),
+});
+export type TableState = z.infer<typeof tableStateSchema>;
