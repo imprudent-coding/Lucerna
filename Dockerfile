@@ -65,3 +65,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s C
 
 # Without a shell in between, so that Node gets the signal of `docker stop`.
 CMD ["node", "apps/server/dist/main.js"]
+
+# Given by .github/workflows/release.yml. Last, so that they do not rebuild the layers above.
+ARG VERSION=unreleased REVISION=unknown
+LABEL org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.revision="$REVISION"
