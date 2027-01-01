@@ -2,7 +2,8 @@
   "app": {
     "title": "Lucerna: virtual tabletop",
     "tagline": "A self-hosted virtual tabletop for D&D 5e. Turn any image into a playable map, with light and vision computed from the walls.",
-    "sourceCode": "Source code"
+    "sourceCode": "Source code",
+    "demo": "Light and vision demo"
   },
   "language": {
     "label": "Language",
@@ -12,6 +13,44 @@
     "checking": "Server: checking…",
     "reachable": "Server: reachable",
     "unreachable": "Server: unreachable"
+  },
+  "demo": {
+    "title": "Light and vision demo",
+    "back": "Back to the home page",
+    "map": "Map",
+    "loading": "Preparing the map…",
+    "failed": "The map cannot be shown. This page needs a browser with WebGL.",
+    "help": "Drag a token to move it. Click a door to open or close it.",
+    "ambientLight": {
+      "label": "Ambient light",
+      "day": "Day",
+      "twilight": "Twilight",
+      "night": "Night"
+    },
+    "viewer": {
+      "label": "View",
+      "party": "Party",
+      "everything": "Everything"
+    },
+    "characters": "Characters",
+    "character": "Character {{number, number}}",
+    "charactersHelp": "Select a character, then move its token by one square with the arrow keys.",
+    "position": "Character {{number, number}}: column {{column, number}}, row {{row, number}}",
+    "darkvision": "Darkvision ({{distance}})",
+    "blinded": "Blinded",
+    "newMap": "New map",
+    "seed": "Map number {{seed}}",
+    "timings": {
+      "title": "Time of the last updates",
+      "measure": "Measure",
+      "engine": "Engine",
+      "update": "Update",
+      "frame": "Frame interval",
+      "median": "Median",
+      "p95": "p95",
+      "max": "Max",
+      "empty": "Drag a token to measure."
+    }
   },
   "errors": {
     "not_an_object": "The file does not contain a JSON object.",

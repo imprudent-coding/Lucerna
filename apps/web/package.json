@@ -8,12 +8,14 @@
     "dev": "vite",
     "typecheck": "tsc -p . && tsc -p src && tsc -p scripts && tsc -p test",
     "i18n:check": "node scripts/i18n-check.ts",
-    "build": "vite build"
+    "build": "vite build",
+    "measure:demo": "vite build && node scripts/measure-demo.ts"
   },
   "dependencies": {
     "@lucerna/engine": "workspace:*",
     "@lucerna/schema": "workspace:*",
     "i18next": "^27.2.17",
+    "pixi.js": "^8.24.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "^18.0.5"
