@@ -7,12 +7,12 @@ import path from "node:path";
 import { playersView } from "@lucerna/table";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { CommandInput } from "../src/backend/backend.ts";
-import { createServerTables } from "../src/backend/server-tables.ts";
+import { createServerTables, sendKey } from "../src/backend/server-tables.ts";
 
 // The browser client and the real server, which is another program that can be killed.
 
 const PROGRAM = path.join(import.meta.dirname, "../../server/test/table-server.ts");
-const PLAYERS_KEY = "ada-players";
+const PLAYERS_KEY = "players-of-u1";
 
 interface Started {
   child: ChildProcess;
@@ -73,9 +73,22 @@ async function start({ throughLine = false } = {}) {
   const line = throughLine ? await startLine(server.port) : undefined;
   const port = line?.port ?? server.port;
   const headers = { Cookie: server.cookie ?? "", Origin: `http://127.0.0.1:${port}` };
+  /** What the browser of the players' screen keeps, which has no login. */
+  const jar = { cookie: "" };
+  const playersHeaders = { Origin: headers.Origin };
   const tables = createServerTables({
     // Node accepts headers here, while a browser adds these by itself.
-    createSocket: () => new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers } as never),
+    createSocket: (path) =>
+      new WebSocket(`ws://127.0.0.1:${port}${path}`, {
+        headers: path === "/ws" ? headers : playersHeaders,
+      } as never),
+    openPlayersScreen: (key) =>
+      sendKey(key, async (target, options) => {
+        const url = `http://127.0.0.1:${port}${target as string}`;
+        const answer = await fetch(url, { ...options, headers: playersHeaders });
+        jar.cookie = answer.headers.getSetCookie()[0]?.split(";")[0] ?? "";
+        return answer;
+      }),
     isSignedIn: () =>
       fetch(`http://127.0.0.1:${port}/api/me`, { headers }).then(
         ({ status }) => status === 200,
@@ -96,7 +109,12 @@ async function start({ throughLine = false } = {}) {
       { timeout: 15_000, interval: 10 },
     );
   await areAll("connected");
-  return { dataDir, server, port, headers, line, tables, gm, second, players, areAll };
+  /** Loads an image as the players' screen does. */
+  const load = (image: string) =>
+    fetch(`http://127.0.0.1:${port}${players.imageSource(image) as string}`, {
+      headers: { Cookie: jar.cookie },
+    });
+  return { dataDir, server, port, headers, line, tables, gm, second, players, load, areAll };
 }
 
 const move = (x: number): CommandInput => ({
@@ -158,12 +176,14 @@ test("a connection lost during a command settles it, and it is never done twice"
     expect(made).toBeLessThanOrEqual(1);
     if (result.ok) expect(made).toBe(1);
     else expect(result.error.code).toBe("connection_lost");
-    expect(second.getSnapshot().content).toEqual(gm.getSnapshot().content);
+    // This window may notice only now that its line was cut.
+    const same = () => expect(second.getSnapshot().content).toEqual(gm.getSnapshot().content);
+    await vi.waitFor(same, 15_000);
   }
 }, 40_000);
 
 test("the end of the login closes the GM's tables and is reported", async () => {
-  const { port, headers, tables, gm } = await start();
+  const { port, headers, tables, gm, players } = await start();
   const ends = vi.fn();
   tables.onSessionEnd(ends);
   const answer = await fetch(`http://127.0.0.1:${port}/api/logout`, { method: "POST", headers });
@@ -171,4 +191,47 @@ test("the end of the login closes the GM's tables and is reported", async () => 
   await vi.waitFor(() => expect(gm.getSnapshot().connection).toBe("closed"), 5_000);
   expect(gm.getSnapshot().error).toEqual({ code: "not_signed_in", params: {} });
   expect(ends).toHaveBeenCalled();
+  expect(players.getSnapshot().connection).toBe("connected");
 }, 20_000);
+
+test("the players' screen outlives the login and a restart, and stops when its link is revoked", async () => {
+  const { dataDir, server, port, headers, gm, players, load } = await start();
+  const isPlayers = (connection: string) =>
+    vi.waitFor(() => expect(players.getSnapshot().connection).toBe(connection), 15_000);
+  const call = (method: string, path: string, cookie = headers.Cookie) =>
+    fetch(`http://127.0.0.1:${port}/api${path}`, {
+      method,
+      headers: { ...headers, Cookie: cookie },
+    });
+  expect(await (await load("map-1")).text()).toBe("image map-1");
+  const source = players.imageSource("map-1");
+
+  await kill(server);
+  await isPlayers("reconnecting");
+  // What is already drawn stays, and its address does not change.
+  expect(players.getSnapshot().content).not.toBeNull();
+  const again = await run(dataDir, port);
+  await isPlayers("connected");
+  expect(players.imageSource("map-1")).toBe(source);
+  expect(await (await load("map-1")).text()).toBe("image map-1");
+  await vi.waitFor(() => expect(gm.getSnapshot().connection).toBe("connected"), 15_000);
+
+  // The image of the next map is there as soon as the view names it, and the old one goes.
+  expect((await load("map-2")).status).toBe(404);
+  expect(await gm.send({ type: "show_scene", sceneId: "s2" })).toMatchObject({ ok: true });
+  await vi.waitFor(() => expect(JSON.stringify(players.getSnapshot().content)).toContain("map-2"));
+  expect((await load("map-2")).status).toBe(200);
+  expect((await load("map-1")).status).toBe(404);
+
+  const revoked = await call("DELETE", "/campaigns/c1/players-link");
+  expect(revoked.status).toBe(204);
+  await isPlayers("closed");
+  expect(players.getSnapshot()).toEqual({
+    connection: "closed",
+    content: null,
+    error: { code: "link_not_valid", params: {} },
+  });
+  expect(players.imageSource("map-2")).toBeUndefined();
+  expect(gm.getSnapshot().connection).toBe("connected");
+  await kill(again);
+}, 40_000);

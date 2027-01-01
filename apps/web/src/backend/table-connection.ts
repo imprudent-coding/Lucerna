@@ -20,18 +20,20 @@ const SILENCE_MS = 2.5 * ALIVE_EVERY_MS;
 const RELEASE_MS = 500;
 
 const LOST: BackendError = { code: "connection_lost", params: {} };
-const NOT_SIGNED_IN: BackendError = { code: "not_signed_in", params: {} };
 
 /** What a connection needs from outside. */
 export interface ConnectionOptions {
   createSocket: () => WebSocket;
   /**
-   * Only for a screen that needs a login. Undefined without an answer. A browser does not tell the page
-   * why a socket was refused, so this is the way to know.
+   * Whether the server would let this screen in. A browser does not tell the page why a socket was refused,
+   * so this is the way to know.
    */
-  isSignedIn?: () => Promise<boolean | undefined>;
+  check: () => Promise<Check>;
   onSessionEnd?: () => void;
 }
+
+/** An error is final. Without an answer, the connection tries again. */
+export type Check = "ready" | "no_answer" | BackendError;
 
 type ServerMessage = GmServerMessage | PlayersServerMessage;
 
@@ -49,14 +51,21 @@ abstract class TableConnection<Content> implements Omit<Table<Content>, "imageSo
   #turn = 0;
   #isRunning = false;
   #failures = 0;
-  #mustCheckLogin = false;
+  #mustCheck: boolean;
   #heardAt = 0;
   #serverError: BackendError | null = null;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #silenceTimer: ReturnType<typeof setTimeout> | undefined;
   #releaseTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(opening: TableOpening, closedError: BackendError, options: ConnectionOptions) {
+  /** `checksFirst` is for a screen whose check also prepares something. */
+  constructor(
+    opening: TableOpening,
+    closedError: BackendError,
+    options: ConnectionOptions,
+    checksFirst = false,
+  ) {
+    this.#mustCheck = checksFirst;
     this.#opening = opening;
     this.#closedError = closedError;
     this.#options = options;
@@ -131,25 +140,26 @@ abstract class TableConnection<Content> implements Omit<Table<Content>, "imageSo
   async #connect(): Promise<void> {
     this.#drop();
     const turn = this.#turn;
-    const { isSignedIn, createSocket, onSessionEnd } = this.#options;
-    if (this.#mustCheckLogin && isSignedIn) {
-      const answer = await isSignedIn();
+    const { check, createSocket, onSessionEnd } = this.#options;
+    if (this.#mustCheck) {
+      const answer = await check();
       if (turn !== this.#turn) return;
-      if (answer === undefined) return this.#retryLater();
-      if (!answer) {
-        this.#finish(NOT_SIGNED_IN);
-        return onSessionEnd?.();
+      if (answer === "no_answer") return this.#retryLater();
+      if (answer !== "ready") {
+        this.#finish(answer);
+        if (answer.code === "not_signed_in") onSessionEnd?.();
+        return;
       }
     }
     this.#serverError = null;
-    // Until it opens: the server refuses a socket without a login.
-    this.#mustCheckLogin = true;
+    // Until it opens: the server could be refusing it.
+    this.#mustCheck = true;
     const socket = createSocket();
     this.#socket = socket;
     this.#expectMessage();
     socket.addEventListener("open", () => {
       if (turn !== this.#turn) return;
-      this.#mustCheckLogin = false;
+      this.#mustCheck = false;
       this.send({ type: "hello", protocolVersion: PROTOCOL_VERSION });
       this.send(this.#opening);
     });
@@ -175,7 +185,7 @@ abstract class TableConnection<Content> implements Omit<Table<Content>, "imageSo
   #onClose(code: number): void {
     if (code === TABLE_CLOSED) return this.#finish(this.#serverError ?? this.#closedError);
     // The login may be a new one, as after changing the password.
-    if (code === SESSION_ENDED) this.#mustCheckLogin = true;
+    if (code === SESSION_ENDED) this.#mustCheck = true;
     this.#retryLater();
   }
 
@@ -300,7 +310,12 @@ export class GmConnection extends TableConnection<TableState> {
 /** It receives whole views and asks nothing. */
 export class PlayersConnection extends TableConnection<PlayersView> {
   constructor(key: string, options: ConnectionOptions) {
-    super({ type: "open_players_screen", key }, { code: "link_not_valid", params: {} }, options);
+    super(
+      { type: "open_players_screen", key },
+      { code: "link_not_valid", params: {} },
+      options,
+      true,
+    );
   }
 
   protected override receive(message: ServerMessage): void {
