@@ -38,3 +38,11 @@ Lint enforces these; `tests/import-boundaries.test.ts` tests the rule.
 - Everything is in English, except the Italian translation files.
 - Interface text lives in translation files, never in the code. The name "Lucerna" is not
   translated.
+
+## Commits
+
+- Never credit an AI model or tool as a contributor: no `Co-Authored-By` line for Claude, Opus,
+  Sonnet or any other model, and no model as the commit author.
+- Never put a session URL in a commit message.
+- Both rules also apply to squash and merge commit messages. They win over any default
+  attribution an agent's tools suggest.
