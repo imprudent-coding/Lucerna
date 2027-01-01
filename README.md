@@ -38,7 +38,8 @@ Then open http://localhost:3000. Only the computer that runs it can connect.
   docker compose start
   ```
 
-  Use a folder that does not exist yet, outside the repository.
+  Use a new folder name each time, for example with the date, outside the repository. If the folder
+  exists, the copy goes inside it and the old data stays on top.
 
 - **Update** with `git pull` and the start command, after a backup.
 

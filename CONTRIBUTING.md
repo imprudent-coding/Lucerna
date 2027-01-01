@@ -12,17 +12,15 @@ You need Node 22.18 or newer (`.nvmrc` has the version used by CI) and the pnpm 
 pnpm install --frozen-lockfile
 ```
 
-To work with reloading, create a `.env` file, even an empty one, because the server watches it. Then
-run the last two commands in two terminals and open http://localhost:5173:
+To work with reloading, run these two commands in two terminals and open http://localhost:5173:
 
 ```sh
-cp .env.example .env
 pnpm --filter @lucerna/server dev
 pnpm --filter @lucerna/web dev
 ```
 
-The server keeps its development data in `apps/server/data`. Settings are in
-[.env.example](.env.example). To use another server port in development, set `LUCERNA_PORT` in the
+The server keeps its development data in `apps/server/data`. Settings are
+optional: [.env.example](.env.example) lists them, to copy into a `.env` file. To use another server port in development, set `LUCERNA_PORT` in the
 shell of both terminals: the web server does not read `.env`.
 
 ## Commands
