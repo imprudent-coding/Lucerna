@@ -9,7 +9,7 @@ Node 22.18 or newer and pnpm, at the version pinned in `package.json`.
 
 - `pnpm install --frozen-lockfile`
 - `pnpm check`: everything CI runs except the secret scan. It is made of `typecheck`, `lint`,
-  `format:check`, `test` and `build`, which also run alone.
+  `format:check`, `i18n:check`, `test` and `build`, which also run alone.
 - `pnpm test packages/engine`: only the tests under that path.
 - `pnpm format`: fix the formatting.
 - `pnpm --filter @lucerna/web dev`, `pnpm --filter @lucerna/server dev`
@@ -36,7 +36,8 @@ Lint enforces these; `tests/import-boundaries.test.ts` tests the rule.
 - The repository is public. Never commit real maps, third-party images, D&D manual text,
   databases, passwords or tokens.
 - Everything is in English, except the Italian translation files.
-- Interface text lives in translation files, never in the code. The name "Lucerna" is not
+- Interface text lives in `apps/web/src/i18n/en.json` and `it.json`, never in the code. Add every
+  key to both, with the terms of the glossary in the specification. The name "Lucerna" is not
   translated.
 
 ## Commits
