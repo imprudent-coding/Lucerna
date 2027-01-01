@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import type { Language } from "@lucerna/schema";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { I18nextProvider } from "react-i18next";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { App } from "../src/App.tsx";
+import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
+import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
+import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
+import { createMapView, type MapView, type MapViewOptions } from "../src/rendering/map-view.ts";
+
+vi.mock("../src/rendering/map-view.ts", () => ({ createMapView: vi.fn() }));
+
+/** Instead of the graphics, which need a browser. */
+function createFakeView() {
+  return {
+    update: vi.fn<MapView["update"]>(),
+    fit: vi.fn(),
+    zoomIn: vi.fn(),
+    zoomOut: vi.fn(),
+    panBy: vi.fn(),
+    centerOn: vi.fn(),
+    holdPan: vi.fn(),
+    cancelDrag: vi.fn(() => false),
+    visibleRect: { x: 0, y: 0, width: 1e6, height: 1e6 },
+    dispose: vi.fn(),
+  };
+}
+
+let views: ReturnType<typeof createFakeView>[] = [];
+let options: MapViewOptions | undefined;
+
+beforeEach(() => {
+  views = [];
+  vi.mocked(createMapView).mockImplementation((_, given) => {
+    const view = createFakeView();
+    views.push(view);
+    options = given;
+    return Promise.resolve(view as unknown as MapView);
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+  localStorage.clear();
+});
+
+async function start(
+  hash: string,
+  change: (data: MemoryData) => void = () => {},
+  language: Language = "en",
+) {
+  const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
+  change(data);
+  const backend = createMemoryBackend(data);
+  window.history.replaceState(null, "", `/${hash}`);
+  const i18n = createI18n(language);
+  syncDocument(i18n);
+  const page = render(
+    <StrictMode>
+      <I18nextProvider i18n={i18n}>
+        <App backend={backend} />
+      </I18nextProvider>
+    </StrictMode>,
+  );
+  return { backend, data, page, user: userEvent.setup() };
+}
+
+const signedOut = (data: MemoryData) => void delete data.currentUserId;
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
+
+const lastView = () => {
+  const view = views.at(-1);
+  if (!view) throw new Error("There is no view");
+  return view;
+};
+const shownToken = (id: string) => {
+  const token = lastView().update.mock.lastCall?.[0].tokens.find((other) => other.id === id);
+  if (!token) throw new Error(`There is no token ${id}`);
+  return token;
+};
+
+async function openTable(change?: (data: MemoryData) => void, language?: Language) {
+  const started = await start("#/campaigns/sample", change, language);
+  await heading("The sunken road");
+  await waitFor(() => expect(lastView().update).toHaveBeenCalled());
+  return started;
+}
+
+test("without a login a campaign leads to the login, then comes back", async () => {
+  const { user } = await start("#/campaigns/sample", signedOut);
+  await heading("Log in");
+  expect(window.location.hash).toBe("#/login?next=%2Fcampaigns%2Fsample");
+  await user.type(screen.getByLabelText("Name"), "admin");
+  await user.type(screen.getByLabelText("Password"), "wrong{Enter}");
+  expect(await screen.findByText("The name or the password is wrong.")).toBeTruthy();
+  await user.type(screen.getByLabelText("Password"), "sample-password{Enter}");
+  const title = await heading("The sunken road");
+  expect(window.location.hash).toBe("#/campaigns/sample");
+  expect(document.title).toBe("The sunken road – Lucerna");
+  expect(document.activeElement).toBe(title);
+});
+
+test("a logout does not come back, and a login that expires does", async () => {
+  const { user, backend } = await openTable();
+  act(() => backend.endSession());
+  await heading("Log in");
+  expect(window.location.hash).toContain("next=");
+  await user.type(screen.getByLabelText("Name"), "admin");
+  await user.type(screen.getByLabelText("Password"), "sample-password{Enter}");
+  await heading("The sunken road");
+
+  await user.click(screen.getByRole("button", { name: "Account of admin" }));
+  await user.click(screen.getByRole("menuitem", { name: "Log out" }));
+  await heading("Log in");
+  expect(window.location.hash).toBe("#/login");
+});
+
+test("the first start leads to the setup from any address", async () => {
+  const { user } = await start("#/campaigns/sample", (data) => {
+    data.users = [];
+    data.tables = [];
+    signedOut(data);
+  });
+  await heading("First start");
+  expect(window.location.hash).toBe("#/setup");
+  await user.type(screen.getByLabelText("Setup code"), "setup-code");
+  await user.type(screen.getByLabelText("Name"), "Ada");
+  await user.type(screen.getByLabelText("Password"), "short{Enter}");
+  expect(await screen.findByText(/too short. Minimum: 8/)).toBeTruthy();
+  await user.type(screen.getByLabelText("Password"), " no more{Enter}");
+  await heading("Campaigns");
+  expect(await screen.findByText("There are no campaigns yet")).toBeTruthy();
+});
+
+test("the list links each campaign, and the account changes the language", async () => {
+  const { user, data } = await start("");
+  const link = await screen.findByRole("link", { name: "The sunken road" });
+  expect(link.getAttribute("href")).toBe("#/campaigns/sample");
+  await user.click(screen.getByRole("button", { name: "Account of admin" }));
+  await user.click(screen.getByRole("menuitemradio", { name: "Italiano" }));
+  await heading("Campagne");
+  expect(document.title).toBe("Campagne – Lucerna");
+  await waitFor(() => expect(data.users[0]?.language).toBe("it"));
+});
+
+test("unknown addresses and campaigns say so", async () => {
+  await start("#/nowhere", undefined, "it");
+  await heading("Pagina non trovata");
+  act(() => {
+    window.location.hash = "#/campaigns/other";
+  });
+  await heading("Impossibile aprire questa campagna");
+  expect(screen.getByText("Questa campagna non esiste.")).toBeTruthy();
+});
+
+test("a server that does not answer can be tried again", async () => {
+  const { backend, user } = await openTable();
+  cleanup();
+  backend.setOnline(false);
+  render(
+    <I18nextProvider i18n={createI18n("en")}>
+      <App backend={backend} />
+    </I18nextProvider>,
+  );
+  await heading("Lucerna does not answer");
+  backend.setOnline(true);
+  await user.click(screen.getByRole("button", { name: "Try again" }));
+  await heading("The sunken road");
+});
+
+test("a token is selected in the panel and moved with the arrow keys", async () => {
+  const { user } = await openTable();
+  const [x, y] = shownToken("mira-token").position;
+  await user.click(screen.getByRole("button", { name: "Mira" }));
+  await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowUp}");
+  expect(shownToken("mira-token")).toMatchObject({ position: [x - 140, y - 70], isSelected: true });
+  await user.keyboard("{ArrowUp>40/}");
+  expect(await screen.findByText(/^Mira: column \d+, row 1$/)).toBeTruthy();
+  await user.keyboard("{Escape}{ArrowLeft}");
+  expect(shownToken("mira-token").isSelected).toBe(false);
+  expect(lastView().panBy).toHaveBeenCalledExactlyOnceWith(-80, 0);
+});
+
+test("a move that is refused is rejected, taken back and explained", async () => {
+  const { backend } = await openTable();
+  const { position } = shownToken("mira-token");
+  const move = { id: "mira-token", position: [105, 105] } as const;
+  await act(async () => {
+    await options?.onTokensMove?.([move]);
+  });
+  expect(shownToken("mira-token").position).toEqual([105, 105]);
+  act(() => backend.setOnline(false));
+  expect(screen.getByText("Connection lost, trying again…")).toBeTruthy();
+  await act(async () => {
+    await expect(options?.onTokensMove?.([{ ...move, position }])).rejects.toThrow();
+  });
+  expect(shownToken("mira-token").position).toEqual([105, 105]);
+  expect(screen.getByRole("alert").textContent).toContain("does not answer");
+  act(() => backend.setOnline(true));
+  expect(screen.getByText("Connected")).toBeTruthy();
+});
+
+test("the tools work from their buttons and keys", async () => {
+  const { user } = await openTable();
+  const view = lastView();
+  await user.click(screen.getByRole("button", { name: "Zoom in" }));
+  await user.keyboard("=-0");
+  expect(view.zoomIn).toHaveBeenCalledTimes(2);
+  expect(view.zoomOut).toHaveBeenCalledOnce();
+  expect(view.fit).toHaveBeenCalledOnce();
+  await user.keyboard("m");
+  expect(screen.getByRole("button", { name: "Move the map", pressed: true })).toBeTruthy();
+  expect(view.holdPan).toHaveBeenLastCalledWith(true);
+  await user.keyboard("v");
+  expect(view.holdPan).toHaveBeenLastCalledWith(false);
+});
+
+test("the keys do nothing while typing, in a dialog or with a modifier", async () => {
+  const { user } = await openTable();
+  const input = document.body.appendChild(document.createElement("input"));
+  input.focus();
+  await user.keyboard("0{ArrowLeft}");
+  input.remove();
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  dialog.setAttribute("open", "");
+  await user.keyboard("0");
+  dialog.remove();
+  await user.keyboard("{Control>}0{/Control}");
+  expect(lastView().fit).not.toHaveBeenCalled();
+  expect(lastView().panBy).not.toHaveBeenCalled();
+});
+
+test("the panel closes without losing the focus, and lists the keys", async () => {
+  const { user } = await openTable(undefined, "it");
+  await user.click(screen.getByRole("tab", { name: "Scorciatoie" }));
+  expect(screen.getByText("Mappa intera")).toBeTruthy();
+  screen.getByRole("tabpanel").focus();
+  await user.keyboard("p");
+  const button = screen.getByRole("button", { name: "Pannello laterale" });
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(document.activeElement).toBe(button);
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  await user.keyboard("{Enter}");
+  expect(screen.getByRole("complementary")).toBeTruthy();
+});
+
+test("the players' screen needs no login, has no controls and no hidden token", async () => {
+  const { backend, page } = await start(`#/players/${SAMPLE_PLAYERS_KEY}`, signedOut);
+  await waitFor(() => expect(lastView().update).toHaveBeenCalled());
+  const ids = lastView().update.mock.lastCall?.[0].tokens.map(({ id }) => id);
+  expect(ids).toContain("mira-token");
+  expect(ids).not.toContain("shade-token");
+  expect(options?.isInteractive).toBe(false);
+  for (const role of ["button", "link"]) expect(screen.queryByRole(role)).toBeNull();
+  expect(backend).toBeTruthy();
+  page.unmount();
+  for (const { dispose } of views) expect(dispose).toHaveBeenCalledOnce();
+});
+
+test("a link that was revoked says so", async () => {
+  await start("#/players/old", signedOut);
+  await heading("This screen cannot be opened");
+  expect(screen.getByText(/no longer valid/)).toBeTruthy();
+});

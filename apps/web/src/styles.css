@@ -1,13 +1,7 @@
+@import "./theme.css";
+
 :root {
   color-scheme: dark;
-  --background: #15120f;
-  --surface: #221d18;
-  --border: #8a7a66;
-  --text: #ece4d8;
-  --muted: #b9ab98;
-  --accent: #e9b45c;
-  --bad: #f0917f;
-
   background: var(--background);
   color: var(--text);
   font-family: system-ui, sans-serif;

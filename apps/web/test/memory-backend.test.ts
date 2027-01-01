@@ -1,0 +1,190 @@
+import { expect, test, vi } from "vitest";
+import type { CommandInput, Result, Table } from "../src/backend/backend.ts";
+import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
+import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
+
+async function setUp(change: (data: MemoryData) => void = () => {}) {
+  const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
+  change(data);
+  const backend = createMemoryBackend(data, () => Promise.resolve({ width: 20, height: 10 }));
+  return { backend, data, requests: backend.requests };
+}
+
+/** Subscribes, and waits for the first content. */
+async function open<Content>(table: Table<Content>) {
+  const listener = vi.fn();
+  const close = table.subscribe(listener);
+  await vi.waitFor(() => expect(listener).toHaveBeenCalled());
+  return { listener, close };
+}
+
+function valueOf<Value>(result: Result<Value>): Value {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+const codeOf = (result: Result<unknown>) => (result.ok ? null : result.error.code);
+
+const MOVE: Extract<CommandInput, { type: "move_token" }> = {
+  type: "move_token",
+  tokenId: "mira-token",
+  position: [105, 105],
+};
+
+test("an accepted command is in the content when its promise settles", async () => {
+  const { backend } = await setUp();
+  const table = backend.openGmTable("sample");
+  expect(table.getSnapshot().connection).toBe("connecting");
+  await open(table);
+  expect(await table.send(MOVE)).toEqual({ ok: true, value: { createdIds: [] } });
+  const token = table.getSnapshot().content?.tokens.find(({ id }) => id === "mira-token");
+  expect(token?.position).toEqual([105, 105]);
+});
+
+test("a refused command gives its error and changes nothing", async () => {
+  const { backend } = await setUp();
+  const table = backend.openGmTable("sample");
+  const { listener } = await open(table);
+  listener.mockClear();
+  expect(codeOf(await table.send({ ...MOVE, tokenId: "nobody" }))).toBe("not_found");
+  expect(codeOf(await table.send({ ...MOVE, tokenId: "not an id" }))).toBe("invalid_message");
+  expect(listener).not.toHaveBeenCalled();
+});
+
+test("without a connection every promise settles, and the table recovers", async () => {
+  const { backend, requests } = await setUp();
+  const table = backend.openGmTable("sample");
+  expect(codeOf(await table.send(MOVE))).toBe("connection_lost");
+  const { close } = await open(table);
+  const sent = table.send(MOVE);
+  backend.setOnline(false);
+  expect(codeOf(await sent)).toBe("connection_lost");
+  expect(table.getSnapshot()).toMatchObject({ connection: "reconnecting" });
+  expect(table.getSnapshot().content).not.toBeNull();
+  expect(codeOf(await requests.listCampaigns())).toBe("connection_lost");
+
+  backend.setOnline(true);
+  expect(table.getSnapshot().connection).toBe("connected");
+  expect(codeOf(await table.send(MOVE))).toBeNull();
+  close();
+  expect(codeOf(await table.send(MOVE))).toBe("connection_lost");
+});
+
+test("the players' table has nothing private, and is silent about private changes", async () => {
+  const { backend } = await setUp();
+  const gm = backend.openGmTable("sample");
+  const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
+  await open(gm);
+  const { listener } = await open(players);
+  const upload = valueOf(await backend.requests.uploadImage("sample", new Blob(["next"])));
+
+  const text = JSON.stringify(players.getSnapshot());
+  expect(text).toContain("Mira");
+  for (const secret of ["shade", "Shade", "secret_door", "The old house", "hitPoints"]) {
+    expect(JSON.stringify(gm.getSnapshot())).toContain(secret);
+    expect(text).not.toContain(secret);
+  }
+  expect(players.imageSource("sample-map")).toBeInstanceOf(Blob);
+  expect(gm.imageSource(upload.id)).toBeInstanceOf(Blob);
+  expect(players.imageSource(upload.id)).toBeUndefined();
+
+  listener.mockClear();
+  valueOf(await gm.send({ ...MOVE, tokenId: "shade-token" }));
+  expect(listener).not.toHaveBeenCalled();
+  valueOf(await gm.send(MOVE));
+  expect(listener).toHaveBeenCalledOnce();
+});
+
+test("a wrong key or the campaign of another GM closes the table", async () => {
+  const { backend } = await setUp((data) => {
+    for (const { campaign } of data.tables) campaign.ownerId = "someone";
+  });
+  const players = backend.openPlayersTable("wrong");
+  await open(players);
+  expect(players.getSnapshot()).toMatchObject({
+    connection: "closed",
+    content: null,
+    error: { code: "link_not_valid" },
+  });
+  const gm = backend.openGmTable("sample");
+  await open(gm);
+  expect(gm.getSnapshot().error?.code).toBe("campaign_not_found");
+  expect(gm.imageSource("sample-map")).toBeUndefined();
+  expect(codeOf(await gm.send(MOVE))).toBe("connection_lost");
+  expect(valueOf(await backend.requests.listCampaigns())).toEqual([]);
+  expect(codeOf(await backend.requests.deleteCampaign("sample"))).toBe("campaign_not_found");
+});
+
+test("the first start creates one administrator, with the code", async () => {
+  const { requests } = await setUp((data) => {
+    data.users = [];
+    delete data.currentUserId;
+  });
+  expect(valueOf(await requests.getSetupStatus()).isNeeded).toBe(true);
+  const input = { code: "setup-code", name: "Ada", password: "long enough" };
+  expect(codeOf(await requests.setUp({ ...input, code: "no" }))).toBe("wrong_setup_code");
+  expect(codeOf(await requests.setUp({ ...input, name: " " }))).toBe("invalid_message");
+  expect(codeOf(await requests.setUp({ ...input, password: "short" }))).toBe("password_too_short");
+  const user = valueOf(await requests.setUp(input));
+  expect(user).toMatchObject({ name: "Ada", role: "administrator" });
+  expect(valueOf(await requests.getCurrentUser())).toEqual(user);
+  expect(codeOf(await requests.setUp(input))).toBe("not_applicable");
+});
+
+test("accounts: login, logout, changes and what a GM cannot do", async () => {
+  const { backend, requests } = await setUp();
+  const gm = valueOf(await requests.createUser({ name: "Bo", password: "password-1", role: "gm" }));
+  expect(JSON.stringify(valueOf(await requests.listUsers()))).not.toContain("password");
+  expect(
+    codeOf(await requests.createUser({ name: "BO", password: "password-1", role: "gm" })),
+  ).toBe("name_taken");
+  expect(codeOf(await requests.updateUser("gm", { disabled: true }))).toBe("not_applicable");
+
+  valueOf(await requests.logOut());
+  expect(valueOf(await requests.getCurrentUser())).toBeNull();
+  expect(codeOf(await requests.listCampaigns())).toBe("not_logged_in");
+  expect(codeOf(await requests.logIn({ name: "Bo", password: "wrong" }))).toBe("wrong_credentials");
+  valueOf(await requests.logIn({ name: "bo", password: "password-1" }));
+  expect(codeOf(await requests.listUsers())).toBe("forbidden");
+  expect(valueOf(await requests.changeLanguage("it")).language).toBe("it");
+  const change = { current: "password-1", next: "password-2" };
+  expect(codeOf(await requests.changePassword({ ...change, current: "x" }))).toBe("wrong_password");
+  valueOf(await requests.changePassword(change));
+
+  const listener = vi.fn();
+  backend.onSessionEnd(listener);
+  backend.endSession();
+  expect(listener).toHaveBeenCalledOnce();
+  valueOf(await requests.logIn({ name: "admin", password: "sample-password" }));
+  valueOf(await requests.updateUser(gm.id, { disabled: true }));
+  expect(codeOf(await requests.logIn({ name: "Bo", password: "password-2" }))).toBe(
+    "wrong_credentials",
+  );
+});
+
+test("a new campaign takes an uploaded image as its first scene", async () => {
+  const { backend, requests } = await setUp();
+  const { id } = valueOf(await requests.createCampaign({ name: "New", distanceUnit: "feet" }));
+  expect(valueOf(await requests.updateCampaign(id, { name: "Newer" })).name).toBe("Newer");
+  const onProgress = vi.fn();
+  const image = valueOf(await requests.uploadImage(id, new Blob(["x"]), { onProgress }));
+  expect(onProgress).toHaveBeenLastCalledWith(1);
+  const table = backend.openGmTable(id);
+  await open(table);
+  const grid = { size: 5, offsetX: 0, offsetY: 0 };
+  const result = await table.send({ type: "create_scene", name: "Cave", imageId: image.id, grid });
+  const [sceneId] = valueOf(result).createdIds;
+  expect(table.getSnapshot().content?.scenes).toMatchObject([
+    { id: sceneId, image: { width: 20, height: 10 } },
+  ]);
+  valueOf(await requests.deleteCampaign(id));
+  expect(table.getSnapshot().error?.code).toBe("campaign_not_found");
+});
+
+test("an upload can be cancelled or refused", async () => {
+  const { data, requests } = await setUp();
+  const file = new Blob(["x"]);
+  const signal = AbortSignal.abort();
+  expect(codeOf(await requests.uploadImage("sample", file, { signal }))).toBe("cancelled");
+  const other = createMemoryBackend(data, () => Promise.reject(new Error("not an image")));
+  expect(codeOf(await other.requests.uploadImage("sample", file))).toBe("unsupported_image");
+});

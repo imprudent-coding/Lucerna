@@ -1,0 +1,136 @@
+import type {
+  Campaign,
+  Command,
+  DistanceUnit,
+  ImageSize,
+  Language,
+  PlayersView,
+  ProtocolError,
+  PublicUser,
+  Role,
+  TableState,
+} from "@lucerna/schema";
+import type { ImageSource } from "../rendering/map-view.ts";
+
+// All that the screens know of the server. See docs/decisions/0016 before changing it.
+
+type None = Record<string, never>;
+
+/** Errors that the protocol does not have. Each one needs a text in `errors`. */
+interface RequestErrorParams {
+  /** There was no answer, so it is not known whether the request had an effect. */
+  connection_lost: None;
+  cancelled: None;
+  not_logged_in: None;
+  /** It does not tell whether the name exists. */
+  wrong_credentials: None;
+  too_many_attempts: None;
+  wrong_setup_code: None;
+  wrong_password: None;
+  password_too_short: { min: number };
+  name_taken: None;
+  /** It does not exist, or belongs to someone else. */
+  campaign_not_found: None;
+  user_not_found: None;
+  link_not_valid: None;
+  unsupported_image: None;
+}
+
+export type BackendError =
+  | ProtocolError
+  | {
+      [Code in keyof RequestErrorParams]: { code: Code; params: RequestErrorParams[Code] };
+    }[keyof RequestErrorParams];
+
+export type Result<Value = void> = { ok: true; value: Value } | { ok: false; error: BackendError };
+
+export type CampaignSummary = Pick<Campaign, "id" | "name" | "distanceUnit">;
+
+export interface UploadedImage extends ImageSize {
+  readonly id: string;
+}
+
+/** The promises are never rejected: a failure is a result. */
+export interface Requests {
+  getSetupStatus(): Promise<Result<{ isNeeded: boolean }>>;
+  /** Creates the administrator, and logs in. */
+  setUp(input: { code: string; name: string; password: string }): Promise<Result<PublicUser>>;
+  logIn(input: { name: string; password: string }): Promise<Result<PublicUser>>;
+  logOut(): Promise<Result>;
+  /** Null without a login. */
+  getCurrentUser(): Promise<Result<PublicUser | null>>;
+  changeLanguage(language: Language): Promise<Result<PublicUser>>;
+  changePassword(input: { current: string; next: string }): Promise<Result>;
+
+  listUsers(): Promise<Result<PublicUser[]>>;
+  createUser(input: { name: string; password: string; role: Role }): Promise<Result<PublicUser>>;
+  updateUser(
+    id: string,
+    changes: { role?: Role; disabled?: boolean; password?: string },
+  ): Promise<Result<PublicUser>>;
+
+  /** Those of the current user. */
+  listCampaigns(): Promise<Result<CampaignSummary[]>>;
+  createCampaign(input: {
+    name: string;
+    distanceUnit: DistanceUnit;
+  }): Promise<Result<CampaignSummary>>;
+  updateCampaign(
+    id: string,
+    changes: { name?: string; distanceUnit?: DistanceUnit },
+  ): Promise<Result<CampaignSummary>>;
+  deleteCampaign(id: string): Promise<Result>;
+
+  uploadImage(
+    campaignId: string,
+    file: Blob,
+    options?: {
+      /** From 0 to 1. */
+      onProgress?: (progress: number) => void;
+      signal?: AbortSignal;
+    },
+  ): Promise<Result<UploadedImage>>;
+}
+
+export interface TableSnapshot<Content> {
+  /** `closed` is final, and has an `error`. The others recover without help. */
+  readonly connection: "connecting" | "connected" | "reconnecting" | "closed";
+  /** The last content received. It stays during a reconnection, and is null after the closing. */
+  readonly content: Content | null;
+  readonly error: BackendError | null;
+}
+
+/** The running table of one campaign. It is connected while there is at least one listener. */
+export interface Table<Content> {
+  /** The same object until something changes. The functions can be used without the table. */
+  readonly getSnapshot: () => TableSnapshot<Content>;
+  readonly subscribe: (listener: () => void) => () => void;
+  /**
+   * What to load for a file named in the content, always the same value for a file. Undefined if this
+   * screen cannot have it.
+   */
+  readonly imageSource: (fileId: string) => ImageSource | undefined;
+}
+
+type WithoutRequestId<Any> = Any extends Command ? Omit<Any, "requestId"> : never;
+/** The backend chooses the `requestId`. */
+export type CommandInput = WithoutRequestId<Command>;
+
+export interface GmTable extends Table<TableState> {
+  /**
+   * The promise always settles, with `connection_lost` if the answer cannot arrive any more, and is
+   * never rejected. When it is accepted, the content already has the change.
+   */
+  send(command: CommandInput): Promise<Result<{ createdIds: readonly string[] }>>;
+}
+
+export type PlayersTable = Table<PlayersView>;
+
+export interface Backend {
+  readonly requests: Requests;
+  openGmTable(campaignId: string): GmTable;
+  /** The key is a secret: it never goes into the address of a request. */
+  openPlayersTable(key: string): PlayersTable;
+  /** The login ended without `logOut`: it expired, or the account was disabled. */
+  onSessionEnd(listener: () => void): () => void;
+}

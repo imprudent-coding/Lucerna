@@ -1,0 +1,96 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  createMapView,
+  type MapModel,
+  type MapView,
+  type MapViewOptions,
+} from "../rendering/map-view.ts";
+import "./map.css";
+
+/** What can change while the map is shown. */
+type Handlers = Pick<
+  MapViewOptions,
+  "onClick" | "onDoubleClick" | "onContextMenu" | "onTokensMove" | "onCameraChange"
+>;
+
+/** A map view that fills its parent, and follows `model`. */
+export function SceneMap({
+  model,
+  isInteractive,
+  onView,
+  children,
+  ...handlers
+}: Handlers & {
+  /** Null to keep what is shown. */
+  model: MapModel | null;
+  /** It cannot change. */
+  isInteractive: boolean;
+  /** The view when it is ready, then null when it is disposed of. */
+  onView?: (view: MapView | null) => void;
+  /** Over the map. */
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const space = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<MapView | null>(null);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed" | "imageFailed">("loading");
+
+  const latest = useRef({ ...handlers, onView });
+  useEffect(() => {
+    latest.current = { ...handlers, onView };
+  });
+
+  useEffect(() => {
+    const element = space.current;
+    if (!element) return;
+    let isGone = false;
+    let created: MapView | undefined;
+    createMapView(element, {
+      isInteractive,
+      onClick: (event) => latest.current.onClick?.(event),
+      onDoubleClick: (event) => latest.current.onDoubleClick?.(event),
+      onContextMenu: (event) => latest.current.onContextMenu?.(event),
+      onTokensMove: (moves) => latest.current.onTokensMove?.(moves),
+      onCameraChange: (camera) => latest.current.onCameraChange?.(camera),
+      onImageShown: () => setStatus("ready"),
+      onImageError: (error) => {
+        console.error(error);
+        setStatus("imageFailed");
+      },
+    }).then(
+      (newView) => {
+        if (isGone) return newView.dispose();
+        created = newView;
+        setView(newView);
+        latest.current.onView?.(newView);
+      },
+      (error: unknown) => {
+        console.error(error);
+        if (!isGone) setStatus("failed");
+      },
+    );
+    return () => {
+      isGone = true;
+      if (!created) return;
+      latest.current.onView?.(null);
+      created.dispose();
+    };
+  }, [isInteractive]);
+
+  useEffect(() => {
+    if (view && model) view.update(model);
+  }, [view, model]);
+
+  return (
+    <div className="scene-map">
+      <div ref={space} className="scene-map-canvas" />
+      {status !== "ready" && (
+        <p className="scene-map-status" role="status">
+          {t(`map.${status}`)}
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}

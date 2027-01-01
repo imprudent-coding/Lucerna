@@ -3,7 +3,8 @@
     "title": "Lucerna: virtual tabletop",
     "tagline": "A self-hosted virtual tabletop for D&D 5e. Turn any image into a playable map, with light and vision computed from the walls.",
     "sourceCode": "Source code",
-    "demo": "Light and vision demo"
+    "demo": "Light and vision demo",
+    "pageTitle": "{{page}} – Lucerna"
   },
   "language": {
     "label": "Language",
@@ -13,6 +14,96 @@
     "checking": "Server: checking…",
     "reachable": "Server: reachable",
     "unreachable": "Server: unreachable"
+  },
+  "common": {
+    "close": "Close",
+    "cancel": "Cancel",
+    "retry": "Try again",
+    "loading": "Loading…"
+  },
+  "page": {
+    "notFound": {
+      "title": "Page not found",
+      "message": "This address does not lead to any page of Lucerna."
+    },
+    "crash": {
+      "title": "Something went wrong",
+      "message": "The page stopped because of an unexpected error. Reload it to go on.",
+      "reload": "Reload"
+    },
+    "unavailable": {
+      "title": "Lucerna does not answer"
+    }
+  },
+  "account": {
+    "menu": "Account of {{name}}",
+    "logIn": "Log in",
+    "logOut": "Log out",
+    "name": "Name",
+    "password": "Password",
+    "setup": {
+      "title": "First start",
+      "intro": "Create the administrator, who can then add the other accounts.",
+      "code": "Setup code",
+      "codeHint": "It is in the configuration of the container.",
+      "submit": "Create the administrator"
+    }
+  },
+  "campaigns": {
+    "title": "Campaigns",
+    "empty": "There are no campaigns yet"
+  },
+  "map": {
+    "loading": "Loading the map…",
+    "failed": "The map cannot be shown. This page needs a browser with WebGL.",
+    "imageFailed": "The image of the map cannot be loaded."
+  },
+  "gm": {
+    "unavailable": "This campaign cannot be opened",
+    "panel": "Side panel",
+    "connection": {
+      "connecting": "Connecting…",
+      "connected": "Connected",
+      "reconnecting": "Connection lost, trying again…",
+      "closed": "Disconnected"
+    },
+    "map": {
+      "label": "Map",
+      "help": "The arrow keys move the selected token, or the view if there is none.",
+      "noScene": "This campaign has no scenes yet",
+      "noImage": "The image of this scene is missing"
+    },
+    "tools": {
+      "label": "Tools",
+      "modes": "Pointer",
+      "actions": "View",
+      "select": "Select and move",
+      "pan": "Move the map",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "wholeMap": "Whole map"
+    },
+    "tokens": {
+      "title": "Tokens",
+      "empty": "There are no tokens on this scene",
+      "help": "Select a token, then move it by one square with the arrow keys.",
+      "hidden": "Hidden",
+      "position": "{{name}}: column {{column, number}}, row {{row, number}}"
+    },
+    "keys": {
+      "title": "Shortcuts",
+      "help": "These keys work everywhere on this screen, except while you type.",
+      "left": "Move left",
+      "right": "Move right",
+      "up": "Move up",
+      "down": "Move down",
+      "escape": "Cancel or deselect",
+      "escapeKey": "Esc"
+    }
+  },
+  "players": {
+    "unavailable": "This screen cannot be opened",
+    "waiting": "The game is about to begin"
   },
   "demo": {
     "title": "Light and vision demo",
@@ -82,7 +173,20 @@
     "forbidden": "You are not allowed to do this.",
     "not_found": "Not found: {{of}} ({{id}}).",
     "not_applicable": "This cannot be done now.",
-    "internal_error": "The server had an unexpected error."
+    "internal_error": "The server had an unexpected error.",
+    "connection_lost": "The server does not answer. Check the connection and try again.",
+    "cancelled": "The operation was cancelled.",
+    "not_logged_in": "You must log in again.",
+    "wrong_credentials": "The name or the password is wrong.",
+    "too_many_attempts": "Too many attempts. Wait a few minutes and try again.",
+    "wrong_setup_code": "The setup code is wrong.",
+    "wrong_password": "The current password is wrong.",
+    "password_too_short": "The password is too short. Minimum: {{min, number}} characters.",
+    "name_taken": "This name is already in use.",
+    "campaign_not_found": "This campaign does not exist.",
+    "user_not_found": "This account does not exist.",
+    "link_not_valid": "This link is no longer valid. Ask the GM for the new one.",
+    "unsupported_image": "This file is not an image that Lucerna can read."
   },
   "errorTerms": {
     "expected": {
@@ -103,6 +207,7 @@
       "token": "token",
       "opening": "opening",
       "creature": "creature",
+      "monster_template": "monster template",
       "appearance": "appearance",
       "marker": "marker",
       "file": "file"
