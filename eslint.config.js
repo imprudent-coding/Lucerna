@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 import { importBoundaries } from "./eslint/import-boundaries.js";
 
 export default defineConfig(
-  globalIgnores(["**/dist/", "**/coverage/", "**/data/", ".claude/"]),
+  globalIgnores(["**/dist/", "**/coverage/", "data/", "apps/server/data/", ".claude/"]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {
