@@ -417,6 +417,26 @@ describe("secret doors", () => {
       expect(toPlayersWalls(sceneOf(state), walls)).not.toBe(walls);
     });
 
+    test("share no point with the scene, nor with the views made from them", () => {
+      // The second secret door is far from any wall, so its own ends are in the result.
+      const make = () =>
+        withMap([left, right, side], [secretDoor([100, 50], [130, 50]), secretDoor([200, 100], [200, 140])].map((opening, index) => ({ ...opening, id: `s${index}` }))); // prettier-ignore
+      const original = structuredClone(make());
+      const expected = serialize(original);
+      const changed = structuredClone(original);
+      const walls = toPlayersWalls(sceneOf(changed));
+      const view = toPlayersView(original, walls);
+
+      const shift = (point: Point) => (point[0] += 50);
+      for (const { points } of sceneOf(changed).walls) points.forEach(shift);
+      for (const { from, to } of sceneOf(changed).openings) [from, to].forEach(shift);
+      expect(JSON.stringify({ type: "view", view: toPlayersView(original, walls) })).toBe(expected);
+
+      if (view.stage !== "table") throw new Error("Unexpected stage");
+      for (const { points } of view.scene?.walls ?? []) points.forEach(shift);
+      expect(JSON.stringify({ type: "view", view: toPlayersView(original, walls) })).toBe(expected);
+    });
+
     test("for another scene are ignored", () => {
       const walls = toPlayersWalls(sceneOf(withMap([long], [])));
       const state = withMap([side], []);

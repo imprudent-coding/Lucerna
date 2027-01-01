@@ -57,19 +57,27 @@ export function toPlayersWalls(scene: Geometry, previous?: PlayersWalls): Player
 function makePieces({ walls, openings, lights }: Geometry): Segment[] {
   const drawn = joinAligned(
     walls.flatMap(({ points }) =>
-      points.slice(1).map((point, index): Segment => [points[index] ?? point, point]),
+      points.slice(1).map((point, index) => copySegment(points[index] ?? point, point)),
     ),
   );
   let besideDoors = 0;
   const added = openings
     .filter(({ type }) => type === "secret_door")
     .flatMap(({ from, to }) => {
-      const door: Segment = [from, to];
+      const door = copySegment(from, to);
       const walls = drawn.filter((wall) => isBeside(wall, door));
       besideDoors += walls.length;
       return besideDoors > MAX_WALLS_BESIDE_DOORS ? [door] : fillGaps(door, walls);
     });
   return straighten(joinAligned([...drawn, ...added]), openings.filter(isVisible), lights);
+}
+
+/** The result is kept while the scene can change, so it shares no point with it. */
+function copySegment(from: Point, to: Point): Segment {
+  return [
+    [from[0], from[1]],
+    [to[0], to[1]],
+  ];
 }
 
 /**
