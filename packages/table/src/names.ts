@@ -7,11 +7,13 @@ const NUMBER = new RegExp(` (\\d{1,${MAX_DIGITS}})$`);
 /** "Guard 4" and "Guard 5", if the highest number in use is 3. Gaps are not filled. */
 export function nextNames(name: string, used: readonly string[], count: number): string[] {
   const base = shorten(name);
-  const numbers = used.map((other) => {
+  // A loop, because a list of arguments as long as a large campaign does not fit the stack.
+  let highest = 0;
+  for (const other of used) {
     const match = NUMBER.exec(other);
-    return match && other.slice(0, match.index) === base ? Number(match[1]) : 0;
-  });
-  return numbered(base, Math.max(0, ...numbers) + 1, count);
+    if (match && other.slice(0, match.index) === base) highest = Math.max(highest, Number(match[1]));
+  }
+  return numbered(base, highest + 1, count);
 }
 
 /** "Guard 4" for a copy of "Guard 1", and "Mira 2" for a copy of "Mira". */
