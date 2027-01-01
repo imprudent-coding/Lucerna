@@ -11,7 +11,8 @@ export function nextNames(name: string, used: readonly string[], count: number):
   let highest = 0;
   for (const other of used) {
     const match = NUMBER.exec(other);
-    if (match && other.slice(0, match.index) === base) highest = Math.max(highest, Number(match[1]));
+    if (match && other.slice(0, match.index) === base)
+      highest = Math.max(highest, Number(match[1]));
   }
   return numbered(base, highest + 1, count);
 }
