@@ -51,9 +51,12 @@ function isCollinear(polygon: Point[]): boolean {
   );
 }
 
+/** Id of a wall, opening, light or zone: any text, as in the import file. */
+export const elementIdSchema = z.string().min(1).max(MAX_ID_LENGTH);
+
 /** Fields shared by every element of a scene. */
 const elementFields = {
-  id: z.string().min(1).max(MAX_ID_LENGTH).describe("Unique in the whole file."),
+  id: elementIdSchema.describe("Unique in the whole file."),
   note: z.string().max(MAX_NOTE_LENGTH).optional().describe("Shown to the GM during review."),
   confidence: z.number().min(0).max(1).optional(),
 };

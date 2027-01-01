@@ -1,0 +1,245 @@
+import type { Creature } from "./creature.ts";
+import type { Effect, EffectShape } from "./effect.ts";
+import type { GameState } from "./game-state.ts";
+import type { Opening, Point } from "./geometry.ts";
+import type { PlayersView } from "./players-view.ts";
+import { playersWalls } from "./players-walls.ts";
+import type { Scene } from "./scene.ts";
+import { contributesToPartyView, type StatusMarker } from "./status-marker.ts";
+import type { Token } from "./token.ts";
+
+type TableView = Extract<PlayersView, { stage: "table" }>;
+type SceneView = NonNullable<TableView["scene"]>;
+type CreatureView = TableView["creatures"][number];
+
+/**
+ * The only way from the state to the players' screen. Every field is copied by name, never with a
+ * spread, so that what is added to the state stays out. The same view always has the same JSON.
+ */
+export function toPlayersView(state: GameState): PlayersView {
+  const { campaign, session } = state;
+  const settings = {
+    visionMode: session.visionMode,
+    language: session.playersScreenLanguage,
+    distanceUnit: campaign.distanceUnit,
+  };
+  if (session.curtain.lowered) {
+    return {
+      stage: "curtain",
+      ...settings,
+      tips: listTips(state),
+      imageId: session.curtain.imageId,
+    };
+  }
+  if (session.visionMode === "frozen") return { stage: "frozen", ...settings };
+
+  const scene = state.scene?.id === session.sceneId ? state.scene : undefined;
+  const sceneTokens = state.tokens.filter(({ sceneId }) => sceneId === scene?.id);
+  const visible = new Map(
+    state.creatures
+      .filter((creature) => isVisible(creature, sceneTokens))
+      .map((creature) => [creature.id, creature]),
+  );
+  const tokens = sceneTokens.filter(({ hidden, creatureId }) => !hidden && visible.has(creatureId));
+  const initiative = session.initiative
+    .map(({ creatureId }) => creatureId)
+    .filter((id) => visible.has(id));
+
+  const withToken = new Set(tokens.map(({ creatureId }) => creatureId));
+  const shown = new Map(
+    [...visible].filter(([id]) => withToken.has(id) || initiative.includes(id)),
+  );
+  return {
+    stage: "table",
+    ...settings,
+    scene: scene && viewScene(scene, state, tokens, visible, shown),
+    creatures: [...shown.values()].map((creature) =>
+      viewCreature(creature, withToken.has(creature.id), campaign.showWounded),
+    ),
+    initiative,
+    turn: viewTurn(session.turn, initiative),
+  };
+}
+
+/**
+ * A creature is visible if one of its tokens is. Without tokens on the scene, characters are
+ * visible and monsters are not: the GM may be about to place an ambush.
+ */
+function isVisible({ id, kind }: Creature, sceneTokens: readonly Token[]): boolean {
+  const own = sceneTokens.filter(({ creatureId }) => creatureId === id);
+  return own.length === 0 ? kind === "character" : own.some(({ hidden }) => !hidden);
+}
+
+function listTips({ campaign, otherGeneralTips, session }: GameState): string[] {
+  const general = otherGeneralTips.filter(({ scope }) => scope === "general");
+  const own = campaign.tips.filter(
+    (tip) => tip.scope !== "scene" || tip.sceneId === session.sceneId,
+  );
+  return [...general, ...own].map(({ text }) => text);
+}
+
+function viewTurn(turn: GameState["session"]["turn"], initiative: string[]): TableView["turn"] {
+  // With nobody in the order, a turn would announce that hidden creatures are fighting.
+  if (!turn || initiative.length === 0) return undefined;
+  const { creatureId, round } = turn;
+  if (!initiative.includes(creatureId)) return { active: "none_visible" };
+  return { active: "creature", creatureId, round };
+}
+
+function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolean): CreatureView {
+  const { id, name, kind, hitPoints, darkvision } = creature;
+  const fields = {
+    id,
+    name,
+    // The schema guarantees that the active appearance exists; an empty id would be refused.
+    imageId: activeAppearance(creature)?.imageId ?? "",
+    markers: creature.markers.filter(({ visibility }) => visibility === "everyone").map(viewMarker),
+  };
+  if (kind === "monster") {
+    const wounded = showWounded ? hitPoints.current < hitPoints.max : undefined;
+    return { kind, ...fields, wounded };
+  }
+  const sees = hasToken && contributesToPartyView(creature.markers);
+  return { kind, ...fields, sight: sees ? { darkvision } : undefined };
+}
+
+function activeAppearance({ appearances, activeAppearanceId }: Creature) {
+  return appearances.find(({ id }) => id === activeAppearanceId);
+}
+
+function viewMarker(marker: StatusMarker): CreatureView["markers"][number] {
+  switch (marker.type) {
+    case "condition":
+      return { type: marker.type, condition: marker.condition };
+    case "exhaustion":
+      return { type: marker.type, level: marker.level };
+    case "custom":
+      return { type: marker.type, name: marker.name, color: marker.color };
+    default:
+      return { type: marker.type };
+  }
+}
+
+function viewScene(
+  scene: Scene,
+  { exploration }: GameState,
+  tokens: readonly Token[],
+  visible: ReadonlyMap<string, Creature>,
+  shown: ReadonlyMap<string, Creature>,
+): SceneView {
+  const { image, grid } = scene;
+  return {
+    image: { fileId: image.fileId, width: image.width, height: image.height },
+    grid: { size: grid.size, offsetX: grid.offsetX, offsetY: grid.offsetY },
+    ambientLight: scene.ambientLight,
+    walls: playersWalls(scene.walls, scene.openings).map(([from, to], index) => ({
+      id: `wall-${index}`,
+      points: [viewPoint(from), viewPoint(to)],
+    })),
+    openings: scene.openings.filter((opening) => opening.type !== "secret_door").map(viewOpening),
+    lights: scene.lights.map(({ position, bright, dim, color }, index) => ({
+      id: `light-${index}`,
+      position: viewPoint(position),
+      bright,
+      dim,
+      color,
+    })),
+    zones: scene.zones.map(({ type, polygon }, index) => ({
+      id: `zone-${index}`,
+      type,
+      polygon: polygon.map(viewPoint),
+    })),
+    effects: scene.effects
+      .filter(({ attachedCreatureId: id }) => id === undefined || visible.has(id))
+      .map((effect) => viewEffect(effect, shown)),
+    tokens: tokens.map(({ id, creatureId, position, size }) => {
+      const creature = shown.get(creatureId);
+      return {
+        id,
+        creatureId,
+        position: viewPoint(position),
+        size: (creature && activeAppearance(creature)?.size) ?? size,
+      };
+    }),
+    exploration:
+      exploration?.sceneId === scene.id
+        ? {
+            cellSize: exploration.cellSize,
+            columns: exploration.columns,
+            rows: exploration.rows,
+            seen: exploration.seen,
+          }
+        : undefined,
+  };
+}
+
+function viewPoint([x, y]: Point): Point {
+  return [x, y];
+}
+
+function viewOpening(
+  opening: Exclude<Opening, { type: "secret_door" }>,
+  index: number,
+): SceneView["openings"][number] {
+  const fields = {
+    id: `opening-${index}`,
+    from: viewPoint(opening.from),
+    to: viewPoint(opening.to),
+  };
+  return opening.type === "door"
+    ? { ...fields, type: opening.type, state: opening.state }
+    : { ...fields, type: opening.type };
+}
+
+function viewEffect(
+  effect: Effect,
+  shown: ReadonlyMap<string, Creature>,
+): SceneView["effects"][number] {
+  const { attachedCreatureId } = effect;
+  const fields = {
+    id: effect.id,
+    position: viewPoint(effect.position),
+    shape: viewShape(effect.shape),
+    attachedCreatureId:
+      attachedCreatureId !== undefined && shown.has(attachedCreatureId)
+        ? attachedCreatureId
+        : undefined,
+  };
+  switch (effect.type) {
+    case "area":
+      return { ...fields, type: effect.type, color: effect.color };
+    case "animation": {
+      const { source } = effect;
+      return {
+        ...fields,
+        type: effect.type,
+        source:
+          source.type === "video"
+            ? { type: source.type, fileId: source.fileId }
+            : { type: source.type, name: source.name },
+      };
+    }
+    case "light":
+      return { ...fields, type: effect.type, dim: effect.dim, color: effect.color };
+    case "visibility":
+      return { ...fields, type: effect.type, sight: effect.sight };
+  }
+}
+
+function viewShape(shape: EffectShape): SceneView["effects"][number]["shape"] {
+  switch (shape.type) {
+    case "cone":
+      return { type: shape.type, length: shape.length, direction: shape.direction };
+    case "circle":
+      return { type: shape.type, radius: shape.radius };
+    case "line":
+      return {
+        type: shape.type,
+        length: shape.length,
+        width: shape.width,
+        direction: shape.direction,
+      };
+    case "cube":
+      return { type: shape.type, side: shape.side };
+  }
+}
