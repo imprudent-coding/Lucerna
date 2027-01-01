@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
 import path from "node:path";
 import {
   IMAGE_LIMITS,
@@ -11,7 +10,7 @@ import {
 } from "@lucerna/schema";
 import { convertImage } from "../images/convert.ts";
 import { imageAnswer } from "../images/deliver.ts";
-import { receiveFile, removeImageFiles, writeImageFile } from "../images/files.ts";
+import { receiveFile, removeFile, removeImageFiles, writeImageFile } from "../images/files.ts";
 import { createImage, findImage, readRevision } from "../storage/index.ts";
 import { GM } from "./campaigns.ts";
 import { notFound, orNotFound, Problem, type ApiOptions, type Route } from "./route.ts";
@@ -54,7 +53,7 @@ export function imageRoutes({ database, imageFolder }: ApiOptions): Route[] {
           if (!(await receiveFile(request, upload, megabytes * 1_000_000))) {
             throw new Problem({ code: "file_too_large", params: { maxMegabytes: megabytes } });
           }
-          const conversion = await convertImage(upload, kind);
+          const conversion = await convertImage(upload, kind, user.id);
           if (!conversion.ok) throw new Problem(conversion.error);
           const { data, format, width, height } = conversion;
 
@@ -72,7 +71,7 @@ export function imageRoutes({ database, imageFolder }: ApiOptions): Route[] {
           const body: ImageResponse = { image };
           return { status: 201, body };
         } finally {
-          await rm(upload, { force: true });
+          await removeFile(upload);
           leave();
         }
       },

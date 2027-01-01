@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"; // prettier-ignore
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"; // prettier-ignore
+import { open as openFile } from "node:fs/promises";
 import { request, type ClientRequest } from "node:http";
 import { gzipSync, deflateSync } from "node:zlib";
 import path from "node:path";
@@ -11,6 +12,7 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { cleanFileName } from "../src/api/images.ts";
 import { openDatabase, type Database } from "../src/database.ts";
 import { cleanImages } from "../src/images/cleaning.ts";
+import { convertImage } from "../src/images/convert.ts";
 import { findPlayersImage, imageAnswer } from "../src/images/deliver.ts";
 import {
   createImage,
@@ -30,6 +32,7 @@ import {
   animatedWebp,
   COLORS,
   colorsAt,
+  jpegWithScans,
   phonePhoto,
   picture,
   pngChunk,
@@ -355,14 +358,14 @@ test.each<[string, () => Buffer | Promise<Buffer>]>([
 
 describe("too many pixels", () => {
   const LIMITS = {
-    map: { maxSide: 16_384, maxMegapixels: 100 },
+    map: { maxSide: 16_384, maxMegapixels: 50 },
     token: { maxSide: 16_384, maxMegapixels: 50 },
   };
 
   test.each<[ImageKind, number, number]>([
     ["map", 16_385, 1],
     ["map", 1, 16_385],
-    ["map", 10_001, 10_000],
+    ["map", 10_000, 5_001],
     ["map", 1_000_000, 1_000_000],
     ["map", 2 ** 31 - 1, 2 ** 31 - 1],
     ["token", 16_385, 10],
@@ -387,10 +390,10 @@ describe("too many pixels", () => {
     const server = await startWithCampaigns();
     const strip = await server.uploadWell(pngFile(16_384, 1));
     expect(strip).toMatchObject({ width: 16_384, height: 1 });
-    // A file of 100 kB with 100 megapixels inside.
-    const wide = pngFile(10_000, 10_000);
+    // A file of 50 kB with 50 megapixels inside.
+    const wide = pngFile(10_000, 5_000);
     expect(wide.length).toBeLessThan(200_000);
-    expect(await server.uploadWell(wide)).toMatchObject({ width: 10_000, height: 10_000 });
+    expect(await server.uploadWell(wide)).toMatchObject({ width: 10_000, height: 5_000 });
   }, 30_000);
 
   test("compressed data much larger than the image is not expanded", async () => {
@@ -418,6 +421,66 @@ describe("too many pixels", () => {
     expect(highest - before).toBeLessThan(200_000_000);
   }, 30_000);
 });
+
+test("a JPEG with too many scans is refused before decoding it", async () => {
+  const server = await startWithCampaigns();
+  // Empty or not, other data that looks like scans does not count.
+  const segment = Buffer.alloc(60_000, Buffer.from([0xff, 0xda]));
+  const extra = Buffer.concat([Buffer.from([0xff, 0xe1, 0xea, 0x62]), segment]);
+  const fine = jpegWithScans(300, 200, 100);
+  const padded = Buffer.concat([fine.subarray(0, 2), extra, fine.subarray(2), segment]);
+  for (const content of [fine, padded]) {
+    expect(await server.uploadWell(content)).toMatchObject({ width: 300, height: 200 });
+  }
+  const answer = await server.upload(jpegWithScans(300, 200, 101));
+  expect(answer.json()).toEqual({ error: { code: "damaged_image", params: {} } });
+  // Cut in every place where the count could read beyond the end.
+  hideLog();
+  for (let cut = 1; cut < 8; cut++) {
+    expect((await server.upload(fine.subarray(0, -cut))).status).toBeLessThan(500);
+    expect((await server.upload(padded.subarray(0, 2 + cut))).status).toBeLessThan(500);
+  }
+});
+
+test("users take turns, so that many files of one do not stop the others", async () => {
+  const folder = temporaryFolder();
+  const large = path.join(folder, "large");
+  const small = path.join(folder, "small");
+  writeFileSync(large, pngFile(2_000, 2_000));
+  writeFileSync(small, pngFile(9, 9));
+  const order: string[] = [];
+  const convert = (userId: string, file: string) =>
+    convertImage(file, "map", userId).then(() => order.push(userId));
+  await Promise.all([
+    convert("ada", large),
+    convert("ada", small),
+    convert("ada", small),
+    convert("bob", small),
+    convert("bob", small),
+    convert("eve", small),
+  ]);
+  expect(order).toEqual(["ada", "ada", "bob", "eve", "ada", "bob"]);
+});
+
+test("a map that would be huge once converted has less detail", async () => {
+  const [width, height] = [7_000, 6_000];
+  // The same noise in every row, each time from another point: a small PNG, but not a small JPEG.
+  const row = randomBytes(width * 3);
+  const noise = Buffer.alloc(row.length * height);
+  for (let y = 0; y < height; y++) {
+    const from = ((y * 7_919) % width) * 3;
+    row.copy(noise, y * row.length, from);
+    row.copy(noise, (y + 1) * row.length - from, 0, from);
+  }
+  const file = path.join(temporaryFolder(), "noise");
+  await sharp(noise, { raw: { width, height, channels: 3 } })
+    .png()
+    .toFile(file);
+  expect(statSync(file).size).toBeLessThan(20_000_000);
+  const conversion = await convertImage(file, "map", "ada");
+  expect(conversion).toMatchObject({ ok: true, width: 7_000, height: 6_000 });
+  expect(conversion.ok && conversion.data.length).toBeLessThan(50_000_000);
+}, 60_000);
 
 // Receiving
 
@@ -487,6 +550,22 @@ describe("receiving", () => {
       expectNothing(server);
     },
   );
+
+  test("who sends a file when the disk is full gets the answer, not a cut connection", async () => {
+    const server = await startWithCampaigns();
+    hideLog();
+    const handle = await openFile(path.join(server.dataDir, "lucerna.db"));
+    const prototype = Object.getPrototypeOf(handle) as typeof handle;
+    await handle.close();
+    const spy = vi.spyOn(prototype, "writeFile").mockRejectedValue(new Error("ENOSPC"));
+    onTestFinished(() => spy.mockRestore());
+    const headers = { "Content-Length": String(LIMIT), Connection: "keep-alive" };
+    const { sent, answer } = open(server, headers);
+    sent.end(Buffer.alloc(LIMIT));
+    await once(sent, "finish");
+    expect((await answer).status).toBe(500);
+    expectNothing(server);
+  });
 
   test("an interrupted upload leaves nothing", async () => {
     const server = await startWithCampaigns();
@@ -932,7 +1011,24 @@ describe("cleaning", () => {
     expect(findImage(database, ada.ref, id)).toBeUndefined();
   });
 
-  test("files left by a crash go after a day, and everything else stays", async () => {
+  test("a file that cannot be removed does not stop the deletion of its campaign", async () => {
+    const server = await startWithCampaigns();
+    const { ada } = server;
+    const images = [];
+    for (let i = 0; i < 3; i++) images.push(await server.uploadWell(pngFile(9, 9)));
+    // A folder cannot be removed as a file.
+    const stuck = server.fileOf(images[1]!);
+    rmSync(stuck);
+    mkdirSync(stuck);
+    const lines = hideLog();
+    const { sent, answer } = send(server.port, "DELETE", `/api/campaigns/${ada.ref.campaignId}`, ada.cookie); // prettier-ignore
+    sent.end();
+    expect((await answer).status).toBe(204);
+    expect(readdirSync(server.folder)).toEqual([images[1]!.id]);
+    expect(lines.join("")).toContain("was not removed");
+  });
+
+  test("files left by a crash go, and everything else stays", async () => {
     const server = await startWithCampaigns();
     const { database, folder, ada } = server;
     const { id } = await server.uploadWell(pngFile(9, 9));
@@ -950,7 +1046,8 @@ describe("cleaning", () => {
     const now = start + 10 * DAY;
     write(randomUUID(), old);
     write(`${randomUUID()}.upload`, old);
-    write(`${randomUUID()}.part`, old);
+    write(`${randomUUID()}.part`, now - DAY / 20);
+    write(`${randomUUID()}.upload`, start - DAY);
     const kept = [
       id,
       write(randomUUID(), now - DAY / 2),

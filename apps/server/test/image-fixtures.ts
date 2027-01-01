@@ -90,6 +90,58 @@ export async function animatedWebp(): Promise<Buffer> {
   return riffChunk("RIFF", content);
 }
 
+const jpegSegment = (marker: number, data: number[]) =>
+  Buffer.from([0xff, marker, (data.length + 2) >> 8, (data.length + 2) & 255, ...data]);
+
+/** From text with 0 and 1. The end is filled with 1, and a 0 follows each 0xff. */
+function jpegBits(bits: string): Buffer {
+  const bytes = bits.match(/.{1,8}/g) ?? [];
+  const values = bytes.map((byte) => parseInt(byte.padEnd(8, "1"), 2));
+  return Buffer.from(values.flatMap((value) => (value === 0xff ? [0xff, 0] : [value])));
+}
+
+/**
+ * A valid progressive JPEG, all gray, with up to 2,646 scans after the first: each has one bit of one
+ * coefficient of one color, so it is tiny but takes as long as the image is large.
+ */
+export function jpegWithScans(width: number, height: number, scans: number): Buffer {
+  const blocks = Math.ceil(width / 8) * Math.ceil(height / 8);
+  const [COLORS, BITS] = [[1, 2, 3], 14];
+  const oneCode = [1, ...Array<number>(15).fill(0)];
+  const twoCodes = [1, 1, ...Array<number>(14).fill(0)];
+
+  // "Nothing in the next blocks": for 2^14 blocks and more the code is 0, for one block it is 10.
+  const runs = blocks < 2 ** 14 ? 0 : Math.ceil(blocks / (2 ** 15 - 1));
+  const empty = Array.from({ length: runs }, (_, index) => {
+    const length = Math.floor(((index + 1) * blocks) / runs) - Math.floor((index * blocks) / runs);
+    return `0${(length - 2 ** 14).toString(2).padStart(14, "0")}`;
+  });
+  const nothing = jpegBits(runs > 0 ? empty.join("") : "10".repeat(blocks));
+
+  const parts: Buffer[] = [];
+  for (let bit = BITS - 1; bit >= 0; bit--) {
+    const before = bit === BITS - 1 ? 0 : bit + 1;
+    for (const color of COLORS) {
+      for (let place = 1; place < 64; place++) {
+        if (parts.length >= 2 * (scans - 1)) break;
+        const header = [1, color, 0, place, place, (before << 4) | bit];
+        parts.push(jpegSegment(0xda, header), nothing);
+      }
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0xff, 0xd8]),
+    jpegSegment(0xdb, [0, ...Array<number>(64).fill(1)]),
+    jpegSegment(0xc2, [8, height >> 8, height & 255, width >> 8, width & 255, 3, ...COLORS.flatMap((color) => [color, 0x11, 0])]), // prettier-ignore
+    jpegSegment(0xc4, [0x00, ...oneCode, 0]),
+    jpegSegment(0xc4, [0x10, ...twoCodes, 0xe0, 0x00]),
+    jpegSegment(0xda, [3, ...COLORS.flatMap((color) => [color, 0]), 0, 0, 0]),
+    jpegBits("0".repeat(blocks * 3)),
+    ...parts,
+    Buffer.from([0xff, 0xd9]),
+  ]);
+}
+
 /** A JPEG taken by a phone held upright: to be turned, and with the place where it was taken. */
 export const phonePhoto = (width: number, height: number) =>
   picture(width, height)
