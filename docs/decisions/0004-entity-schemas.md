@@ -60,8 +60,8 @@ same owner.
 creature sees is an OR and manual fog clears bits, while a list of polygons would grow at every step.
 Cells are measured in pixels of the image, so correcting the grid does not move them.
 
-**For the GM only.** A creature is hidden when its token on the scene shown is `hidden`. The players'
-view must leave out, or replace:
+**For the GM only.** A creature is hidden when its token on the scene shown is `hidden`, and a monster
+also when it has no token there. The players' view must leave out, or replace:
 
 | Where                               | What                                                                                                                                                         |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
