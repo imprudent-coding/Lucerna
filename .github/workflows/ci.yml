@@ -4,13 +4,15 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml runs these checks on the commit of a version tag.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  # Pushes to main get a group of their own, so only pull request runs are superseded.
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  # Other runs get a group of their own, so only pull request runs are superseded.
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -78,6 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: scripts/test-release-tags.sh
       - run: scripts/test-image.sh
 
   secrets:

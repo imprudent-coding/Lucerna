@@ -21,3 +21,4 @@
 Dockerfile
 .dockerignore
 compose.yaml
+compose.image.yaml
