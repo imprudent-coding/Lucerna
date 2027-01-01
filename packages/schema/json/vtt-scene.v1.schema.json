@@ -1,0 +1,439 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "vtt-scene"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "image": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        }
+      },
+      "required": ["width", "height"],
+      "additionalProperties": false,
+      "description": "Size of the analyzed image, in pixels."
+    },
+    "grid": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "offsetX": {
+          "default": 0,
+          "type": "number",
+          "minimum": -65536,
+          "maximum": 65536
+        },
+        "offsetY": {
+          "default": 0,
+          "type": "number",
+          "minimum": -65536,
+          "maximum": 65536
+        }
+      },
+      "required": ["size"],
+      "additionalProperties": false,
+      "description": "Square grid: side of a square and position of one of its corners, in pixels."
+    },
+    "walls": {
+      "default": [],
+      "maxItems": 5000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Unique in the whole file."
+          },
+          "note": {
+            "description": "Shown to the GM during review.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "points": {
+            "minItems": 2,
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "minimum": -65536,
+                  "maximum": 65536
+                },
+                {
+                  "type": "number",
+                  "minimum": -65536,
+                  "maximum": 65536
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Polyline, in pixels of the image."
+          }
+        },
+        "required": ["id", "points"],
+        "additionalProperties": false
+      }
+    },
+    "openings": {
+      "default": [],
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Unique in the whole file."
+              },
+              "note": {
+                "description": "Shown to the GM during review.",
+                "type": "string",
+                "maxLength": 2000
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "from": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "to": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "type": {
+                "type": "string",
+                "const": "door"
+              },
+              "state": {
+                "type": "string",
+                "enum": ["open", "closed"]
+              }
+            },
+            "required": ["id", "from", "to", "type", "state"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Unique in the whole file."
+              },
+              "note": {
+                "description": "Shown to the GM during review.",
+                "type": "string",
+                "maxLength": 2000
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "from": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "to": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "type": {
+                "type": "string",
+                "const": "secret_door"
+              },
+              "state": {
+                "default": "closed",
+                "type": "string",
+                "const": "closed"
+              }
+            },
+            "required": ["id", "from", "to", "type"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Unique in the whole file."
+              },
+              "note": {
+                "description": "Shown to the GM during review.",
+                "type": "string",
+                "maxLength": 2000
+              },
+              "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "from": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "to": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -65536,
+                    "maximum": 65536
+                  }
+                ],
+                "items": false,
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "type": {
+                "type": "string",
+                "const": "window"
+              }
+            },
+            "required": ["id", "from", "to", "type"],
+            "additionalProperties": false
+          }
+        ],
+        "description": "Replaces the stretch of wall between its two ends."
+      }
+    },
+    "lights": {
+      "default": [],
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Unique in the whole file."
+          },
+          "note": {
+            "description": "Shown to the GM during review.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "minimum": -65536,
+                "maximum": 65536
+              },
+              {
+                "type": "number",
+                "minimum": -65536,
+                "maximum": 65536
+              }
+            ],
+            "items": false,
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "bright": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Radius of bright light, in squares."
+          },
+          "dim": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Additional radius of dim light beyond the bright one, in squares."
+          },
+          "color": {
+            "default": "#ffffff",
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "required": ["id", "position", "bright", "dim"],
+        "additionalProperties": false
+      }
+    },
+    "zones": {
+      "default": [],
+      "maxItems": 1000,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Unique in the whole file."
+          },
+          "note": {
+            "description": "Shown to the GM during review.",
+            "type": "string",
+            "maxLength": 2000
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "indoor"
+          },
+          "polygon": {
+            "minItems": 3,
+            "maxItems": 5000,
+            "type": "array",
+            "items": {
+              "type": "array",
+              "prefixItems": [
+                {
+                  "type": "number",
+                  "minimum": -65536,
+                  "maximum": 65536
+                },
+                {
+                  "type": "number",
+                  "minimum": -65536,
+                  "maximum": 65536
+                }
+              ],
+              "items": false,
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "description": "Closed implicitly: the first point does not need to be repeated."
+          }
+        },
+        "required": ["id", "type", "polygon"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["format", "version", "image", "grid"],
+  "additionalProperties": false,
+  "title": "vtt-scene version 1"
+}

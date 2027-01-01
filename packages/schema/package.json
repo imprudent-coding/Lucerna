@@ -6,9 +6,14 @@
   "type": "module",
   "exports": "./src/index.ts",
   "scripts": {
-    "typecheck": "tsc -p . && tsc -p test"
+    "typecheck": "tsc -p . && tsc -p scripts && tsc -p test",
+    "generate": "node scripts/generate-json-schema.ts && prettier --write json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "ajv": "^8.21.0",
     "typescript": "catalog:"
   }
 }
