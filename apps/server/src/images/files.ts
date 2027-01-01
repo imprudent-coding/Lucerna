@@ -2,6 +2,7 @@ import { closeSync, fstatSync, mkdirSync, openSync } from "node:fs";
 import { open, rename, rm } from "node:fs/promises";
 import type { IncomingMessage } from "node:http";
 import path from "node:path";
+import { log } from "../log.ts";
 
 // All the images are in one folder. The name of a file is the id of its image, and nothing else is
 // ever in that place: what is being received or written has an extension.
@@ -13,8 +14,8 @@ export function openImageFolder(dataDir: string): string {
 }
 
 /**
- * Writes the body to a new file as it arrives. Returns false if it has more bytes than allowed: then the
- * rest is thrown away, so that a browser still sending it can read the answer.
+ * Writes the body to a new file as it arrives. Returns false if it has more bytes than allowed. Then, and
+ * when the disk fails, the rest is thrown away, so that a browser still sending it can read the answer.
  */
 export async function receiveFile(
   request: IncomingMessage,
@@ -22,10 +23,12 @@ export async function receiveFile(
   maxBytes: number,
 ): Promise<boolean> {
   const declared = Number(request.headers["content-length"] ?? 0);
-  const fits = declared <= maxBytes && (await writeBody(request, file, maxBytes));
-  // After the loop of `writeBody`, which would stop it again.
-  if (!fits) request.resume();
-  return fits;
+  try {
+    return declared <= maxBytes && (await writeBody(request, file, maxBytes));
+  } finally {
+    // After the loop of `writeBody`, which would stop it again. Node cuts who goes on for too long.
+    request.resume();
+  }
 }
 
 async function writeBody(
@@ -81,7 +84,16 @@ async function syncFolder(folder: string): Promise<void> {
 
 /** After their records: in the other order, a crash in between would lose images in use. */
 export async function removeImageFiles(folder: string, ids: readonly string[]): Promise<void> {
-  for (const id of ids) await rm(path.join(folder, id), { force: true });
+  for (const id of ids) await removeFile(path.join(folder, id));
+}
+
+/** A failure is only in the log: the cleaning will try again. */
+export async function removeFile(file: string): Promise<void> {
+  try {
+    await rm(file, { force: true });
+  } catch (error) {
+    log.error("The file of an image was not removed", { cause: String(error) });
+  }
 }
 
 /** Nothing if the file is missing. The caller closes it. */

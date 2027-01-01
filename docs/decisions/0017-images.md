@@ -31,19 +31,23 @@ server; ImageMagick would be a program to install in the image.
 `POST /api/campaigns/:id/images?kind=map&name=Mill%2033x20.png`, with the file as the body. `kind` is `map` or
 `token`. The body goes to the disk as it arrives. A raw body needs no library, unlike a multipart one.
 
-| `IMAGE_LIMITS` in `packages/schema` | Map          | Token       |
-| ----------------------------------- | ------------ | ----------- |
-| File                                | 50 MB        | 20 MB       |
-| Longest side                        | 16,384 px    | 16,384 px   |
-| Pixels                              | 100 millions | 50 millions |
+| `IMAGE_LIMITS` in `packages/schema` | Map         | Token       |
+| ----------------------------------- | ----------- | ----------- |
+| File                                | 50 MB       | 20 MB       |
+| Longest side                        | 16,384 px   | 16,384 px   |
+| Pixels                              | 50 millions | 50 millions |
 
 - **The size of the file** is checked before the first byte if the browser declares it, and while receiving.
   The rest of a refused file is read and thrown away: closing the connection would hide the error.
 - **The format** is read from the content. An animation is refused by looking for its marks, because
   the library would silently show its first frame.
 - **The pixels** are read from the header, before decoding.
+- **Slow files.** Each scan of a progressive JPEG goes over the whole image, even if it is empty: a valid file of
+  1 MB with 2,646 scans took a minute and a half, and nothing stops libvips once it has started. So scans are
+  counted before decoding, and a file with more than 100 is refused like a damaged one. Real ones have about ten.
+  For PNG and WebP the pixels are enough of a limit.
 - **A damaged file** is refused if something is missing. Small mistakes that every program accepts are not.
-- **One conversion at a time**, whatever arrives. At most 20 uploads can be in progress, 8 for each user;
+- **One conversion at a time**, whatever arrives. Users take turns, one file each. At most 20 uploads can be in progress, 8 for each user;
   beyond that the answer is `too_many_attempts`. The page should send its files one after the other.
 
 ### What is served
@@ -66,7 +70,8 @@ pixels, with textures, a grid and red lines 2 pixels wide. PSNR is the distance 
 
 WebP always halves the resolution of colors, which spoils thin colored lines, and its side stops at 16,383
 pixels. The JPEG is written without optimizing its tables: it is 5% larger, but optimizing them
-would keep the whole image in memory (310 MB). The transparent parts of a map take the background color of the interface.
+would keep the whole image in memory (310 MB). A map that would still take more than 50 MB, such as pure noise, is made again with quality 60 and
+4:2:0. The transparent parts of a map take the background color of the interface.
 
 **Token images are WebP**, quality 90, with transparency, and at most 512 pixels on the longer side: the size
 of the picture that the map view makes (note 0011).
@@ -83,12 +88,13 @@ file being written has an extension. The table `images` has the record, with the
 file had: one line of at most 255 characters, without folders or invisible characters, used only as a label.
 
 - **Saving:** the file is written, synced and renamed, then the record is saved. **Deleting:** first the record,
-  then the file. So a crash at any point leaves at most a file without a record, never the opposite.
-- **Unused images.** When the server starts and every 6 hours, it marks the images whose id is written nowhere
+  then the file. If a file cannot be removed the answer is still a success, and the cleaning tries again. So a crash at any point leaves at most a file without a record, never the opposite.
+- **Unused images.** When the server starts and every hour, it marks the images whose id is written nowhere
   in their campaign, and deletes those marked for 24 hours. So an upload can wait to be used, and an undo can
   bring an image back. Looking for the id in the text, and not in a list of fields as note 0012 foresaw, also
   works for damaged entities and for fields added later.
-- **Files without a record** go after 24 hours. Files that are older than the database stay: they belong to
+- **Files without a record** go after 24 hours, and those still being received or written after one: no upload
+  takes so long, even on another server using the same folder. Images that are older than the database stay: they belong to
   another one, which may come back from a backup.
 - **Backups** work as in note 0009, because everything is in the same folder.
 
@@ -116,13 +122,15 @@ image opened as a page do nothing.
 
 On Node 22, x64. The server alone takes 87 MB.
 
-| Upload                                           | Time         | Highest memory |
-| ------------------------------------------------ | ------------ | -------------- |
-| PNG of 6600 × 4000                               | 0.3 s        | 132 MB         |
-| The same as a progressive JPEG                   | 0.5 s        | 316 MB         |
-| Four of the PNG together                         | 0.9 s in all | 220 MB         |
-| Four of the progressive JPEG together            | 1.9 s in all | 381 MB         |
-| Progressive JPEG of 100 megapixels, to be turned | 2.5 s        | 1,054 MB       |
+| Upload                                                                      | Time         | Highest memory |
+| --------------------------------------------------------------------------- | ------------ | -------------- |
+| PNG of 6600 × 4000                                                          | 0.3 s        | 132 MB         |
+| The same as a progressive JPEG                                              | 0.5 s        | 316 MB         |
+| Four of the PNG together                                                    | 0.9 s in all | 220 MB         |
+| Four of the progressive JPEG together                                       | 1.9 s in all | 381 MB         |
+| Progressive JPEG of 50 megapixels, to be turned                             | 1.7 s        | 579 MB         |
+| Progressive JPEG of 50 megapixels with 100 scans                            | 1.0 s        | 428 MB         |
+| Interlaced PNG of 50 megapixels with transparency and 16 bits, to be turned | 3.9 s        | 795 MB         |
 
 Progressive and interlaced files, WebP and photos to be turned must be in memory as a whole. Lowering `megapixels`
 lowers the last number. The server answers other requests in the meantime.

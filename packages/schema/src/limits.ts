@@ -7,7 +7,7 @@
 export const MAX_IMAGE_SIDE = 65_536;
 /** What can be uploaded, before the server converts it. 1 MB is 1,000,000 bytes, as for a megapixel. */
 export const IMAGE_LIMITS = {
-  map: { megabytes: 50, side: 16_384, megapixels: 100 },
+  map: { megabytes: 50, side: 16_384, megapixels: 50 },
   token: { megabytes: 20, side: 16_384, megapixels: 50 },
 } as const;
 /** No system allows a longer name. */

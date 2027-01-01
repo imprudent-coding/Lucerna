@@ -1,18 +1,20 @@
-import { readdir, rm, stat } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Database } from "../database.ts";
 import { log } from "../log.ts";
 import { listImageIds, releaseUnusedImages } from "../storage/index.ts";
-import { removeImageFiles } from "./files.ts";
+import { removeFile, removeImageFiles } from "./files.ts";
 
-const EVERY_MS = 6 * 60 * 60 * 1000;
-/** Much longer than an upload, whose file has no record yet. */
-const LEFTOVER_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+/** For a file without a record. A record could be missing for a mistake, such as an old backup. */
+const LEFTOVER_MS = 24 * HOUR_MS;
+/** For a file being received or written: much longer than an upload can take. */
+const UNFINISHED_MS = HOUR_MS;
 
 /** The names that this server gives. Any other file is not its own. */
 const OWN_NAME = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(\.upload|\.part)?$/;
 
-/** Cleans now and then every few hours. Returns what stops it. */
+/** Cleans now and then every hour. Returns what stops it. */
 export function startCleaning(database: Database, folder: string): () => void {
   const run = () => {
     cleanImages(database, folder).catch((error: unknown) =>
@@ -20,7 +22,7 @@ export function startCleaning(database: Database, folder: string): () => void {
     );
   };
   run();
-  const timer = setInterval(run, EVERY_MS);
+  const timer = setInterval(run, HOUR_MS);
   timer.unref();
   return () => clearInterval(timer);
 }
@@ -46,9 +48,12 @@ export async function cleanImages(
     if (id === "" || (extension === undefined && known.has(id))) continue;
     const file = path.join(folder, name);
     const info = await stat(file).catch(() => undefined);
-    // Files older than the database belong to another one, which may come back from a backup.
-    if (!info || now - info.mtimeMs < LEFTOVER_MS || !(info.mtimeMs > firstStart)) continue;
-    await rm(file, { force: true });
+    if (!info) continue;
+    const isFinished = extension === undefined;
+    if (now - info.mtimeMs < (isFinished ? LEFTOVER_MS : UNFINISHED_MS)) continue;
+    // Images older than the database belong to another one, which may come back from a backup.
+    if (isFinished && !(info.mtimeMs > firstStart)) continue;
+    await removeFile(file);
     leftovers++;
   }
   if (released.length + leftovers > 0) {
