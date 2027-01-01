@@ -33,6 +33,7 @@ test.each([
   ["packages/engine/src/index.ts", `import "@lucerna/server";`, "packageToApp"],
   ["packages/engine/src/index.ts", `import "../../../apps/web/src/App.tsx";`, "packageToApp"],
   ["packages/schema/test/a.test.ts", `import "@lucerna/web";`, "packageToApp"],
+  ["packages/table/src/index.ts", `import "@lucerna/server";`, "packageToApp"],
   ["packages/schema/src/index.ts", `import "@lucerna/engine";`, "schemaToEngine"],
   ["packages/schema/src/index.ts", `import "../../engine/src/index.ts";`, "schemaToEngine"],
 ])("%s rejects %s", async (file, code, expected) => {
@@ -44,6 +45,7 @@ test.each([
   ["apps/web/src/App.tsx", `import "@lucerna/schema"; import "@lucerna/engine";`],
   ["apps/server/src/main.ts", `import "@lucerna/schema"; import "@lucerna/engine";`],
   ["packages/engine/src/index.ts", `import "@lucerna/schema"; import "./light.ts";`],
+  ["packages/table/src/index.ts", `import "@lucerna/schema";`],
   ["packages/schema/src/index.ts", `import "./scene.ts";`],
 ])("%s accepts %s", async (file, code) => {
   expect(await lint(file, code)).toEqual([]);

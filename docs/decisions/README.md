@@ -17,3 +17,5 @@ One note for each relevant choice: context, decision, consequences.
 - [0008: Map rendering](0008-map-rendering.md): drawing the map, light and sight with PixiJS.
 - [0009: Server foundation](0009-server-foundation.md): HTTP, WebSocket, database and backups.
 - [0010: Docker image](0010-docker-image.md): the container, its data and its limits.
+- [0013: Table logic](0013-table-logic.md): how a command changes the state, new ids, and the files
+  that the players' screen can load.
