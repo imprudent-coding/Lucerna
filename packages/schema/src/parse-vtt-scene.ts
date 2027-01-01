@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { cut, ErrorList, type Path, type SceneError } from "./errors.ts";
-import { lightSchema, openingSchema, wallSchema, zoneSchema, type Point } from "./geometry.ts";
+import {
+  isInsideImage,
+  lightSchema,
+  locatePoints,
+  openingSchema,
+  wallSchema,
+  zoneSchema,
+  type LocatedPoint,
+} from "./geometry.ts";
 import {
   MAX_LIGHTS,
   MAX_OPENINGS,
@@ -46,6 +54,15 @@ const headerSchema = vttSceneSchema.extend({
 
 /** Reads a `vtt-scene` file, already decoded from JSON. It never throws on bad input. */
 export function parseVttScene(input: unknown): ParseResult {
+  const result = readVttScene(input);
+  return result.ok ? { ...result, review: findReviewItems(result.scene) } : result;
+}
+
+export type ReadResult =
+  { ok: true; scene: VttScene } | { ok: false; errors: SceneError[]; truncated: boolean };
+
+/** All the validation of `parseVttScene`, without the review. */
+export function readVttScene(input: unknown): ReadResult {
   const errors = new ErrorList();
 
   if (!isObject(input)) {
@@ -69,26 +86,15 @@ export function parseVttScene(input: unknown): ParseResult {
   if (!header.success) errors.addIssues(header.error.issues, input, []);
 
   const reader = new ElementReader(input, errors);
-  const walls = reader.read("walls", wallSchema, MAX_WALLS, (wall) => listPoints("points", wall));
-  const openings = reader.read("openings", openingSchema, MAX_OPENINGS, ({ from, to }) => [
-    [["from"], from],
-    [["to"], to],
-  ]);
-  const lights = reader.read("lights", lightSchema, MAX_LIGHTS, ({ position }) => [
-    [["position"], position],
-  ]);
-  const zones = reader.read("zones", zoneSchema, MAX_ZONES, (zone) => listPoints("polygon", zone));
+  const walls = reader.read("walls", wallSchema, MAX_WALLS);
+  const openings = reader.read("openings", openingSchema, MAX_OPENINGS);
+  const lights = reader.read("lights", lightSchema, MAX_LIGHTS);
+  const zones = reader.read("zones", zoneSchema, MAX_ZONES);
 
   if (!header.success || !errors.empty) return errors.result();
 
   const scene: VttScene = { ...header.data, walls, openings, lights, zones };
-  return { ok: true, scene, review: findReviewItems(scene) };
-}
-
-type LocatedPoint = [path: Path, point: Point];
-
-function listPoints<Key extends string>(key: Key, element: Record<Key, Point[]>): LocatedPoint[] {
-  return element[key].map((point, index) => [[key, index], point]);
+  return { ok: true, scene };
 }
 
 class ElementReader {
@@ -105,11 +111,10 @@ class ElementReader {
   }
 
   /** Returns the valid elements of a list. Sizes are checked first, to bound the work. */
-  read<Element>(
+  read<Element extends Parameters<typeof locatePoints>[0]>(
     list: "walls" | "openings" | "lights" | "zones",
     schema: z.ZodType<Element>,
     max: number,
-    pointsOf: (element: Element) => LocatedPoint[],
   ): Element[] {
     const raw = this.#input[list];
     const elements: Element[] = [];
@@ -131,7 +136,7 @@ class ElementReader {
 
       const result = schema.safeParse(item);
       if (result.success) {
-        this.#checkInsideImage(pointsOf(result.data), path);
+        this.#checkInsideImage(locatePoints(result.data), path);
         elements.push(result.data);
       } else {
         this.#errors.addIssues(result.error.issues, item, path);
@@ -176,9 +181,9 @@ class ElementReader {
   #checkInsideImage(points: LocatedPoint[], path: Path): void {
     if (!this.#image) return;
     const { width, height } = this.#image;
-    for (const [inner, [x, y]] of points) {
+    for (const [inner, point] of points) {
       if (this.#errors.full) return;
-      if (x < 0 || y < 0 || x > width || y > height) {
+      if (!isInsideImage(point, this.#image)) {
         this.#errors.add("point_outside_image", [...path, ...inner], { width, height });
       }
     }

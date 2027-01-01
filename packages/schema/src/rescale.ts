@@ -1,18 +1,18 @@
-import { ErrorList, type SceneError } from "./errors.ts";
+import { ErrorList } from "./errors.ts";
 import type { Point } from "./geometry.ts";
-import { gridSchema } from "./grid.ts";
+import { readVttScene, type ReadResult } from "./parse-vtt-scene.ts";
 import { imageSizeSchema, type ImageSize, type VttScene } from "./vtt-scene.ts";
 
 /** Accepted relative difference between the two aspect ratios, due to rounding to whole pixels. */
 export const ASPECT_RATIO_TOLERANCE = 0.01;
 
-export type RescaleResult =
-  { ok: true; scene: VttScene } | { ok: false; errors: SceneError[]; truncated: boolean };
+export type RescaleResult = ReadResult;
 
 /**
  * Moves a scene from the analyzed image to the real one. Radii are in squares and do not change.
  * Each axis has its own factor, so that the edges of the two images match exactly; the grid stays
- * square and uses their mean.
+ * square and uses their mean. The result is validated, because in a much smaller image a grid or a
+ * zone can become too small.
  */
 export function rescaleScene(scene: VttScene, size: ImageSize): RescaleResult {
   const errors = new ErrorList();
@@ -40,32 +40,22 @@ export function rescaleScene(scene: VttScene, size: ImageSize): RescaleResult {
   const scaleY = (y: number) => (y * height) / expected.height;
   const scalePoint = ([x, y]: Point): Point => [scaleX(x), scaleY(y)];
 
-  const scaledGrid = {
-    ...scene.grid,
-    size: (scaleX(scene.grid.size) + scaleY(scene.grid.size)) / 2,
-    offsetX: scaleX(scene.grid.offsetX),
-    offsetY: scaleY(scene.grid.offsetY),
-  };
-  const grid = gridSchema.safeParse(scaledGrid);
-  if (!grid.success) {
-    errors.addIssues(grid.error.issues, scaledGrid, ["grid"]);
-    return errors.result();
-  }
-
-  return {
-    ok: true,
-    scene: {
-      ...scene,
-      image: image.data,
-      grid: grid.data,
-      walls: scene.walls.map((wall) => ({ ...wall, points: wall.points.map(scalePoint) })),
-      openings: scene.openings.map((opening) => ({
-        ...opening,
-        from: scalePoint(opening.from),
-        to: scalePoint(opening.to),
-      })),
-      lights: scene.lights.map((light) => ({ ...light, position: scalePoint(light.position) })),
-      zones: scene.zones.map((zone) => ({ ...zone, polygon: zone.polygon.map(scalePoint) })),
+  return readVttScene({
+    ...scene,
+    image: image.data,
+    grid: {
+      ...scene.grid,
+      size: (scaleX(scene.grid.size) + scaleY(scene.grid.size)) / 2,
+      offsetX: scaleX(scene.grid.offsetX),
+      offsetY: scaleY(scene.grid.offsetY),
     },
-  };
+    walls: scene.walls.map((wall) => ({ ...wall, points: wall.points.map(scalePoint) })),
+    openings: scene.openings.map((opening) => ({
+      ...opening,
+      from: scalePoint(opening.from),
+      to: scalePoint(opening.to),
+    })),
+    lights: scene.lights.map((light) => ({ ...light, position: scalePoint(light.position) })),
+    zones: scene.zones.map((zone) => ({ ...zone, polygon: zone.polygon.map(scalePoint) })),
+  });
 }

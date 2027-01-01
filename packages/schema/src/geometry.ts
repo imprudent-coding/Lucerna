@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { colorSchema } from "./common.ts";
+import type { Path } from "./errors.ts";
 import {
   MAX_COORDINATE,
   MAX_ID_LENGTH,
@@ -6,8 +8,6 @@ import {
   MAX_NOTE_LENGTH,
   MAX_POINTS,
 } from "./limits.ts";
-
-// A custom `error` in these schemas is the error code that parseVttScene reports.
 
 const coordinateSchema = z.number().min(-MAX_COORDINATE).max(MAX_COORDINATE);
 
@@ -19,7 +19,7 @@ export function samePoint(a: Point, b: Point): boolean {
   return a[0] === b[0] && a[1] === b[1];
 }
 
-/** Smallest area of a zone, in square pixels: it absorbs the rounding of collinear points. */
+/** Smallest extent of a zone, in square pixels: it absorbs the rounding of collinear points. */
 export const MIN_ZONE_AREA = 0.01;
 
 function polygonArea(polygon: Point[]): number {
@@ -34,6 +34,21 @@ function polygonArea(polygon: Point[]): number {
     previous = point;
   }
   return Math.abs(doubled) / 2;
+}
+
+/**
+ * Tells whether all the points are on a line. The area is not enough, because the parts of a
+ * polygon that crosses itself can cancel out: one triangle as large as the limit is accepted too.
+ */
+function isCollinear(polygon: Point[]): boolean {
+  const [x, y] = polygon[0] ?? [0, 0];
+  const offsets = polygon.map((point): Point => [point[0] - x, point[1] - y]);
+  let far: Point = [0, 0];
+  for (const offset of offsets) if (Math.hypot(...offset) > Math.hypot(...far)) far = offset;
+  return (
+    polygonArea(polygon) < MIN_ZONE_AREA &&
+    offsets.every(([dx, dy]) => Math.abs(far[0] * dy - far[1] * dx) / 2 < MIN_ZONE_AREA)
+  );
 }
 
 /** Fields shared by every element of a scene. */
@@ -88,10 +103,7 @@ export const lightSchema = z.strictObject({
   position: pointSchema,
   bright: radiusSchema.describe("Radius of bright light, in squares."),
   dim: radiusSchema.describe("Additional radius of dim light beyond the bright one, in squares."),
-  color: z
-    .string()
-    .regex(/^#[0-9a-fA-F]{6}$/, { error: "bad_color" })
-    .default("#ffffff"),
+  color: colorSchema.default("#ffffff"),
 });
 export type Light = z.infer<typeof lightSchema>;
 
@@ -102,10 +114,28 @@ export const zoneSchema = z.strictObject({
     .array(pointSchema)
     .min(3, { error: "degenerate_geometry", abort: true })
     .max(MAX_POINTS, { abort: true })
-    .refine((polygon) => polygonArea(polygon) >= MIN_ZONE_AREA, { error: "degenerate_geometry" })
+    .refine((polygon) => !isCollinear(polygon), { error: "degenerate_geometry" })
     .describe("Closed implicitly: the first point does not need to be repeated."),
 });
 export type Zone = z.infer<typeof zoneSchema>;
+
+export type LocatedPoint = [path: Path, point: Point];
+
+/** The points of an element, each with its path inside it. */
+export function locatePoints(element: Wall | Opening | Light | Zone): LocatedPoint[] {
+  if ("points" in element) return element.points.map((point, i) => [["points", i], point]);
+  if ("polygon" in element) return element.polygon.map((point, i) => [["polygon", i], point]);
+  if ("position" in element) return [[["position"], element.position]];
+  return [
+    [["from"], element.from],
+    [["to"], element.to],
+  ];
+}
+
+/** The edges of the image are inside. */
+export function isInsideImage([x, y]: Point, image: { width: number; height: number }): boolean {
+  return x >= 0 && y >= 0 && x <= image.width && y <= image.height;
+}
 
 /** Light outdoors. It belongs to the scene and is not part of the import file. */
 export const ambientLightSchema = z.enum(["day", "twilight", "night"]);

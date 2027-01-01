@@ -23,3 +23,38 @@ export const MAX_TOTAL_POINTS = 50_000;
 
 export const MAX_ID_LENGTH = 100;
 export const MAX_NOTE_LENGTH = 2_000;
+
+export const MAX_NAME_LENGTH = 100;
+export const MAX_GM_NOTES_LENGTH = 20_000;
+/** Text of a quick card or of a tip. */
+export const MAX_TEXT_LENGTH = 2_000;
+export const MAX_LINK_LENGTH = 2_000;
+export const MAX_PASSWORD_HASH_LENGTH = 500;
+
+/** Largest speed, darkvision range or effect size, in squares. */
+export const MAX_DISTANCE = MAX_LIGHT_RADIUS;
+/** Smallest side of an effect, in squares. */
+export const MIN_EFFECT_SIZE = 0.5;
+/** Sides of a token, in squares. */
+export const MIN_TOKEN_SIZE = 0.25;
+export const MAX_TOKEN_SIZE = 100;
+/** Largest round number, and longest duration in rounds. */
+export const MAX_ROUNDS = 100_000;
+
+export const MAX_HIT_POINTS = 100_000;
+export const MAX_ARMOR_CLASS = 100;
+/** Largest absolute value of an initiative bonus or result. */
+export const MAX_INITIATIVE = 1_000;
+export const MAX_EXHAUSTION = 6;
+export const MAX_DEATH_SAVES = 3;
+export const MAX_USES = 1_000;
+
+export const MAX_TIPS = 1_000;
+export const MAX_APPEARANCES = 100;
+export const MAX_QUICK_CARDS = 200;
+export const MAX_MARKERS = 100;
+export const MAX_EFFECTS = 500;
+export const MAX_CONTROLLERS = 100;
+export const MAX_COMBATANTS = 500;
+/** Cells of the exploration mask of one scene: 128 KiB, one bit each. */
+export const MAX_EXPLORATION_CELLS = 1_048_576;

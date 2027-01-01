@@ -7,7 +7,8 @@ import { MAX_IMAGE_SIDE, MAX_LIGHTS, MAX_OPENINGS, MAX_WALLS, MAX_ZONES } from "
 export const SCENE_FORMAT = "vtt-scene";
 export const SCENE_VERSION = 1;
 
-const sideSchema = z.int().min(1).max(MAX_IMAGE_SIDE);
+// Aborting keeps the points from being checked against a size that is not valid.
+const sideSchema = z.int().min(1, { abort: true }).max(MAX_IMAGE_SIDE, { abort: true });
 
 export const imageSizeSchema = z
   .strictObject({ width: sideSchema, height: sideSchema })
