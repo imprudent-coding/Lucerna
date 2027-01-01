@@ -7,12 +7,17 @@ map in minutes, with light and vision computed from the walls.
 > have security flaws and it is not meant to be exposed to the internet. Run it only on a network
 > you trust.
 
+## Preview
+
+https://imprudent-coding.github.io/Lucerna/ shows, without installing anything, a generated map with
+tokens to move and the light and vision demo.
+
 ## Status
 
 Early. You cannot play with it yet: there are no accounts, campaigns, map uploads or table.
 
 What exists: the data schemas and the client-server message contract, the light and vision engine
-with a demo page, an interface shell in English and Italian, a server with a health endpoint and a
+with a demo page, a map view with tokens that only the preview uses, an interface shell in English and Italian, a server with a health endpoint and a
 WebSocket handshake, and a Docker image. Smoothness of the demo with a graphics card has not been
 measured. The [specification](docs/SPEC.md) describes what is planned.
 

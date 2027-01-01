@@ -9,6 +9,8 @@
     "typecheck": "tsc -p . && tsc -p src && tsc -p scripts && tsc -p test",
     "i18n:check": "node scripts/i18n-check.ts",
     "build": "vite build",
+    "dev:preview": "vite --config vite.preview.config.ts",
+    "build:preview": "vite build --config vite.preview.config.ts",
     "measure:demo": "vite build && node scripts/measure-demo.ts"
   },
   "dependencies": {

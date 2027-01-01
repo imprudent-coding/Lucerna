@@ -22,5 +22,6 @@ One note for each relevant choice: context, decision, consequences.
   ownership.
 - [0013: Table logic](0013-table-logic.md): how a command changes the state, new ids, and the files
   that the players' screen can load.
+- [0014: Public preview](0014-public-preview.md): its entry, addresses and publication on GitHub Pages.
 - [0016: Application shell](0016-application-shell.md): the interface to the backend, addresses, and how
   to add a tool or a panel.

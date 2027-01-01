@@ -143,6 +143,30 @@
       "empty": "Trascina una pedina per misurare."
     }
   },
+  "preview": {
+    "notice": "Questa è un'anteprima. Funziona solo nel tuo browser e le modifiche non vengono salvate.",
+    "intro": "Questa anteprima mostra le parti già pronte. La mappa è generata e nulla viene inviato a un server.",
+    "demoSummary": "Ciò che vede ogni personaggio, calcolato in base a muri, porte e luci.",
+    "map": {
+      "title": "Mappa con pedine",
+      "summary": "Sposta le pedine su una mappa con griglia, ingrandisci ed esplora.",
+      "help": "Trascina una pedina per spostarla, o la mappa per esplorarla. Usa la rotellina per lo zoom.",
+      "tokens": "Pedine",
+      "tokensHelp": "Seleziona una pedina, poi spostala di una casella con i tasti freccia. Quando la mappa è attiva da tastiera, i tasti freccia spostano la vista.",
+      "position": "{{name}}: colonna {{column, number}}, riga {{row, number}}",
+      "view": "Vista",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "fit": "Mappa intera"
+    },
+    "tokens": {
+      "fighter": "Guerriero",
+      "wizard": "Mago",
+      "cleric": "Chierico",
+      "rogue": "Ladro",
+      "ogre": "Ogre"
+    }
+  },
   "errors": {
     "not_an_object": "Il file non contiene un oggetto JSON.",
     "wrong_format": "Formato errato. Previsto: {{expected}}.",
