@@ -13,6 +13,8 @@ const SMALLER_QUALITY = 60;
 const BACKGROUND = "#15120f";
 /** Parts of a PNG read before its pixels. A real file has a few. */
 const MAX_PNG_CHUNKS = 1_000;
+/** Those that can be compressed: each one can expand to 8 MB, even if it is thrown away. */
+const MAX_PNG_TEXTS = 50;
 /** A progressive JPEG has about ten. Each one goes over the whole image, even if it is empty. */
 const MAX_JPEG_SCANS = 100;
 /** A map that is larger than this once converted is made again with less detail. */
@@ -132,10 +134,12 @@ async function recognize(file: string): Promise<"still" | "animated" | "slow" | 
     if (!text.startsWith("\x89PNG\r\n\x1a\n")) return "unknown";
 
     let position = 8;
+    let texts = 0;
     for (let count = 0; count < MAX_PNG_CHUNKS; count++) {
       const chunk = await readAt(handle, position, 8);
       const type = chunk.toString("latin1", 4);
       if (type === "acTL") return "animated";
+      if ((type === "zTXt" || type === "iTXt") && ++texts > MAX_PNG_TEXTS) return "slow";
       // What comes after the first pixels does not make an animation. A cut file is refused later.
       if (type === "IDAT" || chunk.length < 8) return "still";
       position += 12 + chunk.readUInt32BE(0);
@@ -165,8 +169,9 @@ async function hasTooManyScans(handle: FileHandle): Promise<boolean> {
       if (marker === END_OF_IMAGE) return false;
       if (marker === START_OF_SCAN && ++scans > MAX_JPEG_SCANS) return true;
       if (marker === 0xff) at += 1;
-      // Inside the pixels: a plain 0xff, or a marker without a length.
-      else if (marker <= 0x01 || (marker >= 0xd0 && marker <= 0xd8)) at += 2;
+      // Inside the pixels: a plain 0xff, or a marker without a length. Of those below 0xc0, which do not
+      // exist, libjpeg drops only these two bytes and reads on.
+      else if (marker < 0xc0 || (marker >= 0xd0 && marker <= 0xd8)) at += 2;
       else at += 2 + bytes.readUInt16BE(at + 2);
     }
     position += at;
