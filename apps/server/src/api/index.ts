@@ -11,6 +11,7 @@ import { accountRoutes } from "./accounts.ts";
 import { campaignRoutes } from "./campaigns.ts";
 import { readSessionToken } from "./cookies.ts";
 import { imageRoutes } from "./images.ts";
+import { playersLinkRoutes } from "./players-links.ts";
 import {
   Problem,
   problem,
@@ -30,6 +31,7 @@ export const createRoutes = (options: ApiOptions): Route[] => [
   ...userRoutes(options),
   ...campaignRoutes(options),
   ...imageRoutes(options),
+  ...playersLinkRoutes(options),
 ];
 
 export function createApi(options: ApiOptions): RequestListener {

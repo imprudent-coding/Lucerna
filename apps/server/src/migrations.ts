@@ -133,4 +133,15 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX images_by_campaign ON images (campaign_id);
     `,
   },
+  {
+    // See docs/decisions/0019-players-link.md. Not in the data of the campaign, which the screens receive.
+    name: "players_links",
+    sql: `
+      CREATE TABLE players_links (
+        campaign_id TEXT NOT NULL PRIMARY KEY REFERENCES campaigns (id) ON DELETE CASCADE,
+        id TEXT NOT NULL UNIQUE,
+        key TEXT NOT NULL UNIQUE
+      ) STRICT;
+    `,
+  },
 ];

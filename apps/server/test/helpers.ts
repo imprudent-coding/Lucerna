@@ -8,7 +8,7 @@ import { onTestFinished } from "vitest";
 import { WebSocket, type RawData } from "ws";
 import { openDatabase } from "../src/database.ts";
 import { startServer, type RunningServer } from "../src/server.ts";
-import type { FindPlayersCampaign, SocketLimits } from "../src/socket.ts";
+import type { SocketLimits } from "../src/socket.ts";
 import { createLogin, createUser } from "../src/storage/index.ts";
 import { loadWebFiles } from "../src/web-files.ts";
 
@@ -41,7 +41,6 @@ export async function start(
     setupCode?: string;
     trustedProxies?: string[];
     limits?: Partial<SocketLimits>;
-    findPlayersCampaign?: FindPlayersCampaign;
   } = {},
 ): Promise<RunningServer> {
   const {
@@ -50,7 +49,6 @@ export async function start(
     trustedProxies = [],
     setupCode,
     limits = {},
-    findPlayersCampaign = () => undefined,
   } = options;
   const config = {
     host: "127.0.0.1",
@@ -60,10 +58,7 @@ export async function start(
     setupCode,
     trustedProxies,
   };
-  const server = await startServer(config, loadWebFiles(webFolder()), {
-    limits,
-    findPlayersCampaign,
-  });
+  const server = await startServer(config, loadWebFiles(webFolder()), { limits });
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= server.close());
   onTestFinished(close);
@@ -120,7 +115,7 @@ export interface Client {
   texts: string[];
 }
 
-/** Resolves when the socket is open. Without a cookie the server refuses it. Rejects with the status if the server refuses it. */
+/** Resolves when the socket is open. Rejects with the status if the server refuses it. */
 export function open(
   port: number,
   {

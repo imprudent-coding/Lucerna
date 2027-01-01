@@ -2,6 +2,9 @@ import { z } from "zod";
 import { idSchema } from "./common.ts";
 import { MAX_PLAYERS_KEY_LENGTH } from "./limits.ts";
 
+/** The secret part of the link of a players' screen. */
+export const playersKeySchema = z.string().min(1).max(MAX_PLAYERS_KEY_LENGTH);
+
 /**
  * The second message of every client, after the hello: which table it wants. It decides what kind of
  * screen the connection is for, until it closes.
@@ -9,11 +12,8 @@ import { MAX_PLAYERS_KEY_LENGTH } from "./limits.ts";
 const openingSchema = z.discriminatedUnion("type", [
   /** For the GM who owns the campaign. */
   z.strictObject({ type: z.literal("open_table"), campaignId: idSchema }),
-  /** For the players' screen. The key is the secret part of its link. */
-  z.strictObject({
-    type: z.literal("open_players_screen"),
-    key: z.string().min(1).max(MAX_PLAYERS_KEY_LENGTH),
-  }),
+  /** For the players' screen. */
+  z.strictObject({ type: z.literal("open_players_screen"), key: playersKeySchema }),
 ]);
 export type TableOpening = z.infer<typeof openingSchema>;
 

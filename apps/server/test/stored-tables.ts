@@ -1,6 +1,9 @@
+import { writeFileSync } from "node:fs";
+import path from "node:path";
 import { tableStateSchema, type TableState } from "@lucerna/schema";
 import { IMAGES, tableState } from "../../../packages/table/test/fixtures.ts";
 import type { Database } from "../src/database.ts";
+import { openImageFolder } from "../src/images/files.ts";
 import {
   createCampaign,
   createImage,
@@ -26,7 +29,7 @@ export const refOf = ({ campaign }: TableState): CampaignRef => ({
   campaignId: campaign.id,
 });
 
-/** Stores the whole table, with its owner and its images, and signs the owner in. Returns the cookie. */
+/** Stores the whole table, with its owner, its images and its link, and signs the owner in. Returns the cookie. */
 export function storeTable(database: Database, state: TableState, imagePrefix = ""): string {
   const ref = refOf(state);
   const { campaign, session, scenes, creatures, monsterTemplates, tokens, explorations } = state;
@@ -42,8 +45,20 @@ export function storeTable(database: Database, state: TableState, imagePrefix = 
   }
   const all = { campaign, session, scenes, creatures, monsterTemplates, tokens, explorations };
   saveChanges(database, ref, 0, all);
+  database
+    .prepare("INSERT INTO players_links (campaign_id, id, key) VALUES (?, ?, ?)")
+    .run(ref.campaignId, `link-of-${id}`, `players-of-${id}`);
   return `lucerna_session=${createLogin(database, id)}`;
 }
 
-/** The key that the tests use for the players' screen of Ada's campaign. */
-export const PLAYERS_KEY = "ada-players";
+/** Files for the images of `storeTable`. What is in each one names it. */
+export function storeFiles(dataDir: string, prefix = ""): void {
+  const folder = openImageFolder(dataDir);
+  for (const name of Object.keys(IMAGES)) {
+    writeFileSync(path.join(folder, prefix + name), `image ${prefix}${name}`);
+  }
+}
+
+/** The key of the players' screen of Ada's campaign, and that of Bob's. Those of the server are random. */
+export const PLAYERS_KEY = "players-of-u1";
+export const BOB_PLAYERS_KEY = "players-of-bob-u1";

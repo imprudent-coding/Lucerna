@@ -1,4 +1,4 @@
-import type { Campaign, Scene, Session } from "@lucerna/schema";
+import type { Campaign, ChangeCampaignRequest, Scene, Session } from "@lucerna/schema";
 import type { Database } from "../database.ts";
 import {
   inCampaign,
@@ -109,9 +109,18 @@ export function saveChanges(
   });
 }
 
-export function renameCampaign(database: Database, ref: CampaignRef, name: string): Campaign {
+/** What the list of the campaigns can change. Asking for what is already there saves nothing. */
+export function changeCampaign(
+  database: Database,
+  ref: CampaignRef,
+  changes: ChangeCampaignRequest,
+): Campaign {
   return inCampaign(database, ref, "write", (revision) => {
-    const campaign = { ...readCampaign(database, ref.campaignId), name };
+    const before = readCampaign(database, ref.campaignId);
+    const campaign = { ...before, ...changes };
+    if (campaign.name === before.name && campaign.distanceUnit === before.distanceUnit) {
+      return before;
+    }
     saveChanges(database, ref, revision, { campaign });
     return readCampaign(database, ref.campaignId);
   });

@@ -1,4 +1,4 @@
-import { STATUS_CODES, type Server } from "node:http";
+import { STATUS_CODES, type IncomingMessage, type Server } from "node:http";
 import type { Duplex } from "node:stream";
 import {
   ALIVE_EVERY_MS,
@@ -21,7 +21,8 @@ import { isOriginAllowed, type ReadClient } from "./client.ts";
 import type { Database } from "./database.ts";
 import { pathOf } from "./http.ts";
 import { log } from "./log.ts";
-import { findLogin, StorageError, type CampaignRef, type Login } from "./storage/index.ts";
+import type { CheckPlayersKey } from "./players-key.ts";
+import { findLogin, StorageError, type Login } from "./storage/index.ts";
 import {
   INTERNAL_ERROR,
   type CommandOutcome,
@@ -30,7 +31,10 @@ import {
   type Tables,
 } from "./tables.ts";
 
+/** For the GM, with the session. */
 export const SOCKET_PATH = "/ws";
+/** For the players' screen, with the key of its link. The session of the same browser does not count. */
+export const PLAYERS_SOCKET_PATH = "/ws/players";
 
 const LIMITS = {
   /** Enough for the largest command, such as 500 tokens to place or long notes in any alphabet. */
@@ -38,6 +42,10 @@ const LIMITS = {
   maxConnections: 100,
   /** So that one account cannot take the places of the others. */
   maxConnectionsPerUser: 20,
+  /** Players' screens on the campaigns of one owner. */
+  maxPlayersPerOwner: 20,
+  /** Connections that have not shown a valid key. One more takes the place of the oldest. */
+  maxStrangers: 20,
   /** For the hello and the opening together. */
   helloTimeoutMs: 5_000,
   /** A connection that does not answer a ping before the next one is dropped. */
@@ -57,6 +65,7 @@ export type SocketLimits = typeof LIMITS;
 /** Standard close codes of WebSocket. `ws` sends 1009 by itself for a message that is too big. */
 const GOING_AWAY = 1001;
 const POLICY_VIOLATION = 1008;
+const TRY_AGAIN_LATER = 1013;
 
 export interface Sockets {
   /**
@@ -68,10 +77,10 @@ export interface Sockets {
   closeAll: () => Promise<void>;
 }
 
-/** The campaign that a key of the players' screen opens, or nothing if it opens none. */
-export type FindPlayersCampaign = (key: string) => CampaignRef | undefined;
+/** Who is at the other end: a browser with a session, or one that must show a key. */
+type Visitor = { login: Login } | { login?: never; address: string };
 
-/** Accepts sockets on the server, only with a session. */
+/** Accepts sockets on the server. */
 export function attachSocket(
   server: Server,
   options: {
@@ -79,8 +88,7 @@ export function attachSocket(
     tables: Tables;
     readClient: ReadClient;
     allowedOrigins: readonly string[];
-    /** Without it, no key is valid. */
-    findPlayersCampaign?: FindPlayersCampaign;
+    checkPlayersKey: CheckPlayersKey;
     limits?: Partial<SocketLimits>;
   },
 ): Sockets {
@@ -94,18 +102,21 @@ export function attachSocket(
   const sockets = new WebSocketServer(socketOptions);
   /** How much was still to be sent at the last ping, for those that have not answered it. */
   const waitingForPong = new Map<WebSocket, number>();
-  const open = new Map<WebSocket, { login: Login; connection: Connection }>();
-  const { tables, findPlayersCampaign = () => undefined } = options;
+  /** The oldest first. */
+  const open = new Map<WebSocket, { visitor: Visitor; connection: Connection }>();
+  const { tables, checkPlayersKey } = options;
   let closing = false;
 
   server.on("upgrade", (request, stream, head) => {
-    if (pathOf(request) !== SOCKET_PATH) return refuseUpgrade(stream, 404);
+    const path = pathOf(request);
+    if (path !== SOCKET_PATH && path !== PLAYERS_SOCKET_PATH) return refuseUpgrade(stream, 404);
     if (closing) return refuseUpgrade(stream, 503);
-    const { secure } = options.readClient(request);
+    const { secure, address } = options.readClient(request);
     if (!isOriginAllowed(request, options.allowedOrigins, secure)) {
       log.warn("Socket refused: wrong origin. Behind a proxy, check LUCERNA_ALLOWED_ORIGINS");
       return refuseUpgrade(stream, 403);
     }
+    if (path === PLAYERS_SOCKET_PATH) return accept(request, stream, head, { address });
     let login: Login | undefined;
     try {
       const token = readSessionToken(request, secure);
@@ -116,15 +127,47 @@ export function attachSocket(
     }
     if (!login) return refuseUpgrade(stream, 401);
     const userId = login.user.id;
-    const own = [...open.values()].filter(({ login }) => login.user.id === userId).length;
-    if (own >= limits.maxConnectionsPerUser || sockets.clients.size >= limits.maxConnections) {
-      log.warn("Socket refused: too many connections", { open: sockets.clients.size, own });
+    const own = [...open.values()].filter(
+      ({ visitor }) => visitor.login?.user.id === userId,
+    ).length;
+    if (own >= limits.maxConnectionsPerUser) {
+      log.warn("Socket refused: too many connections of one user", { own });
       return refuseUpgrade(stream, 503);
     }
-    // All of this happens in one go, so the session cannot end before the socket is in the list.
+    accept(request, stream, head, { login });
+  });
+
+  /**
+   * A players' screen shows its key at once, so the connection that has waited the longest is the one that
+   * matters least: whoever opens many of them without a key loses them, and a screen still enters.
+   */
+  const makeRoom = (visitor: Visitor): boolean => {
+    const strangers = [...open].filter(
+      ([, entry]) => !entry.visitor.login && !entry.connection.playersOf(),
+    );
+    const isFull = open.size >= limits.maxConnections;
+    if (!isFull && (visitor.login || strangers.length < limits.maxStrangers)) return true;
+    const [oldest] = strangers;
+    if (!oldest) return false;
+    const [socket, { connection }] = oldest;
+    connection.close(TRY_AGAIN_LATER);
+    socket.terminate();
+    open.delete(socket);
+    return true;
+  };
+
+  const accept = (request: IncomingMessage, stream: Duplex, head: Buffer, visitor: Visitor) => {
+    if (!makeRoom(visitor)) {
+      log.warn("Socket refused: too many connections", { open: open.size });
+      return refuseUpgrade(stream, 503);
+    }
+    const canOpenPlayers = (ownerId: string) =>
+      [...open.values()].filter(({ connection }) => connection.playersOf() === ownerId).length <
+      limits.maxPlayersPerOwner;
+    // All of this happens in one go, so a session cannot end before the socket is in the list.
     sockets.handleUpgrade(request, stream, head, (socket) => {
-      const connection = talk(socket, { login, limits, tables, findPlayersCampaign });
-      open.set(socket, { login, connection });
+      const connection = talk(socket, { visitor, limits, tables, checkPlayersKey, canOpenPlayers });
+      open.set(socket, { visitor, connection });
       socket.on("close", () => {
         open.delete(socket);
         waitingForPong.delete(socket);
@@ -133,12 +176,12 @@ export function attachSocket(
       // `ws` closes the connection after an error, which is always a fault of the client.
       socket.on("error", () => {});
     });
-  });
+  };
 
   const heartbeat = setInterval(() => {
     const now = Date.now();
-    for (const [socket, { login, connection }] of open) {
-      if (login.expiresAt <= now) connection.close(SESSION_ENDED);
+    for (const [socket, { visitor, connection }] of open) {
+      if (visitor.login && visitor.login.expiresAt <= now) connection.close(SESSION_ENDED);
       // On a slow line the ping can be waiting behind a large state.
       else if (socket.bufferedAmount >= (waitingForPong.get(socket) ?? Infinity)) {
         socket.terminate();
@@ -166,8 +209,8 @@ export function attachSocket(
 
   return {
     end(loginIds) {
-      for (const { login, connection } of open.values()) {
-        if (loginIds.includes(login.id)) connection.close(SESSION_ENDED);
+      for (const { visitor, connection } of open.values()) {
+        if (visitor.login && loginIds.includes(visitor.login.id)) connection.close(SESSION_ENDED);
       }
     },
     closeAll,
@@ -178,16 +221,19 @@ interface Connection {
   /** Nothing is read, sent or done for it any more. */
   close: (code: number) => void;
   sayAlive: () => void;
+  /** The owner of the campaign, if this is an open players' screen. */
+  playersOf: () => string | undefined;
 }
 
 /** From the hello to the close of one connection. */
 function talk(
   socket: WebSocket,
-  { login, limits, tables, findPlayersCampaign }: TalkOptions,
+  { visitor, limits, tables, checkPlayersKey, canOpenPlayers }: TalkOptions,
 ): Connection {
   const queue: (() => unknown)[] = [];
   let isOver = false;
   let isWelcome = false;
+  let playersOwner: string | undefined;
   let leaveTable = () => {};
   let largest = 0;
   let allowance = limits.messageBurst;
@@ -237,12 +283,18 @@ function talk(
   };
   const onOpening = (input: unknown) => {
     const opening = parseOpening(input);
-    if (!opening) return refuse({ code: "hello_expected", params: {} });
+    const { login } = visitor;
+    let open: (() => void) | undefined;
+    if (login) {
+      if (opening?.type === "open_table") open = () => openTable(login, opening.campaignId);
+    } else if (opening?.type === "open_players_screen") {
+      open = () => openPlayersScreen(visitor.address, opening.key);
+    }
+    if (!open) return refuse({ code: "hello_expected", params: {} });
     clearTimeout(timer);
     spend(limits.stateCost);
     try {
-      if (opening.type === "open_table") openTable(opening.campaignId);
-      else openPlayersScreen(opening.key);
+      open();
     } catch (error) {
       if (!(error instanceof StorageError)) throw error;
       if (error.code === "not_found") return close(TABLE_CLOSED);
@@ -250,17 +302,23 @@ function talk(
       refuse({ code: "internal_error", params: {} }, TABLE_CLOSED);
     }
   };
-  const openTable = (campaignId: string) => {
-    const { id: ownerId, role } = login.user;
+  const openTable = ({ user }: Login, campaignId: string) => {
+    const { id: ownerId, role } = user;
     if (!canOpenTable(role)) return close(TABLE_CLOSED);
     const seat = tables.openForGm({ ownerId, campaignId }, screen);
     leaveTable = seat.leave;
     read = (input) => onGmMessage(seat, role, input);
   };
-  const openPlayersScreen = (key: string) => {
-    const ref = findPlayersCampaign(key);
-    if (!ref) return close(TABLE_CLOSED);
+  const openPlayersScreen = (address: string, key: string) => {
+    const { link, seconds } = checkPlayersKey(key, address);
+    if (!link) return close(seconds > 0 ? TRY_AGAIN_LATER : TABLE_CLOSED);
+    const { ref } = link;
+    if (!canOpenPlayers(ref.ownerId)) {
+      log.warn("Socket closed: too many players' screens of one owner");
+      return close(TRY_AGAIN_LATER);
+    }
     leaveTable = tables.openForPlayers(ref, screen);
+    playersOwner = ref.ownerId;
     // That screen has no requests, so there is nothing to read in what it sends.
     read = () => send({ type: "error", error: { code: "forbidden", params: {} } });
   };
@@ -306,7 +364,7 @@ function talk(
       }
       spend(1);
       const next = queue.shift();
-      if (login.expiresAt <= Date.now()) return close(SESSION_ENDED);
+      if (visitor.login && visitor.login.expiresAt <= Date.now()) return close(SESSION_ENDED);
       try {
         read(next?.());
       } catch (error) {
@@ -333,14 +391,17 @@ function talk(
     sayAlive: () => {
       if (isWelcome) send({ type: "alive" });
     },
+    playersOf: () => playersOwner,
   };
 }
 
 interface TalkOptions {
-  login: Login;
+  visitor: Visitor;
   limits: SocketLimits;
   tables: Tables;
-  findPlayersCampaign: FindPlayersCampaign;
+  checkPlayersKey: CheckPlayersKey;
+  /** There is still room for a players' screen of this owner. */
+  canOpenPlayers: (ownerId: string) => boolean;
 }
 
 type PlayersError = Extract<PlayersServerMessage, { type: "error" }>["error"];

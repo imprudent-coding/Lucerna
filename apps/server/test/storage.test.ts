@@ -659,7 +659,10 @@ const CAMPAIGN_CALLS: Record<string, (...args: Parameters<typeof readRevision>) 
   readEntity: (database, ref) => readEntity(database, ref, "scenes", "s1"),
   listEntities: (database, ref) => listEntities(database, ref, "creatures"),
   saveChanges: (database, ref) => saveChanges(database, ref, 1, { deleted: { tokens: ["s1-k1"] } }),
-  renameCampaign: (database, ref) => storage.renameCampaign(database, ref, "New name"),
+  changeCampaign: (database, ref) => storage.changeCampaign(database, ref, { name: "New name" }),
+  readPlayersLink: storage.readPlayersLink,
+  createPlayersLink: storage.createPlayersLink,
+  deletePlayersLink: storage.deletePlayersLink,
   findImage: (database, ref) => storage.findImage(database, ref, "i1"),
   createImage: (database, ref) =>
     storage.createImage(database, ref, {
@@ -694,6 +697,8 @@ const OTHER_EXPORTS = [
   "readServerKey",
   "listImageIds",
   "releaseUnusedImages",
+  "findPlayersLink",
+  "findPlayersLinkById",
 ];
 
 test("the ownership tests cover every function", () => {
