@@ -23,7 +23,8 @@ interface Piece {
   /** Where the token is, or is going to. */
   rest: Point;
   glide: { readonly from: Point; readonly start: number } | null;
-  drop: Drop | null;
+  /** The moves that the model does not have yet, in order. The last one decided `rest`. */
+  drops: Drop[];
 }
 
 interface Drag {
@@ -65,14 +66,22 @@ export class TokenBoard {
     for (const token of inDrawingOrder(model.tokens)) {
       const piece = this.#pieces.get(token.id);
       if (!piece || isOtherMap) {
-        pieces.set(token.id, { token, rest: token.position, glide: null, drop: null });
+        pieces.set(token.id, { token, rest: token.position, glide: null, drops: [] });
         continue;
       }
       pieces.set(token.id, piece);
       const isMoved = !isSame(token.position, piece.token.position);
       piece.token = token;
-      if (isMoved || !piece.drop?.isAwaited) {
-        piece.drop = null;
+      // The position of an earlier move confirms it, and says nothing about the later ones.
+      const confirmed = isMoved
+        ? piece.drops.findIndex(({ moves }) =>
+            moves.some(({ id, position }) => id === token.id && isSame(position, token.position)),
+          )
+        : -1;
+      piece.drops.splice(0, confirmed + 1);
+      const isWaiting = confirmed >= 0 || piece.drops.some(({ isAwaited }) => isAwaited);
+      if (piece.drops.length === 0 || !isWaiting) {
+        piece.drops = [];
         this.#sendTo(piece, token.position, now);
       }
     }
@@ -154,7 +163,10 @@ export class TokenBoard {
     return true;
   }
 
-  /** Puts the tokens down. Returns `null`, and they go back, if they are where they were. */
+  /**
+   * Puts the tokens down. Returns `null`, and they go back, if they are where they were, which for a
+   * token that is waiting is the place of its last move.
+   */
   drop(isFree: boolean, now: number): Drop | null {
     const drag = this.#drag;
     if (!drag) return null;
@@ -163,7 +175,7 @@ export class TokenBoard {
     this.cancelDrag(now);
     const moves = targets.filter(({ id, position }) => {
       const piece = this.#pieces.get(id);
-      return piece && !isSame(position, piece.token.position);
+      return piece && !isSame(position, piece.rest);
     });
     if (moves.length === 0) return null;
     const drop: Drop = { moves, isAwaited: false };
@@ -171,16 +183,23 @@ export class TokenBoard {
       const piece = this.#pieces.get(id);
       if (!piece) continue;
       piece.rest = position;
-      piece.drop = drop;
+      piece.drops.push(drop);
     }
     return drop;
   }
 
-  /** Ends the wait for the tokens of a drop that the model still has in their old positions. */
+  /**
+   * Ends the wait for a drop that the model still does not have. A token goes to its position in the
+   * model, unless it was moved again in the meantime.
+   */
   giveBack(drop: Drop, now: number): void {
     for (const piece of this.#pieces.values()) {
-      if (piece.drop !== drop) continue;
-      piece.drop = null;
+      const index = piece.drops.indexOf(drop);
+      if (index < 0) continue;
+      const isLast = index === piece.drops.length - 1;
+      piece.drops.splice(index, 1);
+      if (!isLast) continue;
+      piece.drops = [];
       this.#sendTo(piece, piece.token.position, now);
     }
   }

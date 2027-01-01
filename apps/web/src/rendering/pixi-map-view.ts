@@ -45,6 +45,7 @@ const EMPTY_MAP: MapModel = {
 };
 
 export class PixiMapView implements MapView {
+  readonly canvas: HTMLCanvasElement;
   readonly #container: HTMLElement;
   readonly #options: MapViewOptions;
   readonly #renderer: WebGLRenderer<HTMLCanvasElement>;
@@ -76,6 +77,8 @@ export class PixiMapView implements MapView {
   #dragPoint: Point | null = null;
   #request: number | null = null;
   #isLost = false;
+  /** What the last `onCameraChange` was about. */
+  #reported: { readonly camera: Camera; readonly view: Size } | null = null;
 
   static async create(container: HTMLElement, options: MapViewOptions): Promise<PixiMapView> {
     const renderer = new WebGLRenderer<HTMLCanvasElement>();
@@ -91,6 +94,7 @@ export class PixiMapView implements MapView {
     this.#container = container;
     this.#options = options;
     this.#renderer = renderer;
+    this.canvas = renderer.canvas;
     this.#picture = new PixiPicture(renderer);
     this.#tokenContext = {
       renderer,
@@ -125,11 +129,8 @@ export class PixiMapView implements MapView {
     this.#resize();
   }
 
-  get canvas(): HTMLCanvasElement {
-    return this.#renderer.canvas;
-  }
-
   update(model: MapModel): void {
+    if (this.#isDisposed) return;
     const last = this.#model;
     const now = performance.now();
     this.#model = model;
@@ -212,6 +213,7 @@ export class PixiMapView implements MapView {
   }
 
   dispose(): void {
+    if (this.#isDisposed) return;
     if (this.#request !== null) cancelAnimationFrame(this.#request);
     for (const timer of this.#answers) clearTimeout(timer);
     this.#listeners.abort();
@@ -224,10 +226,16 @@ export class PixiMapView implements MapView {
     this.#renderer.destroy({ removeView: true });
   }
 
+  get #isDisposed(): boolean {
+    return this.#listeners.signal.aborted;
+  }
+
   // Camera
 
   /** Without the animation: `#camera` is where it goes, and the calls in the meantime start there. */
   #aim(camera: Camera, { animate = false }: CameraOptions = {}): void {
+    // Without a size there is nothing to move, and what to show is still to be framed.
+    if (this.#view.width === 0) return;
     const now = performance.now();
     const from = this.#cameraAt(now);
     this.#camera = camera;
@@ -357,12 +365,12 @@ export class PixiMapView implements MapView {
   /** Lets the owner of the model decide about a drop. */
   #ask(drop: Drop): void {
     const giveBack = () => {
-      if (this.#listeners.signal.aborted) return;
+      if (this.#isDisposed) return;
       this.#board.giveBack(drop, performance.now());
       this.#requestFrame();
     };
     const wait = () => {
-      if (this.#listeners.signal.aborted) return;
+      if (this.#isDisposed) return;
       drop.isAwaited = false;
       const timer = setTimeout(() => {
         this.#answers.delete(timer);
@@ -386,6 +394,7 @@ export class PixiMapView implements MapView {
   }
 
   #requestFrame(): void {
+    if (this.#isDisposed) return;
     this.#request ??= requestAnimationFrame((now) => {
       this.#request = null;
       this.#draw(now);
@@ -407,6 +416,23 @@ export class PixiMapView implements MapView {
     const isMoving = this.#placeTokens(now);
     this.#renderer.render({ container: this.#world });
     if (isMoving || this.#flight) this.#requestFrame();
+    this.#reportCamera(camera);
+  }
+
+  #reportCamera(camera: Camera): void {
+    const last = this.#reported;
+    // Before the first model the caller does not have the view yet.
+    if (this.#model === EMPTY_MAP) return;
+    if (
+      last?.view === this.#view &&
+      last.camera.scale === camera.scale &&
+      last.camera.center[0] === camera.center[0] &&
+      last.camera.center[1] === camera.center[1]
+    ) {
+      return;
+    }
+    this.#reported = { camera, view: this.#view };
+    this.#options.onCameraChange?.(camera);
   }
 
   #placeTokens(now: number): boolean {

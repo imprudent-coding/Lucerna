@@ -33,7 +33,8 @@ and tokens with the same image share it.
 **Camera.** It is the point of the map in the middle of the view and a scale. That point is always on
 the map, and the scale goes from half of the one that fits the map to 8, so the map cannot be lost.
 The whole map, or the rectangle asked with `showRect`, stays in view when the size changes, until the
-camera is moved. A mouse wheel zooms and two fingers on a touchpad pan. Browsers do not tell them apart,
+camera is moved. `onCameraChange` tells the page after each frame in which the view moved or changed
+size, for what it places over the map. A mouse wheel zooms and two fingers on a touchpad pan. Browsers do not tell them apart,
 so the first event of a gesture decides: lines or whole notches are a wheel.
 
 **Squares.** The columns and rows are those with their middle on the map. Snapping and the events use
@@ -51,6 +52,11 @@ After a drop the tokens wait in their new place and the page decides, with `onTo
 - it returns nothing: the next update, or one second, sends them back if their position is the old one;
 - it returns a promise, for a server that must answer: updates about something else are ignored until it
   is settled. If it is rejected the tokens go back at once, otherwise the rule above applies.
+
+A token can be dropped again while it waits. The view keeps its moves in order: the model reaching an
+earlier one confirms only that, and the token stays in its last place until the last move is confirmed or
+refused. After a refusal it goes to the position in the model, which is the last confirmed one. So a
+different position from outside wins as soon as nothing is awaited.
 
 **Layers.** From the bottom: image, grid, places left by dragged tokens, tokens, frame. They are
 children of one container in the coordinates of the map. Walls go above the grid. Light and fog can
@@ -71,6 +77,8 @@ graphics memory is that of the graphics process. Canvas of 1400 × 900 pixels, 6
 
 ## Consequences
 
+- A token with an invalid color makes `update` throw. Checking it is left to the caller: the schema
+  already accepts only valid ones.
 - The page must load images with `fetch`, which the content security policy allows from the server. The
   preview can pass a file chosen by the visitor as it is, without an address.
 - Magnified several times, the smoothing stops for half a pixel of the image between two tiles.

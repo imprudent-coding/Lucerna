@@ -1,7 +1,7 @@
 import type { Point } from "@lucerna/engine";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import type { MapModel, MapToken } from "../src/rendering/map-view.ts";
-import { GLIDE_MS, TokenBoard } from "../src/rendering/token-board.ts";
+import { GLIDE_MS, TokenBoard, type Drop } from "../src/rendering/token-board.ts";
 
 const LATER = GLIDE_MS * 10;
 
@@ -189,4 +189,115 @@ test("the token on top is hit, and small ones are above the large ones", () => {
   expect(board.tokenAt([400, 400], 0)?.id).toBe("large");
   // Tokens are round.
   expect(board.tokenAt([110, 110], 0)).toBeNull();
+});
+
+describe("a token moved again while its last move is pending", () => {
+  const A: Point = [150, 150];
+  const B: Point = [350, 250];
+  const C: Point = [550, 350];
+
+  function move(board: TokenBoard, from: Point, to: Point, isAwaited = true): Drop {
+    board.startDrag("a", from, LATER);
+    board.dragTo(to);
+    const drop = board.drop(false, LATER);
+    if (!drop) throw new Error("nothing was dropped");
+    drop.isAwaited = isAwaited;
+    return drop;
+  }
+  const show = (board: TokenBoard, position: Point) => {
+    board.update(model(token("a", position)), LATER);
+  };
+  const place = (board: TokenBoard) => board.positions(2 * LATER).get("a");
+
+  test("can go back to where the model still has it", () => {
+    const board = boardOf(token("a", A));
+    move(board, A, B);
+    expect(move(board, B, A).moves).toEqual([{ id: "a", position: A }]);
+    show(board, B);
+    expect(place(board)).toEqual(A);
+    show(board, A);
+    expect(place(board)).toEqual(A);
+    show(board, C);
+    expect(place(board)).toEqual(C);
+  });
+
+  test("sends nothing if it is dropped where it waits", () => {
+    const board = boardOf(token("a", A));
+    move(board, A, B);
+    board.startDrag("a", B, LATER);
+    board.dragTo([360, 260]);
+    expect(board.drop(false, LATER)).toBeNull();
+    expect(place(board)).toEqual(B);
+  });
+
+  test.each([true, false])("stays when the first move is confirmed (awaited: %s)", (isAwaited) => {
+    const board = boardOf(token("a", A));
+    move(board, A, B, isAwaited);
+    move(board, B, C, isAwaited);
+    show(board, B);
+    expect(place(board)).toEqual(C);
+    show(board, C);
+    show(board, A);
+    expect(place(board)).toEqual(A);
+  });
+
+  test("returns to the last confirmed position if the last move is refused", () => {
+    const board = boardOf(token("a", A));
+    move(board, A, B);
+    const last = move(board, B, C);
+    show(board, B);
+    board.giveBack(last, LATER);
+    expect(place(board)).toEqual(B);
+  });
+
+  test("stays if only the first move is refused", () => {
+    const board = boardOf(token("a", A));
+    const first = move(board, A, B);
+    move(board, B, C);
+    board.giveBack(first, LATER);
+    expect(place(board)).toEqual(C);
+    show(board, C);
+    expect(place(board)).toEqual(C);
+  });
+
+  test("the answers can arrive in another order", () => {
+    const accepted = boardOf(token("a", A));
+    move(accepted, A, B);
+    move(accepted, B, C).isAwaited = false;
+    // The first move has no answer yet, so an update about something else decides nothing.
+    show(accepted, A);
+    expect(place(accepted)).toEqual(C);
+    show(accepted, B);
+    show(accepted, C);
+    expect(place(accepted)).toEqual(C);
+
+    const refused = boardOf(token("a", A));
+    move(refused, A, B);
+    refused.giveBack(move(refused, B, C), LATER);
+    expect(place(refused)).toEqual(A);
+    show(refused, B);
+    expect(place(refused)).toEqual(B);
+  });
+
+  test("passes twice through the same square", () => {
+    const board = boardOf(token("a", A));
+    move(board, A, B);
+    move(board, B, C);
+    move(board, C, B);
+    for (const position of [B, C, B]) {
+      show(board, position);
+      expect(place(board)).toEqual(B);
+    }
+  });
+
+  test("a position from outside wins when the last move is settled", () => {
+    const outside: Point = [850, 650];
+    const board = boardOf(token("a", A));
+    move(board, A, B);
+    const last = move(board, B, C);
+    show(board, outside);
+    expect(place(board)).toEqual(C);
+    board.giveBack(last, LATER);
+    expect(place(board)).toEqual(outside);
+  });
 });

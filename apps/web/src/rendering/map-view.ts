@@ -24,6 +24,7 @@ export interface MapToken {
   /** Shown in a circle. Without it, or if it cannot be loaded, the initials of the name appear. */
   readonly image: ImageSource | null;
   readonly name: string;
+  /** A valid CSS color: any other makes `update` throw. */
   readonly color: string;
   readonly isDraggable: boolean;
   readonly isSelected: boolean;
@@ -50,7 +51,7 @@ export interface TokenMove {
 }
 
 export interface MapViewOptions {
-  /** `false` for the players' screen: pointers do nothing and no event is sent. */
+  /** `false` for the players' screen: pointers do nothing, and send no events. */
   readonly isInteractive: boolean;
   readonly onClick?: (event: MapPointerEvent) => void;
   readonly onDoubleClick?: (event: MapPointerEvent) => void;
@@ -61,8 +62,15 @@ export interface MapViewOptions {
    * - the next update, or one second, if nothing is returned;
    * - if a promise is returned, its rejection. Updates about something else are ignored until it is
    *   settled, then the rule above applies.
+   *
+   * A token dropped again while it waits stays in its last place until that move is settled.
    */
   readonly onTokensMove?: (moves: readonly TokenMove[]) => void | Promise<unknown>;
+  /**
+   * The view moved, zoomed or changed size, at most once for each frame. Use it to keep a menu placed
+   * with `toClient` or a zoom level up to date.
+   */
+  readonly onCameraChange?: (camera: Camera) => void;
   /** The map image is on the screen. */
   readonly onImageShown?: () => void;
   readonly onImageError?: (error: unknown) => void;
@@ -73,7 +81,11 @@ export interface CameraOptions {
   readonly animate?: boolean;
 }
 
-/** A map that fills its container and follows its size. It draws only when something changes. */
+/**
+ * A map that fills its container and follows its size. It draws only when something changes. While
+ * the container has no size, the functions that move the camera do nothing, except `fit` and
+ * `showRect`, which apply when it gets one.
+ */
 export interface MapView {
   readonly canvas: HTMLCanvasElement;
   /** Shows a model. Cheap if little changed. A drag in progress goes on. */
@@ -97,7 +109,7 @@ export interface MapView {
   holdPan(isHeld: boolean): void;
   /** Takes the dragged tokens back. Returns false if there are none. */
   cancelDrag(): boolean;
-  /** Frees the memory and removes the canvas. The view cannot be used any more. */
+  /** Frees the memory and removes the canvas. Later calls do nothing. */
   dispose(): void;
 }
 
