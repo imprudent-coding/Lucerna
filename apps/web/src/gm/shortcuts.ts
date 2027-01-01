@@ -1,0 +1,91 @@
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { byStrength, useLayer, type Layered } from "./layers.ts";
+
+export interface Shortcut {
+  /** Any of these values of `KeyboardEvent.key`. A letter is given in upper case. */
+  readonly keys: readonly string[];
+  /** Already translated, for the list of the shortcuts. */
+  readonly name: string;
+  readonly run: () => void;
+}
+
+/** Where the keys have a meaning of their own. */
+const OWN_KEYS =
+  "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=menu], [role=tablist], dialog";
+
+/** They already use these keys. */
+const PRESSED_KEYS = new Set(["Enter", " "]);
+const PRESSED = "button, a[href], summary, [role=button]";
+
+interface Entry extends Layered {
+  readonly shortcuts: readonly Shortcut[];
+}
+
+let active: readonly Entry[] = [];
+
+const find = (key: string): Shortcut | undefined =>
+  byStrength(active)
+    .flatMap(({ shortcuts }) => shortcuts)
+    .find(({ keys }) => keys.includes(key));
+
+const listeners = new Set<() => void>();
+
+/** The one place that listens to the keys of the GM screen. */
+function handleKey(event: KeyboardEvent): void {
+  // A component that used the key has prevented its default.
+  if (event.defaultPrevented || event.isComposing) return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector("dialog[open]")) return;
+  if (event.target instanceof Element && event.target.closest(OWN_KEYS)) return;
+  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  if (PRESSED_KEYS.has(key) && event.target instanceof Element && event.target.closest(PRESSED)) {
+    return;
+  }
+  const shortcut = find(key);
+  if (!shortcut) return;
+  event.preventDefault();
+  shortcut.run();
+}
+
+function change(next: typeof active): void {
+  if (active.length === 0) window.addEventListener("keydown", handleKey);
+  active = next;
+  if (active.length === 0) window.removeEventListener("keydown", handleKey);
+  for (const listener of listeners) listener();
+}
+
+/**
+ * Keys that work on the whole screen while the component is shown, except while the user types or a
+ * dialog is open. If several parts ask for the same key, the active tool has it, then the panel, then
+ * the page. Two components of the same part must not ask for the same one.
+ */
+export function useShortcuts(shortcuts: readonly Shortcut[]): void {
+  const layer = useLayer();
+  const latest = useRef(shortcuts);
+  useEffect(() => {
+    latest.current = shortcuts;
+  });
+  // Registers again only if what is listed changes, not for each new `run`.
+  const listed = JSON.stringify(shortcuts.map(({ keys, name }) => ({ keys, name })));
+  useEffect(() => {
+    const own = (JSON.parse(listed) as Omit<Shortcut, "run">[]).map((entry, index) => ({
+      ...entry,
+      run: () => latest.current[index]?.run(),
+    }));
+    const entry = { layer, shortcuts: own };
+    change([...active, entry]);
+    return () => change(active.filter((other) => other !== entry));
+  }, [layer, listed]);
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** All those that work now, for the help. */
+export function useActiveShortcuts(): readonly Shortcut[] {
+  return useSyncExternalStore(subscribe, () => active)
+    .flatMap(({ shortcuts }) => shortcuts)
+    .filter((shortcut) => find(shortcut.keys[0] ?? "") === shortcut);
+}

@@ -57,7 +57,7 @@ async function renderDemo(language: Language = "en") {
   const page = render(
     <StrictMode>
       <I18nextProvider i18n={createI18n(language)}>
-        <App />
+        <App backend={null} />
       </I18nextProvider>
     </StrictMode>,
   );
@@ -151,7 +151,7 @@ test("without WebGL the page says so", async () => {
   vi.mocked(createMapRenderer).mockRejectedValue(new Error("no WebGL"));
   render(
     <I18nextProvider i18n={createI18n("en")}>
-      <App />
+      <App backend={null} />
     </I18nextProvider>,
   );
   expect(

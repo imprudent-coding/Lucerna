@@ -1,0 +1,233 @@
+#root:has(.gm) {
+  max-width: none;
+  height: 100dvh;
+  padding: 0;
+}
+
+.gm {
+  --panel-width: 22rem;
+
+  display: grid;
+  flex: 1;
+  grid-template: "bar bar bar" auto "tools map panel" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.gm-bar {
+  display: flex;
+  grid-area: bar;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gm-bar h1 {
+  overflow: hidden;
+  flex: 1;
+  font-size: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-back {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gm-back:hover {
+  color: var(--text);
+}
+
+.gm-connection {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.gm-connection::before {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--bad);
+  border-radius: 50%;
+  content: "";
+}
+
+.gm-connection[data-connection="connected"]::before {
+  border-color: var(--good);
+  background: var(--good);
+}
+
+.gm-connection:not([data-connection="connected"]) {
+  color: var(--bad);
+}
+
+.gm-tools {
+  /* Over the map, for the tooltips. */
+  z-index: 1;
+  display: flex;
+  grid-area: tools;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-inline-end: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gm-tools > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.gm-tools > div + div {
+  padding-block-start: 0.5rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.gm-map {
+  position: relative;
+  display: grid;
+  grid-area: map;
+  place-items: center;
+  min-height: 0;
+  padding: 0;
+}
+
+.gm-map-focus {
+  position: absolute;
+  inset: 0;
+  /* The pointer goes to the map under it. */
+  pointer-events: none;
+}
+
+.gm-map-focus:focus-visible {
+  outline-offset: -3px;
+}
+
+.map-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.map-overlay * {
+  vector-effect: non-scaling-stroke;
+}
+
+.map-overlay-capturing {
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.gm-selected {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.gm-selected:empty {
+  /* It stays in the page, so that screen readers follow it. */
+  padding: 0;
+  border: 0;
+}
+
+.gm-panel {
+  display: flex;
+  grid-area: panel;
+  flex-direction: column;
+  width: var(--panel-width);
+  min-height: 0;
+  border-inline-start: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.gm-panel-help {
+  margin: 0 0 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.gm-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gm-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: var(--control);
+  padding: 0.25rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.gm-list button:hover {
+  border-color: var(--border);
+}
+
+.gm-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0.25rem 0 var(--accent);
+}
+
+.gm-list-note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.gm-keys {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.gm-keys div {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  align-items: center;
+}
+
+.gm-keys dd {
+  margin: 0;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.75rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  background: var(--raised);
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: center;
+}

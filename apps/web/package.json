@@ -16,6 +16,7 @@
   "dependencies": {
     "@lucerna/engine": "workspace:*",
     "@lucerna/schema": "workspace:*",
+    "@lucerna/table": "workspace:*",
     "i18next": "^27.2.17",
     "pixi.js": "^8.24.0",
     "react": "^19.3.1",

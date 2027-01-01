@@ -8,6 +8,7 @@ export default defineConfig({
   server: {
     // The server compares the `Host` and `Origin` headers, so the proxy must not change them.
     proxy: {
+      "/api": { target: `http://${server}`, changeOrigin: false },
       "/health": { target: `http://${server}`, changeOrigin: false },
       "/ws": { target: `ws://${server}`, changeOrigin: false, ws: true },
     },

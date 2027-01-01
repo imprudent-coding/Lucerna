@@ -1,0 +1,18 @@
+#root:has(.players) {
+  max-width: none;
+  height: 100dvh;
+  padding: 0;
+}
+
+.players {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.players-waiting {
+  color: var(--muted);
+  font-family: Georgia, serif;
+  font-size: clamp(1.5rem, 4vw, 4rem);
+}

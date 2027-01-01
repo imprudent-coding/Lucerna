@@ -25,3 +25,5 @@ One note for each relevant choice: context, decision, consequences.
 - [0014: Public preview](0014-public-preview.md): its entry, addresses and publication on GitHub Pages.
 - [0015: Accounts](0015-accounts.md): passwords, sessions, limits on attempts, proxies and how to add a
   route.
+- [0016: Application shell](0016-application-shell.md): the interface to the backend, addresses, and how
+  to add a tool or a panel.
