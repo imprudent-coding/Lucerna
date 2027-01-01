@@ -16,12 +16,19 @@ fail() {
   exit 1
 }
 
+remove_all() {
+  docker rm --force --volumes "$project-files" >/dev/null 2>&1 || true
+  compose down --volumes --remove-orphans --rmi local --timeout 5 >/dev/null 2>&1
+}
 cleanup() {
   local status=$?
   trap - EXIT
+  trap '' INT TERM
   if [ "$status" -ne 0 ]; then compose logs --tail 50 >&2 || true; fi
-  compose down --volumes --rmi local --timeout 5 >/dev/null 2>&1 ||
-    echo "Could not clean up the project $project" >&2
+  # In a process group of its own, which a second Ctrl-C does not reach.
+  set -m
+  remove_all &
+  wait "$!" || echo "Could not clean up the project $project" >&2
   exit "$status"
 }
 trap cleanup EXIT
@@ -41,10 +48,19 @@ installation_id() {
   '
 }
 
+defaults=$(env -u LUCERNA_HOST -u LUCERNA_PORT \
+  docker compose --project-name "$project" --env-file /dev/null config)
+expect "address published by default" "127.0.0.1 3000" \
+  "$(awk '$1 == "host_ip:" || $1 == "published:" { gsub(/"/, "", $2); print $2 }' <<<"$defaults" | paste -sd ' ' -)"
+
 compose up -d --build --wait
 container=$(compose ps -q lucerna)
 image=$(docker inspect --format '{{.Image}}' "$container")
 expect "health" healthy "$(docker inspect --format '{{.State.Health.Status}}' "$container")"
+
+# Also because `down` would leave an anonymous volume behind.
+expect "volume of /data" "${project}_data" \
+  "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$container")"
 
 address=$(compose port lucerna 3000)
 [[ $address == 127.0.0.1:* ]] || fail "published on $address, not only on this computer"
@@ -55,6 +71,8 @@ done
 
 expect "user and group of the process" "1000 1000" \
   "$(in_container node -p 'const s = fs.readFileSync("/proc/1/status", "utf8"); `${/^Uid:\s+(\d+)/m.exec(s)[1]} ${/^Gid:\s+(\d+)/m.exec(s)[1]}`')"
+expect "capabilities and privileges" "CapEff 0000000000000000 CapBnd 0000000000000000 NoNewPrivs 1" \
+  "$(in_container awk -F ':[ \t]+' '/^(CapEff|CapBnd|NoNewPrivs):/ { print $1, $2 }' /proc/1/status | paste -sd ' ' -)"
 expect "writing outside the volume" EROFS \
   "$(in_container node -p 'try { fs.writeFileSync("/app/probe", ""); "written" } catch (e) { e.code }')"
 in_container sh -c 'echo probe > /data/probe && rm /data/probe' || fail "/data is not writable"
@@ -70,13 +88,21 @@ expect "answer to the hello" welcome "$(in_container node -e '
   socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
 ')"
 
-# `find` also fails if it cannot read a folder, so an empty answer is never a mistake.
-unwanted=$(docker run --rm --network none --user 0 --entrypoint find "$image" / -xdev \
-  \( -path /proc -o -path /sys \) -prune -o \
+# As root, because `find` fails if it cannot read a folder: an empty answer is never a mistake.
+find_in_image() {
+  docker run --rm --name "$project-files" --network none --user 0 --entrypoint find "$image" "$@"
+}
+unwanted=$(find_in_image / -xdev \( -path /proc -o -path /sys \) -prune -o \
   \( -name '.env*' -o -name .git -o -name '*.ts' -o -name '*.tsx' -o -name '*.map' \
-  -o -name .pnpm -o -name 'pnpm*' -o -name npm -o -path '/app/*/src' -o -path '/app/*/test' \) -print)
+  -o -name 'pnpm*' -o -name .pnpm -o -name npm \) -print)
 [ -z "$unwanted" ] || fail "files that should not be in the image: $unwanted"
-expect "files in /app" "LICENSE apps licenses" "$(in_container ls /app | paste -sd ' ' -)"
+# Everything else in /app must be expected, at any depth. Folders count only if they are empty.
+unwanted=$(find_in_image /app -name node_modules -prune -o \( ! -type d -o -empty \) \
+  ! -path /app/LICENSE ! -path '/app/licenses/*.md' \
+  ! -path /app/apps/server/package.json ! -path /app/apps/server/dist/main.js \
+  ! -path /app/apps/web/dist/index.html \
+  ! \( -path '/app/apps/web/dist/assets/*' ! -path '/app/apps/web/dist/assets/*/*' \) -print)
+[ -z "$unwanted" ] || fail "unexpected files in /app: $unwanted"
 in_container grep -q '^## ws ' /app/licenses/server.md || fail "no notice for ws"
 in_container grep -q '^## react ' /app/licenses/web.md || fail "no notice for react"
 ok "only what runs, with the licenses"
