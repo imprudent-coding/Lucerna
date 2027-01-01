@@ -75,6 +75,6 @@ disk, as note 0009 explains.
 - From a clone, the image is built for the processor of the computer that builds it, x64 or arm64.
 - `compose.yaml` and `compose.image.yaml` repeat each other, so that each works as a single file. The
   image check fails if they differ in more than the image.
-- GitHub makes a new package private. After the first release the owner must make it public once, in the
+- GitHub makes a new package private. After the first release it must be made public once, in the
   settings of the package, or nobody else can download it.
 - Publishing the same tag again replaces that version.
