@@ -1,0 +1,19 @@
+.scene-map,
+.scene-map-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.scene-map-canvas canvas {
+  display: block;
+  touch-action: none;
+}
+
+.scene-map-status {
+  position: absolute;
+  inset: 50% 0 auto;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
