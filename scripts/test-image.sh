@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds the image, starts it with compose.yaml and checks it. Needs only Docker and curl.
+# With the name of an image already on this computer, checks that one with compose.image.yaml.
 # It uses a project of its own, so it does not touch a Lucerna already running on this computer.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -7,6 +8,11 @@ cd "$(dirname "$0")/.."
 project="lucerna-test-$$-$RANDOM"
 # These win over an .env file. Port 0 picks a free one.
 export LUCERNA_HOST=127.0.0.1 LUCERNA_PORT=0 LUCERNA_ALLOWED_ORIGINS=
+start=(up -d --build --wait)
+if [ $# -gt 0 ]; then
+  export LUCERNA_IMAGE=$1 COMPOSE_FILE=compose.image.yaml
+  start=(up -d --no-build --pull never --wait)
+fi
 
 compose() { docker compose --project-name "$project" "$@"; }
 in_container() { compose exec -T lucerna "$@"; }
@@ -48,12 +54,19 @@ installation_id() {
   '
 }
 
-defaults=$(env -u LUCERNA_HOST -u LUCERNA_PORT \
-  docker compose --project-name "$project" --env-file /dev/null config)
+default_config() {
+  env -u LUCERNA_HOST -u LUCERNA_PORT \
+    docker compose --project-name "$project" --env-file /dev/null --file "$1" config
+}
+defaults=$(default_config compose.yaml)
 expect "address published by default" "127.0.0.1 3000" \
   "$(awk '$1 == "host_ip:" || $1 == "published:" { gsub(/"/, "", $2); print $2 }' <<<"$defaults" | paste -sd ' ' -)"
+without_image() { sed -E '/^    image:/d; /^    build:$/,/^      dockerfile:/d'; }
+[ "$(without_image <<<"$defaults")" = "$(default_config compose.image.yaml | without_image)" ] ||
+  fail "compose.yaml and compose.image.yaml differ in more than the image"
+ok "compose.image.yaml is the same as compose.yaml, apart from the image"
 
-compose up -d --build --wait
+compose "${start[@]}"
 container=$(compose ps -q lucerna)
 image=$(docker inspect --format '{{.Image}}' "$container")
 expect "health" healthy "$(docker inspect --format '{{.State.Health.Status}}' "$container")"

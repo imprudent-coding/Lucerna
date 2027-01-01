@@ -1,0 +1,30 @@
+# Runs the published image, without a clone of the repository. Save this file as compose.yaml.
+# Start: docker compose up -d --wait
+# Update, after a backup: docker compose pull, then the start command again.
+# Then open http://localhost:3000. Apart from the image it is the same as compose.yaml.
+
+name: lucerna
+
+services:
+  lucerna:
+    image: ${LUCERNA_IMAGE:-ghcr.io/imprudent-coding/lucerna:latest}
+    restart: unless-stopped
+    ports:
+      # Only this computer can connect, unless LUCERNA_HOST says otherwise.
+      - "${LUCERNA_HOST:-127.0.0.1}:${LUCERNA_PORT:-3000}:3000"
+    environment:
+      LUCERNA_ALLOWED_ORIGINS: ${LUCERNA_ALLOWED_ORIGINS:-}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      # For the temporary files of SQLite.
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Everything Lucerna saves. `docker compose down` keeps it, `docker compose down --volumes` deletes it.
+  data:
