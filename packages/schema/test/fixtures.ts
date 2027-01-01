@@ -59,6 +59,30 @@ export const validFiles: Record<string, unknown> = {
       { ...without(door, "state"), id: "window", type: "window" },
     ],
   },
+  "zones that cross themselves, even with parts that cancel out": {
+    ...base,
+    zones: [
+      {
+        ...zone,
+        polygon: [
+          [0, 0],
+          [10, 10],
+          [10, 0],
+          [0, 10],
+        ],
+      },
+      {
+        ...zone,
+        id: "z2",
+        polygon: [
+          [0, 0],
+          [10, 0],
+          [0, 0],
+          [0, 10],
+        ],
+      },
+    ],
+  },
   "points on the edges of the image, closed wall, fractions": {
     ...base,
     grid: { size: 9.5, offsetX: -3.25, offsetY: 0 },
@@ -210,6 +234,13 @@ export const invalidFiles: Record<string, InvalidFile> = {
       { code: "out_of_range", path: ["lights", 0, "note"], params: { of: "length", max: 2_000 } },
       { code: "out_of_range", path: ["lights", 0, "bright"], params: { of: "value", min: 0 } },
       { code: "out_of_range", path: ["lights", 0, "dim"], params: { of: "value", max: 1_000 } },
+    ],
+  },
+  "integers beyond the safe ones, reported once": {
+    input: { ...base, image: { width: 1e300, height: -1e300 } },
+    errors: [
+      { code: "out_of_range", path: ["image", "width"], params: { of: "value", max: 65_536 } },
+      { code: "out_of_range", path: ["image", "height"], params: { of: "value", min: 1 } },
     ],
   },
   "too many elements": {

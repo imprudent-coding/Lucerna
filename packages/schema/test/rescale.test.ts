@@ -92,3 +92,20 @@ test("reports sizes that no scene can have", () => {
     errors: [{ code: "out_of_range", path: ["grid", "size"] }],
   });
 });
+
+test("reports a zone that becomes too small, instead of returning a scene that is not valid", () => {
+  const file = {
+    format: "vtt-scene",
+    version: 1,
+    image: { width: 8000, height: 8000 },
+    grid: { size: 100 },
+    zones: [{ id: "z", type: "indoor", polygon: [[1, 1], [2, 1], [2, 2]] }], // prettier-ignore
+  };
+  const result = parseVttScene(file);
+  if (!result.ok) throw new Error("The file must be valid");
+  expect(rescaleScene(result.scene, { width: 1000, height: 1000 })).toEqual({
+    ok: false,
+    errors: [{ code: "degenerate_geometry", path: ["zones", 0, "polygon"], params: {} }],
+    truncated: false,
+  });
+});
