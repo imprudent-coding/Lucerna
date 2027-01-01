@@ -1,2 +1,5 @@
 /** Radii of the default torch, in squares. `dim` is added to `bright`. */
 export const DEFAULT_TORCH = { bright: 4, dim: 4 } as const;
+
+export * from "./geometry.ts";
+export * from "./openings.ts";
