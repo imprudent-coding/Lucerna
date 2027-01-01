@@ -72,11 +72,13 @@ test("a failed migration is undone, and the next start can go on", () => {
   before.close();
 
   expect(() => openDatabase(folder, [...MIGRATIONS, NOTES, BROKEN])).toThrow(
-    /Migration 3 \(broken\) failed.*still at version 2/,
+    new RegExp(
+      `Migration ${MIGRATIONS.length + 2} \\(broken\\) failed.*still at version ${MIGRATIONS.length + 1}`,
+    ),
   );
 
   const after = open(folder, [...MIGRATIONS, NOTES]);
-  expect(version(after)).toBe(2);
+  expect(version(after)).toBe(MIGRATIONS.length + 1);
   expect(installation(after)).toEqual(row);
   expect(after.prepare("SELECT text FROM notes").all()).toEqual([{ text: "kept" }]);
   expect(after.prepare("SELECT name FROM sqlite_schema WHERE name = 'half'").all()).toEqual([]);
@@ -155,7 +157,9 @@ test("a database of a newer program is refused and not changed", () => {
   const file = path.join(folder, DATABASE_FILE);
   const content = readFileSync(file);
 
-  expect(() => openDatabase(folder)).toThrow(/version 2.*up to 1.*newer Lucerna/);
+  expect(() => openDatabase(folder)).toThrow(
+    new RegExp(`version ${MIGRATIONS.length + 1}.*up to ${MIGRATIONS.length}:.*newer Lucerna`),
+  );
   expect(readFileSync(file).equals(content)).toBe(true);
 });
 
