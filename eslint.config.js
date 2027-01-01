@@ -6,7 +6,14 @@ import { importBoundaries } from "./eslint/import-boundaries.js";
 import { noLiteralText } from "./eslint/no-literal-text.js";
 
 export default defineConfig(
-  globalIgnores(["**/dist/", "**/coverage/", "data/", "apps/server/data/", ".claude/"]),
+  globalIgnores([
+    "**/dist/",
+    "**/dist-preview/",
+    "**/coverage/",
+    "data/",
+    "apps/server/data/",
+    ".claude/",
+  ]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,
   {

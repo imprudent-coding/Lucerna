@@ -17,3 +17,4 @@ One note for each relevant choice: context, decision, consequences.
 - [0008: Map rendering](0008-map-rendering.md): drawing the map, light and sight with PixiJS.
 - [0009: Server foundation](0009-server-foundation.md): HTTP, WebSocket, database and backups.
 - [0010: Docker image](0010-docker-image.md): the container, its data and its limits.
+- [0014: Public preview](0014-public-preview.md): its entry, addresses and publication on GitHub Pages.
