@@ -1,12 +1,22 @@
 import { z } from "zod";
-import { gmNotesSchema, idSchema, nameSchema, uniqueList } from "./common.ts";
+import {
+  gmNotesSchema,
+  idSchema,
+  multiLineSchema,
+  nameSchema,
+  uniqueList,
+  VISIBLE,
+} from "./common.ts";
 import { MAX_TEXT_LENGTH, MAX_TIPS } from "./limits.ts";
 
 /** Only how distances are shown: they are always stored in squares. */
 export const distanceUnitSchema = z.enum(["metres", "feet"]);
 export type DistanceUnit = z.infer<typeof distanceUnitSchema>;
 
-const tipFields = { id: idSchema, text: z.string().trim().min(1).max(MAX_TEXT_LENGTH) };
+const tipFields = {
+  id: idSchema,
+  text: multiLineSchema.trim().max(MAX_TEXT_LENGTH).regex(VISIBLE, { error: "blank_text" }),
+};
 
 /** Shown to the players while the curtain is down. */
 export const tipSchema = z.discriminatedUnion("scope", [

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema, nameSchema } from "./common.ts";
+import { idSchema, multiLineSchema, nameSchema } from "./common.ts";
 import { customIssue } from "./errors.ts";
 import { MAX_LINK_LENGTH, MAX_TEXT_LENGTH, MAX_USES } from "./limits.ts";
 
@@ -19,7 +19,7 @@ const usesSchema = z
 export const quickCardSchema = z.strictObject({
   id: idSchema,
   name: nameSchema,
-  text: z.string().max(MAX_TEXT_LENGTH).default(""),
+  text: multiLineSchema.max(MAX_TEXT_LENGTH).default(""),
   /** Absent when the ability has no limit. */
   uses: usesSchema.optional(),
   link: z

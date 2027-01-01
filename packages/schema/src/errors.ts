@@ -32,6 +32,10 @@ export interface SceneErrorParams {
   };
   /** The codes below are only for entities. An id with characters that are not allowed. */
   bad_id: None;
+  /** A control character, which includes line breaks in a text of one line. */
+  control_character: None;
+  /** Nothing visible in a text that is required. */
+  blank_text: None;
   /** Not an http or https address. */
   bad_link: None;
   /** Not base64. */
@@ -58,11 +62,18 @@ export function customIssue<Code extends SceneErrorCode>(
   return { code: "custom" as const, message: code, path, params };
 }
 
+/** Like `customIssue`, for the codes about an id. The id is cut, because it may not be valid. */
+export function idIssue(code: "duplicate_id" | "unknown_reference", path: Path, id: string) {
+  return customIssue(code, path, { id: cut(id) });
+}
+
 /** Codes without parameters that a schema sets as its `error`. */
 const PLAIN_CODES = [
   "degenerate_geometry",
   "bad_color",
   "bad_id",
+  "control_character",
+  "blank_text",
   "bad_link",
   "bad_encoding",
 ] as const;

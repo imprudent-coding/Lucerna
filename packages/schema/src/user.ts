@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { idSchema, languageSchema, nameSchema } from "./common.ts";
+import { idSchema, languageSchema, nameSchema, singleLineSchema } from "./common.ts";
 import { MAX_PASSWORD_HASH_LENGTH } from "./limits.ts";
 
 export const roleSchema = z.enum(["administrator", "gm", "player"]);
@@ -18,7 +18,7 @@ export type PublicUser = z.infer<typeof publicUserSchema>;
 
 /** A user as stored. It never leaves the server: see `toPublicUser`. */
 export const userSchema = publicUserSchema.extend({
-  passwordHash: z.string().min(1).max(MAX_PASSWORD_HASH_LENGTH),
+  passwordHash: singleLineSchema.min(1).max(MAX_PASSWORD_HASH_LENGTH),
 });
 export type User = z.infer<typeof userSchema>;
 

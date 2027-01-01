@@ -41,6 +41,11 @@ test.each<[string, z.ZodType, unknown]>([
   ["a token with users", tokenSchema, { ...valid.token, controlledBy: ["u1", "u2"] }],
   ["a session", sessionSchema, valid.session],
   ["a session before combat", sessionSchema, without(valid.session, "turn", "sceneId")],
+  [
+    "a session waiting for a result",
+    sessionSchema,
+    { ...valid.session, initiative: [{ creatureId: "k1", result: null }] },
+  ],
   ["an exploration", explorationSchema, valid.exploration],
 ])("accepts %s, unchanged", (_, schema, input) => {
   expect(parseValid(schema, input)).toEqual(input);
@@ -100,9 +105,93 @@ describe("ids", () => {
   });
 });
 
+describe("texts", () => {
+  const named = (name: string) => parseEntity(userSchema, { ...valid.user, name });
+
+  test.each(["Ada\nB", "Ada\n", "a\tb", "a\0", "a\x1b[0m", "a\x85", "a\u2028b"])(
+    "a name cannot be %j",
+    (name) => {
+      expect(named(name)).toMatchObject({
+        errors: [{ code: "control_character", path: ["name"] }],
+      });
+    },
+  );
+
+  test.each(["", " \u00a0\u3000", "\u200b", "\u2060 \u00ad", "\u3164", "\u2800", "\u202e"])(
+    "a name cannot be invisible: %j",
+    (name) => {
+      expect(named(name)).toMatchObject({ errors: [{ code: "blank_text", path: ["name"] }] });
+    },
+  );
+
+  test.each(["Élodie d'Été", "龍", "👩‍🚀", "7", "?"])("a name can be %s", (name) => {
+    expect(named(name).ok).toBe(true);
+  });
+
+  const write = (text: string) => [
+    parseEntity(campaignSchema, {
+      ...valid.campaign,
+      gmNotes: text,
+      tips: [{ id: "t1", scope: "general", text }],
+    }),
+    parseEntity(creatureSchema, { ...valid.monster, quickCards: [{ id: "q", name: "n", text }] }),
+  ];
+
+  test("notes, tips and cards can have newlines and tabs, and no other control character", () => {
+    expect(write("one\n\ttwo").map(({ ok }) => ok)).toEqual([true, true]);
+    for (const text of ["a\0b", "a\r\nb", "a\x1bb"]) {
+      const code = "control_character";
+      expect(write(text)).toMatchObject([
+        {
+          errors: [
+            { code, path: ["gmNotes"] },
+            { code, path: ["tips", 0, "text"] },
+          ],
+        },
+        { errors: [{ code, path: ["quickCards", 0, "text"] }] },
+      ]);
+    }
+  });
+
+  test("a tip cannot be invisible", () => {
+    const tips = [{ id: "t1", scope: "general", text: "\n\u200b" }];
+    expect(parseEntity(campaignSchema, { ...valid.campaign, tips })).toMatchObject({
+      errors: [{ code: "blank_text", path: ["tips", 0, "text"] }],
+    });
+  });
+});
+
+test("ids in errors are cut to 100 characters", () => {
+  const long = "x".repeat(10_000);
+  const id = "x".repeat(100);
+  const wall = { ...valid.scene.walls[0], id: long };
+  const custom = {
+    type: "custom",
+    id: long,
+    name: "Marked",
+    color: "#aa0000",
+    visibility: "everyone",
+  };
+  const results = [
+    parseEntity(tokenSchema, { ...valid.token, controlledBy: [long, long] }),
+    parseEntity(sceneSchema, { ...valid.scene, walls: [wall, wall] }),
+    parseEntity(creatureSchema, { ...valid.monster, markers: [custom, custom] }),
+    parseEntity(creatureSchema, { ...valid.monster, activeAppearanceId: long }),
+    parseEntity(sessionSchema, { ...valid.session, turn: { round: 1, creatureId: long } }),
+  ];
+  const codes = ["duplicate_id", "duplicate_id", "duplicate_id", "unknown_reference", "unknown_reference"]; // prettier-ignore
+  for (const [index, result] of results.entries()) {
+    expect(result).toMatchObject({
+      errors: expect.arrayContaining([
+        expect.objectContaining({ code: codes[index], params: { id } }),
+      ]) as unknown,
+    });
+  }
+});
+
 describe("user", () => {
   rejects(userSchema, valid.user, [
-    ["a blank name", { name: "  " }, ["out_of_range", ["name"], { of: "length", min: 1 }]],
+    ["a blank name", { name: "  " }, ["blank_text", ["name"], {}]],
     [
       "another role",
       { role: "owner" },
@@ -430,6 +519,11 @@ describe("session", () => {
       "a turn without an initiative",
       { initiative: [] },
       ["unknown_reference", ["turn", "creatureId"], { id: "k1" }],
+    ],
+    [
+      "a combatant without a result, not even null",
+      { initiative: [{ creatureId: "k1" }] },
+      ["missing_field", ["initiative", 0, "result"], {}],
     ],
     [
       "round 0",

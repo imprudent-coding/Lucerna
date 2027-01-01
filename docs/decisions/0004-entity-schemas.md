@@ -13,6 +13,8 @@ from the players must be easy to recognize, and a state that makes no sense must
 | Code                | Meaning                                                                         |
 | ------------------- | ------------------------------------------------------------------------------- |
 | `bad_id`            | An id with characters other than letters, digits, `_` and `-`                   |
+| `control_character` | A control character; multi-line texts may have newlines and tabs                |
+| `blank_text`        | A name or a tip with nothing visible in it                                      |
 | `bad_link`          | Not an http or https address                                                    |
 | `bad_encoding`      | The exploration mask is not valid base64                                        |
 | `duplicate_marker`  | The same condition, exhaustion or concentration twice, or two vital states      |
@@ -48,7 +50,8 @@ a `light` the shape is the area in bright light and `dim` is added to it, like t
 source. The duration is always explicit: `instant`, `rounds` or `until_removed`.
 
 **Session.** The order of the `initiative` list is the turn order, whatever the results are. Round and
-current creature are together in `turn`, which is absent outside combat.
+current creature are together in `turn`, which is absent outside combat. A
+`result` is null while it is awaited.
 
 **Tips** are all in the campaign. Those with the `general` scope are shown in every campaign of the
 same owner.
@@ -57,16 +60,23 @@ same owner.
 creature sees is an OR and manual fog clears bits, while a list of polygons would grow at every step.
 Cells are measured in pixels of the image, so correcting the grid does not move them.
 
-**For the GM only.** The players' view must leave out, or replace:
+**For the GM only.** A creature is hidden when its token on the scene shown is `hidden`. The players'
+view must leave out, or replace:
 
-| Where                                  | What                                                                       |
-| -------------------------------------- | -------------------------------------------------------------------------- |
-| Campaign, creature, template and scene | `gmNotes`                                                                  |
-| Walls, openings, lights, zones         | `note` and `confidence`, which come from the import file; secret doors     |
-| Token                                  | The whole token if `hidden`, and its creature in the initiative            |
-| Creature                               | Markers with visibility `gm_only`, hit points, quick cards, `templateId`   |
-| Creature                               | Every appearance except the active one, and the names of all               |
-| User                                   | `passwordHash` never leaves the server: `toPublicUser` makes the safe copy |
+| Where                               | What                                                                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Campaign, creature, template, scene | `gmNotes`                                                                                                                                                    |
+| Walls, openings, lights, zones      | `note` and `confidence`, which come from the import file                                                                                                     |
+| Walls, openings                     | Secret doors, sent as walls, and the `id` of both: import ids are free text, and one such as `secret-door-1` gives the door away. The view needs neutral ids |
+| Token                               | The whole token, if `hidden`                                                                                                                                 |
+| Creature                            | `hitPoints`, `armorClass`, `speed`, `darkvision`, `initiativeBonus`, `quickCards`, `templateId`, markers with visibility `gm_only`                           |
+| Creature                            | Every appearance except the active one, and the names of all                                                                                                 |
+| Effect                              | `attachedCreatureId`, if that creature is hidden, and the position of the effect, which follows it                                                           |
+| Session                             | Hidden creatures in `initiative`, and `turn.creatureId` when the current one is hidden                                                                       |
+| Session                             | `sceneId` while the curtain is lowered and the GM prepares the next scene, with all that belongs to that scene                                               |
+| User                                | `passwordHash` never leaves the server: `toPublicUser` makes the safe copy                                                                                   |
+
+The name of a creature that is not hidden is public, because the turn order shows it.
 
 `hidden` and `visibility` have no default, so forgetting one is an error and not a leak.
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { idSchema, languageSchema, uniqueList } from "./common.ts";
-import { customIssue } from "./errors.ts";
+import { idIssue } from "./errors.ts";
 import { MAX_COMBATANTS, MAX_INITIATIVE, MAX_ROUNDS } from "./limits.ts";
 
 export const visionModeSchema = z.enum([
@@ -14,7 +14,8 @@ export type VisionMode = z.infer<typeof visionModeSchema>;
 
 const combatantSchema = z.strictObject({
   creatureId: idSchema,
-  result: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE),
+  /** Null while the result is awaited. */
+  result: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE).nullable(),
 });
 
 /** The state of the table, for both screens. */
@@ -42,9 +43,7 @@ export const sessionSchema = z
   })
   .superRefine(({ initiative, turn }, ctx) => {
     if (turn && !initiative.some(({ creatureId }) => creatureId === turn.creatureId)) {
-      ctx.addIssue(
-        customIssue("unknown_reference", ["turn", "creatureId"], { id: turn.creatureId }),
-      );
+      ctx.addIssue(idIssue("unknown_reference", ["turn", "creatureId"], turn.creatureId));
     }
   });
 export type Session = z.infer<typeof sessionSchema>;

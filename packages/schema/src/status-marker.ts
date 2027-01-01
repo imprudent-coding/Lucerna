@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { colorSchema, idSchema, nameSchema } from "./common.ts";
-import { customIssue } from "./errors.ts";
+import { customIssue, idIssue } from "./errors.ts";
 import { MAX_DEATH_SAVES, MAX_EXHAUSTION, MAX_MARKERS, MAX_ROUNDS } from "./limits.ts";
 
 /** The conditions of the 2014 rules. Exhaustion is apart, because it has levels. */
@@ -80,7 +80,7 @@ export const statusMarkersSchema = z
     for (const [index, marker] of markers.entries()) {
       if (marker.type === "custom") {
         const { id } = marker;
-        if (customIds.has(id)) ctx.addIssue(customIssue("duplicate_id", [index, "id"], { id }));
+        if (customIds.has(id)) ctx.addIssue(idIssue("duplicate_id", [index, "id"], id));
         customIds.add(id);
       } else {
         const slot = slotOf(marker);

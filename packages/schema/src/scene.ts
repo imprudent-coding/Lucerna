@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { gmNotesSchema, idSchema, nameSchema } from "./common.ts";
 import { effectSchema } from "./effect.ts";
-import { customIssue } from "./errors.ts";
+import { customIssue, idIssue } from "./errors.ts";
 import {
   ambientLightSchema,
   isInsideImage,
@@ -45,7 +45,7 @@ export const sceneSchema = z
     const { width, height } = scene.image;
     const ids = new Set<string>();
     const checkId = (id: string, list: string, index: number) => {
-      if (ids.has(id)) ctx.addIssue(customIssue("duplicate_id", [list, index, "id"], { id }));
+      if (ids.has(id)) ctx.addIssue(idIssue("duplicate_id", [list, index, "id"], id));
       ids.add(id);
     };
 

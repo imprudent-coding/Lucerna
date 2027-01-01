@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { distanceSchema, gmNotesSchema, idSchema, nameSchema, uniqueList } from "./common.ts";
-import { customIssue } from "./errors.ts";
+import { customIssue, idIssue } from "./errors.ts";
 import {
   MAX_APPEARANCES,
   MAX_ARMOR_CLASS,
@@ -68,7 +68,7 @@ function checkAppearance<Key extends "defaultAppearanceId" | "activeAppearanceId
 ): void {
   const id = entity[key];
   if (!entity.appearances.some((appearance) => appearance.id === id)) {
-    ctx.addIssue(customIssue("unknown_reference", [key], { id }));
+    ctx.addIssue(idIssue("unknown_reference", [key], id));
   }
 }
 
