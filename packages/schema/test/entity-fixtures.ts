@@ -130,6 +130,7 @@ export const scene = {
   id: "s1",
   campaignId: "c1",
   name: "Mill",
+  order: 3,
   gmNotes: "A trap under the stairs.",
   image: { fileId: "f3", width: 100, height: 80 },
   grid: { size: 10, offsetX: 0, offsetY: 0 },
@@ -145,6 +146,7 @@ export const session = {
   id: "ss1",
   campaignId: "c1",
   sceneId: "s1",
+  framing: { x: 10, y: 0, width: 50, height: 40.5 },
   visionMode: "party",
   initiative: [
     { creatureId: "k2", result: 4 },

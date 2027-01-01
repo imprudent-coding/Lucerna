@@ -31,6 +31,8 @@ export const sceneSchema = z
     id: idSchema,
     campaignId: idSchema,
     name: nameSchema,
+    /** Place in the list of the GM, which sorts by it. Without one, a scene comes first. */
+    order: z.int().min(0).exactOptional(),
     gmNotes: gmNotesSchema,
     image: z.strictObject({ fileId: idSchema, ...imageSizeSchema.shape }),
     grid: gridSchema,
