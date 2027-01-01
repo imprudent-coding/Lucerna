@@ -9,8 +9,9 @@ import { createRequestListener } from "./http.ts";
 import { startCleaning } from "./images/cleaning.ts";
 import { openImageFolder } from "./images/files.ts";
 import { log } from "./log.ts";
-import { attachSocket, type SocketLimits } from "./socket.ts";
+import { attachSocket, type FindPlayersCampaign, type SocketLimits } from "./socket.ts";
 import { hasAdministrator } from "./storage/index.ts";
+import { Tables } from "./tables.ts";
 import type { WebFile } from "./web-files.ts";
 
 export interface RunningServer {
@@ -22,20 +23,28 @@ export interface RunningServer {
 export async function startServer(
   config: Omit<Config, "production">,
   webFiles: ReadonlyMap<string, WebFile>,
-  limits: Partial<SocketLimits> = {},
+  options: { limits?: Partial<SocketLimits>; findPlayersCampaign?: FindPlayersCampaign } = {},
 ): Promise<RunningServer> {
   const database = openDatabase(config.dataDir);
   const imageFolder = openImageFolder(config.dataDir);
   const { allowedOrigins, setupCode } = config;
   const readClient = createClientReader(config.trustedProxies);
   const server = createServer();
-  const sockets = attachSocket(server, { database, readClient, allowedOrigins, limits });
+  const tables = new Tables(database);
+  const sockets = attachSocket(server, {
+    database,
+    tables,
+    readClient,
+    allowedOrigins,
+    ...options,
+  });
   const api = createApi({
     database,
     readClient,
     allowedOrigins,
     setupCode,
     imageFolder,
+    tables,
     endSockets: sockets.end,
   });
   server.on(

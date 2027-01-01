@@ -3,6 +3,7 @@ import { parseEntity, type ApiError, type Role } from "@lucerna/schema";
 import type { Client, ReadClient } from "../client.ts";
 import type { Database } from "../database.ts";
 import { StorageError, type Login } from "../storage/index.ts";
+import type { Tables } from "../tables.ts";
 
 export interface ApiOptions {
   database: Database;
@@ -11,6 +12,8 @@ export interface ApiOptions {
   setupCode: string | undefined;
   /** The folder of the uploaded images, which already exists. */
   imageFolder: string;
+  /** The campaigns open on some screen, which must know what a route changes. */
+  tables: Pick<Tables, "reload" | "close">;
   /** Closes the sockets of sessions that ended. */
   endSockets: (loginIds: readonly string[]) => void;
 }

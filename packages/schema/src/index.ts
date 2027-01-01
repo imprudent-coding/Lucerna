@@ -95,15 +95,23 @@ export {
   type CommandResult,
   type CommandType,
 } from "./commands.ts";
-export { canSend, type ClientRole } from "./permissions.ts";
+export { canOpenTable, canSend, type ClientRole } from "./permissions.ts";
 export {
+  ALIVE_EVERY_MS,
   helloSchema,
   parseHello,
   PROTOCOL_VERSION,
   SESSION_ENDED,
+  TABLE_CLOSED,
   type Hello,
   type HelloResult,
 } from "./handshake.ts";
+export {
+  parseOpening,
+  stateRequestSchema,
+  type TableOpening,
+  type StateRequest,
+} from "./opening.ts";
 export {
   protocolErrorSchema,
   type ProtocolError,

@@ -32,6 +32,7 @@ export {
   listCampaigns,
   listEntities,
   loadGameState,
+  loadTableState,
   readEntity,
   readRevision,
   type CampaignRef,

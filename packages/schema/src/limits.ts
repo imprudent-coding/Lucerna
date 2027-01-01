@@ -71,3 +71,5 @@ export const MAX_COMBATANTS = 500;
 export const MAX_COPIES = 100;
 /** Cells of the exploration mask of one scene: 128 KiB, one bit each. */
 export const MAX_EXPLORATION_CELLS = 1_048_576;
+/** Of the secret in the link of the players' screen. */
+export const MAX_PLAYERS_KEY_LENGTH = 200;

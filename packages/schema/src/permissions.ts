@@ -59,3 +59,6 @@ const COMMAND_ROLES: Readonly<Record<CommandType, readonly ClientRole[]>> = {
 export function canSend(role: ClientRole, command: CommandType): boolean {
   return Object.hasOwn(COMMAND_ROLES, command) && COMMAND_ROLES[command].includes(role);
 }
+
+/** Tells whether the role can run tables at all. Each one only those of its own campaigns. */
+export const canOpenTable = (role: ClientRole): boolean => GM.includes(role);

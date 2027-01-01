@@ -179,11 +179,14 @@ export function setFraming(
   { sceneId, area }: CommandOf<"set_framing">,
 ): Changes {
   const { image } = findScene(state, sceneId);
-  const session = { ...state.session };
-  delete session.framing;
+  const { session } = state;
   // Another window of the GM may have just changed the scene shown.
   if (session.sceneId !== sceneId) throw notApplicable();
-  if (!area) return { session };
+  if (!area) {
+    const whole = { ...session };
+    delete whole.framing;
+    return { session: whole };
+  }
   const x = Math.max(0, area.x);
   const y = Math.max(0, area.y);
   const width = Math.min(image.width, area.x + area.width) - x;
@@ -192,6 +195,7 @@ export function setFraming(
     const params = { width: image.width, height: image.height };
     throw invalid({ code: "point_outside_image", path: ["area"], params });
   }
+  // In its own place if there is one already, so that the same framing again changes nothing.
   return { session: { ...session, framing: { x, y, width, height } } };
 }
 

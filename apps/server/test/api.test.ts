@@ -149,6 +149,7 @@ test("every route says who may call it", () => {
     allowedOrigins: [],
     setupCode: undefined,
     imageFolder: "",
+    tables: { reload: () => {}, close: () => {} },
     endSockets: () => {},
   });
   expect(routes.map(({ method, path }) => `${method} ${path}`).sort()).toEqual(
@@ -484,7 +485,10 @@ test.each([
 
 test("a socket that ended is not answered, even if it goes on sending", async () => {
   const { port, gm } = await startWithUsers();
-  const { socket, closed, received } = await openReady(port, { cookie: gm });
+  const campaignId = idOf(await call(port, "POST /api/campaigns", { cookie: gm, body: { name: "A" } })); // prettier-ignore
+  const { socket, next, closed, received } = await openReady(port, { cookie: gm });
+  socket.send(JSON.stringify({ type: "open_table", campaignId }));
+  expect(await next()).toMatchObject({ type: "state", revision: 0 });
   const ended = call(port, "POST /api/logout", { cookie: gm });
   const timer = setInterval(() => socket.readyState === 1 && socket.send("x"), 1);
   await ended;
