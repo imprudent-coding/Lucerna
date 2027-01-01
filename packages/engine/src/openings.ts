@@ -96,14 +96,15 @@ function snapPoint(point: Point, walls: readonly Segment[]): Point {
   let closest: Segment | undefined;
   let closestDistance = OPENING_TOLERANCE;
   for (const wall of walls) {
+    const d = pointSegmentDistance(point[0], point[1], wall);
+    if (d > OPENING_TOLERANCE) continue;
     for (const end of endsOf(wall)) {
-      const d = distance(point, end);
-      if (d < vertexDistance || (d === vertexDistance && vertex === undefined)) {
+      const toEnd = distance(point, end);
+      if (toEnd < vertexDistance || (toEnd === vertexDistance && vertex === undefined)) {
         vertex = end;
-        vertexDistance = d;
+        vertexDistance = toEnd;
       }
     }
-    const d = pointSegmentDistance(point[0], point[1], wall);
     if (d < closestDistance || (d === closestDistance && closest === undefined)) {
       closest = wall;
       closestDistance = d;
@@ -143,6 +144,7 @@ function cutSegment(
 }
 
 function findCut(wall: Segment, length: number, { drawn, segment }: SnappedOpening): Cut | null {
+  if (isFarFrom(wall, drawn)) return null;
   const [a, b] = endsOf(segment);
   const alongA = project(wall, a).along;
   const alongB = project(wall, b).along;
@@ -170,6 +172,18 @@ function findCut(wall: Segment, length: number, { drawn, segment }: SnappedOpeni
     return existing.find((other) => distance(point, other) <= EPSILON) ?? point;
   };
   return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high), opening: segment };
+}
+
+/** A quick test on the rectangles around them, as most openings are nowhere near a wall. */
+function isFarFrom(wall: Segment, { from, to }: OpeningLine): boolean {
+  // Across the wall an opening can be off by the tolerance, and along it by as much again.
+  const reach = 2 * OPENING_TOLERANCE;
+  return (
+    Math.max(wall.ax, wall.bx) < Math.min(from[0], to[0]) - reach ||
+    Math.min(wall.ax, wall.bx) > Math.max(from[0], to[0]) + reach ||
+    Math.max(wall.ay, wall.by) < Math.min(from[1], to[1]) - reach ||
+    Math.min(wall.ay, wall.by) > Math.max(from[1], to[1]) + reach
+  );
 }
 
 /** Joins to the opening what the removed stretch touched: the rest of its wall and other walls. */

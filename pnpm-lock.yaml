@@ -279,6 +279,10 @@ importers:
         version: 8.4.6(@types/node@22.20.8)
 
   packages/engine:
+    dependencies:
+      '@lucerna/schema':
+        specifier: workspace:*
+        version: link:../schema
     devDependencies:
       typescript:
         specifier: 'catalog:'
