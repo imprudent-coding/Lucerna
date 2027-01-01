@@ -47,14 +47,14 @@ the vision engine if measurements ask for them.
   requested number is always exact. If they do not fit, the generator throws an error.
 - It uses its own random numbers (Mulberry32), and only arithmetic and square roots, which
   JavaScript defines exactly. A test compares a hash of one map, to notice a platform that differs.
-- The scene type is written by hand in `mapgen/scene.ts`, because the schema does not exist yet.
+- The map is a `VttScene` of `@lucerna/schema`. The generator had its own type until the schema
+  existed.
 
 ## Consequences
 
-- To look past a corner, the vision engine must aim beside the vertex by more than `EPSILON`. A ray
-  aimed at the vertex stops there.
+- A ray aimed at a vertex stops there. The vision engine does not call `raySegmentDistance`: it
+  works on ranges of directions (note 0005), with the same tolerance.
 - Gaps wider than `EPSILON` in the walls are real gaps, and light passes. Closing those of a few
   pixels is the job of the editor and the import.
 - An opening drawn across a real corner does not cut the wall beyond it.
 - Changing the generator changes every map: the hash in the test must be updated on purpose.
-- When `@lucerna/schema` defines the scene, its type should replace the one in the generator.
