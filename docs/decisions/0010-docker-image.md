@@ -8,7 +8,7 @@ to the internet. It must start with one command from a clean clone.
 ## Decision
 
 **Running it.** `docker compose up -d --build --wait`, then http://localhost:3000. `compose.yaml` is also
-the sample to copy. Only the computer that runs it can connect: to use it from other devices of a trusted
+the sample to copy for a clone. Only the computer that runs it can connect: to use it from other devices of a trusted
 network, set `LUCERNA_HOST=0.0.0.0` in `.env`.
 
 **Base image: `node:24-slim`**, the official one, with its exact version and digest. The same Debian is
@@ -35,6 +35,23 @@ container has no capabilities and cannot gain privileges.
 **Check.** `pnpm test:image` builds the image and checks it, in CI too. It uses its own project name and
 a free port, and removes only what it created.
 
+### Publishing
+
+Pushing a tag like `v1.2.3` or `v1.2.3-rc.1` runs `release.yml`, which publishes to
+`ghcr.io/imprudent-coding/lucerna`. `compose.image.yaml` runs the result.
+
+- **Before publishing.** The tag must be a version and its commit must be on `main`. All the checks of CI
+  run again on that commit. Each image is built and checked by `scripts/test-image.sh` on a computer with
+  its own processor, because emulation is slow and hides differences.
+- **What is checked is what is published.** The publishing job does not build: it joins the two images in
+  a registry of its own and copies the result, so no version has the image of one processor only.
+- **Tags.** The full version, `1.2` and `latest`. A prerelease gets only the full version. `1.2` and
+  `latest` move only forward: running the release of an older version again does not take them back.
+- **Permissions.** Only the publishing job can write packages, with the token of the run. It runs no code
+  of the repository or of its dependencies, apart from the actions and images pinned by digest.
+- **No signed provenance.** The attestations of GitHub for public repositories depend on Sigstore, an
+  external service. The labels record the version and the commit.
+
 ### Using a folder instead of the volume
 
 With a bind mount, such as `./data:/data`, the folder keeps the owner it has on the computer. Docker
@@ -55,5 +72,9 @@ disk, as note 0009 explains.
 - Security updates of Node and Debian arrive only by changing the version and the digest together in the
   `Dockerfile`.
 - Updating Lucerna is `git pull` and the same command again, after a backup.
-- The image is built for the processor of the computer that builds it, x64 or arm64.
-- Publishing the image on version tags is a separate task.
+- From a clone, the image is built for the processor of the computer that builds it, x64 or arm64.
+- `compose.yaml` and `compose.image.yaml` repeat each other, so that each works as a single file. The
+  image check fails if they differ in more than the image.
+- GitHub makes a new package private. After the first release the owner must make it public once, in the
+  settings of the package, or nobody else can download it.
+- Publishing the same tag again replaces that version.
