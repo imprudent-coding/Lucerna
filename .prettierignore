@@ -1,0 +1,7 @@
+LICENSE
+docs/SPEC.md
+pnpm-lock.yaml
+
+# Maintained by the orchestrator.
+docs/agents/
+.claude/
