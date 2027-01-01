@@ -64,7 +64,7 @@ graphics memory is that of the graphics process. Canvas of 1400 × 900 pixels, 6
 - PNG of 6600 × 4000 pixels: 1.1 s from `update` to the screen. The graphics process goes from 124 to
   306 MB, with 395 MB just after loading. In theory the tiles and their mipmaps take 141 MB.
 - JPEG of 16384 × 16384 pixels: 2.2 s, and 1.6 GB in the graphics process.
-- Between two frames while a token is dragged: median 16.8 ms, p95 50 ms. Not measured with a graphics
+- Between two frames while a token is dragged: median 16.8 ms, p95 50 to 67 ms. Not measured with a graphics
   card.
 - After 200 views created and disposed of, each round of 50 adds about 0.6 MB to the page and 6 MB to
   the graphics process.
