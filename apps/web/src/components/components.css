@@ -247,6 +247,7 @@ input[type="checkbox"] {
   color: var(--text);
   font: inherit;
   text-align: start;
+  white-space: nowrap;
 }
 
 .menu button:hover,
@@ -469,6 +470,7 @@ input[type="checkbox"] {
 .list td:last-child:not([colspan]) {
   width: 0;
   padding-inline-end: 0;
+  overflow-wrap: normal;
 }
 
 .list-muted {

@@ -33,8 +33,8 @@ docker compose up -d --build --wait
 Then open http://localhost:3000. Only the computer that runs it can connect.
 
 - **The first start** asks for the setup code, which the first command wrote in `.env`, to create the
-  administrator. Once an administrator exists the code does nothing, and you can remove it. The pages
-  for this are not ready yet.
+  administrator. Once an administrator exists the code does nothing, and you can remove it. The
+  administrator creates the accounts of the others.
 - **Data** is in a Docker volume, mounted at `/data` in the container.
 - **Stop** with `docker compose down`. The data stays. Adding `--volumes` deletes it.
 - **Change the port** by putting `LUCERNA_PORT=8080` in a file named `.env`, then start again.
