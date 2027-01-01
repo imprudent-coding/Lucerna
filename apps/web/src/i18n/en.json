@@ -52,6 +52,30 @@
       "empty": "Drag a token to measure."
     }
   },
+  "preview": {
+    "notice": "This is a preview. It runs only in your browser, and your changes are not saved.",
+    "intro": "This preview shows the parts that are ready. The map is generated, and nothing is sent to a server.",
+    "demoSummary": "What each character sees, computed from the walls, the doors and the lights.",
+    "map": {
+      "title": "Map with tokens",
+      "summary": "Move the tokens over a map with a grid, zoom and look around.",
+      "help": "Drag a token to move it, or the map to look around. Use the wheel to zoom.",
+      "tokens": "Tokens",
+      "tokensHelp": "Select a token, then move it by one square with the arrow keys. When the map has the keyboard focus, the arrow keys move the view.",
+      "position": "{{name}}: column {{column, number}}, row {{row, number}}",
+      "view": "View",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Whole map"
+    },
+    "tokens": {
+      "fighter": "Fighter",
+      "wizard": "Wizard",
+      "cleric": "Cleric",
+      "rogue": "Rogue",
+      "ogre": "Ogre"
+    }
+  },
   "errors": {
     "not_an_object": "The file does not contain a JSON object.",
     "wrong_format": "Wrong format. Expected: {{expected}}.",

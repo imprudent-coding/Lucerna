@@ -2,9 +2,7 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
-  # release.yml runs these checks on the commit of a version tag.
+  # preview.yml runs these checks on each commit of main, release.yml on that of a version tag.
   workflow_call:
 
 permissions:
