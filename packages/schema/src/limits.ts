@@ -5,6 +5,13 @@
 
 /** Longest side of a map image, in pixels. */
 export const MAX_IMAGE_SIDE = 65_536;
+/** What can be uploaded, before the server converts it. 1 MB is 1,000,000 bytes, as for a megapixel. */
+export const IMAGE_LIMITS = {
+  map: { megabytes: 50, side: 16_384, megapixels: 50 },
+  token: { megabytes: 20, side: 16_384, megapixels: 50 },
+} as const;
+/** No system allows a longer name. */
+export const MAX_FILE_NAME_LENGTH = 255;
 /** Largest absolute value of a coordinate or a grid offset, in pixels. */
 export const MAX_COORDINATE = MAX_IMAGE_SIDE;
 /** Smallest side of a grid square, in pixels. */
