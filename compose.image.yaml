@@ -13,7 +13,11 @@ services:
       # Only this computer can connect, unless LUCERNA_HOST says otherwise.
       - "${LUCERNA_HOST:-127.0.0.1}:${LUCERNA_PORT:-3000}:3000"
     environment:
+      # Needed by the first start, to create the administrator.
+      LUCERNA_SETUP_CODE: ${LUCERNA_SETUP_CODE:-}
       LUCERNA_ALLOWED_ORIGINS: ${LUCERNA_ALLOWED_ORIGINS:-}
+      # Only for a reverse proxy, such as one with HTTPS: its address, or the range of its network.
+      LUCERNA_TRUSTED_PROXIES: ${LUCERNA_TRUSTED_PROXIES:-}
     volumes:
       - data:/data
     read_only: true

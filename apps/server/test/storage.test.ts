@@ -641,6 +641,7 @@ const CAMPAIGN_CALLS: Record<string, (...args: Parameters<typeof readRevision>) 
   readEntity: (database, ref) => readEntity(database, ref, "scenes", "s1"),
   listEntities: (database, ref) => listEntities(database, ref, "creatures"),
   saveChanges: (database, ref) => saveChanges(database, ref, 1, { deleted: { tokens: ["s1-k1"] } }),
+  renameCampaign: (database, ref) => storage.renameCampaign(database, ref, "New name"),
 };
 /** Without a campaign to check, as their own tests show. */
 const OTHER_EXPORTS = [
@@ -652,6 +653,15 @@ const OTHER_EXPORTS = [
   "listUsers",
   "createCampaign",
   "listCampaigns",
+  "createFirstAdministrator",
+  "hasAdministrator",
+  "nameKey",
+  "createLogin",
+  "findLogin",
+  "endLogin",
+  "endLoginsOf",
+  "LOGIN_DURATION_MS",
+  "readServerKey",
 ];
 
 test("the ownership tests cover every function", () => {

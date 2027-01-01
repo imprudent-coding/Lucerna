@@ -1,4 +1,6 @@
 import path from "node:path";
+import { MAX_SETUP_CODE_LENGTH } from "@lucerna/schema";
+import { isProxy } from "./client.ts";
 
 export interface Config {
   production: boolean;
@@ -8,11 +10,16 @@ export interface Config {
   dataDir: string;
   /** The only origins that can open a socket. Empty: only the one the page was served from. */
   allowedOrigins: readonly string[];
+  /** Needed to create the first administrator, and useless after that. */
+  setupCode: string | undefined;
+  /** Addresses and CIDR ranges whose `X-Forwarded-*` headers are true. */
+  trustedProxies: readonly string[];
 }
 
 export type ConfigResult = { ok: true; config: Config } | { ok: false; problems: string[] };
 
 const DEFAULT_PORT = 3000;
+const MIN_SETUP_CODE_LENGTH = 12;
 
 /** Reads every setting before answering, so that all the problems are reported together. */
 export function readConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {
@@ -41,6 +48,28 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): C
     }
   }
 
+  const setupCode = read("LUCERNA_SETUP_CODE");
+  if (
+    setupCode !== undefined &&
+    (setupCode.length < MIN_SETUP_CODE_LENGTH || setupCode.length > MAX_SETUP_CODE_LENGTH)
+  ) {
+    // Without the code, because this goes in the log.
+    problems.push(
+      `LUCERNA_SETUP_CODE must have from ${MIN_SETUP_CODE_LENGTH} to ${MAX_SETUP_CODE_LENGTH} characters`,
+    );
+  }
+
+  const trustedProxies = (read("LUCERNA_TRUSTED_PROXIES") ?? "")
+    .split(",")
+    .map((text) => text.trim())
+    .filter((text) => text !== "");
+  for (const entry of trustedProxies) {
+    if (isProxy(entry)) continue;
+    problems.push(
+      `LUCERNA_TRUSTED_PROXIES must list addresses or ranges such as 172.18.0.0/16, separated by commas, not "${entry}"`,
+    );
+  }
+
   if (problems.length > 0) return { ok: false, problems };
   return {
     ok: true,
@@ -50,6 +79,8 @@ export function readConfig(env: Readonly<Record<string, string | undefined>>): C
       port,
       dataDir: path.resolve(read("LUCERNA_DATA_DIR") ?? (production ? "/data" : "./data")),
       allowedOrigins,
+      setupCode,
+      trustedProxies,
     },
   };
 }

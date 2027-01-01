@@ -106,7 +106,18 @@
     "forbidden": "Non hai il permesso di farlo.",
     "not_found": "Elemento non trovato: {{of}} ({{id}}).",
     "not_applicable": "Ora non è possibile farlo.",
-    "internal_error": "Il server ha avuto un errore imprevisto."
+    "internal_error": "Il server ha avuto un errore imprevisto.",
+    "not_signed_in": "Non hai effettuato l'accesso, oppure la sessione è terminata.",
+    "wrong_origin": "Il server ha rifiutato una richiesta che sembra arrivare da un altro sito. Dietro un proxy, gli indirizzi consentiti vanno indicati nelle sue impostazioni.",
+    "request_too_large": "Troppi dati per una sola richiesta.",
+    "wrong_credentials": "Nome o password errati.",
+    "wrong_password": "La password attuale è errata.",
+    "wrong_setup_code": "Il codice di configurazione è errato.",
+    "setup_not_configured": "Il server non ha un codice di configurazione. Aggiungilo alle sue impostazioni e riavvialo.",
+    "setup_done": "Esiste già un amministratore.",
+    "name_taken": "Questo nome è già in uso.",
+    "last_administrator": "È l'unico amministratore attivo. Creane prima un altro.",
+    "too_many_attempts": "Troppi tentativi. Riprova tra {{seconds, number}} s."
   },
   "errorTerms": {
     "expected": {

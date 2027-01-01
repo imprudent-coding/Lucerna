@@ -9,7 +9,7 @@ const TABLE = "users";
  * Two names with the same key look the same, or differ only by case. Upper case joins letters such
  * as `ß` and `ss`, and the lower case before it does the same for the capital `ẞ`.
  */
-function nameKey(name: string): string {
+export function nameKey(name: string): string {
   return name
     .normalize("NFKC")
     .replace(/\p{Default_Ignorable_Code_Point}/gu, "")
@@ -69,4 +69,32 @@ export function findUserByName(database: Database, name: string): User | undefin
 export function listUsers(database: Database): Listing<User> {
   const rows = database.prepare<[], Row>("SELECT id, data FROM users ORDER BY name_key").all();
   return readRows(TABLE, userSchema, rows);
+}
+
+/**
+ * Creates the first administrator, or returns nothing if there is one. Two requests at the same time
+ * cannot both succeed.
+ */
+export function createFirstAdministrator(
+  database: Database,
+  input: Omit<User, "role" | "disabled">,
+): User | undefined {
+  return database
+    .transaction(() => {
+      if (hasAdministrator(database)) return undefined;
+      return createUser(database, { ...input, role: "administrator", disabled: false });
+    })
+    .immediate();
+}
+
+/** A damaged user could be the administrator, so it counts as one. */
+export function hasAdministrator(database: Database): boolean {
+  const row = database
+    .prepare(
+      `SELECT 1 FROM users
+       WHERE CASE WHEN json_valid(data) THEN ifnull(data ->> '$.role', '') ELSE '' END
+         NOT IN ('gm', 'player')`,
+    )
+    .get();
+  return row !== undefined;
 }

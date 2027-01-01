@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { onTestFinished } from "vitest";
 import { WebSocket, type RawData } from "ws";
+import { openDatabase } from "../src/database.ts";
 import { startServer, type RunningServer } from "../src/server.ts";
 import type { SocketLimits } from "../src/socket.ts";
+import { createLogin, createUser } from "../src/storage/index.ts";
 import { loadWebFiles } from "../src/web-files.ts";
 
 export const HELLO = JSON.stringify({ type: "hello", protocolVersion: 1 });
@@ -33,15 +35,50 @@ export function webFolder(): string {
 }
 
 export async function start(
-  options: { dataDir?: string; allowedOrigins?: string[]; limits?: Partial<SocketLimits> } = {},
+  options: {
+    dataDir?: string;
+    allowedOrigins?: string[];
+    setupCode?: string;
+    trustedProxies?: string[];
+    limits?: Partial<SocketLimits>;
+  } = {},
 ): Promise<RunningServer> {
-  const { dataDir = temporaryFolder(), allowedOrigins = [], limits } = options;
-  const config = { host: "127.0.0.1", port: 0, dataDir, allowedOrigins };
+  const {
+    dataDir = temporaryFolder(),
+    allowedOrigins = [],
+    trustedProxies = [],
+    setupCode,
+    limits,
+  } = options;
+  const config = {
+    host: "127.0.0.1",
+    port: 0,
+    dataDir,
+    allowedOrigins,
+    setupCode,
+    trustedProxies,
+  };
   const server = await startServer(config, loadWebFiles(webFolder()), limits);
   let closing: Promise<void> | undefined;
   const close = () => (closing ??= server.close());
   onTestFinished(close);
   return { port: server.port, close };
+}
+
+/** Adds a GM who is already signed in, before the server starts. Returns the cookie. */
+export function signedInGm(dataDir: string, id = "gm"): string {
+  const database = openDatabase(dataDir);
+  createUser(database, { id, name: id, role: "gm", disabled: false, passwordHash: "none" });
+  const cookie = `lucerna_session=${createLogin(database, id)}`;
+  database.close();
+  return cookie;
+}
+
+/** A server with a GM already signed in, for the tests on sockets. */
+export async function startSignedIn(options: Parameters<typeof start>[0] = {}) {
+  const dataDir = options.dataDir ?? temporaryFolder();
+  const cookie = signedInGm(dataDir);
+  return { ...(await start({ ...options, dataDir })), dataDir, cookie };
 }
 
 export interface Answer {
@@ -76,12 +113,21 @@ export interface Client {
   received: unknown[];
 }
 
-/** Resolves when the socket is open. Rejects with the status if the server refuses it. */
+/** Resolves when the socket is open. Without a cookie the server refuses it. Rejects with the status if the server refuses it. */
 export function open(
   port: number,
-  { origin = `http://127.0.0.1:${port}`, path: socketPath = "/ws", autoPong = true } = {},
+  {
+    cookie,
+    origin = `http://127.0.0.1:${port}`,
+    path: socketPath = "/ws",
+    autoPong = true,
+  }: { cookie?: string; origin?: string; path?: string; autoPong?: boolean } = {},
 ): Promise<Client> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}${socketPath}`, { origin, autoPong });
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${socketPath}`, {
+    origin,
+    autoPong,
+    headers: cookie === undefined ? {} : { Cookie: cookie },
+  });
   onTestFinished(() => socket.terminate());
   const received: unknown[] = [];
   let read = 0;
@@ -126,11 +172,12 @@ export function connectRaw(port: number, text: string): Promise<Socket> {
   });
 }
 
-export function upgradeRequest(port: number): string {
+export function upgradeRequest(port: number, cookie: string): string {
   return [
     "GET /ws HTTP/1.1",
     `Host: 127.0.0.1:${port}`,
     `Origin: http://127.0.0.1:${port}`,
+    `Cookie: ${cookie}`,
     "Connection: Upgrade",
     "Upgrade: websocket",
     "Sec-WebSocket-Version: 13",

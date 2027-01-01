@@ -23,3 +23,5 @@ One note for each relevant choice: context, decision, consequences.
 - [0013: Table logic](0013-table-logic.md): how a command changes the state, new ids, and the files
   that the players' screen can load.
 - [0014: Public preview](0014-public-preview.md): its entry, addresses and publication on GitHub Pages.
+- [0015: Accounts](0015-accounts.md): passwords, sessions, limits on attempts, proxies and how to add a
+  route.

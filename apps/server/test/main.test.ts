@@ -6,7 +6,14 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { expect, onTestFinished, test } from "vitest";
 import { DATABASE_FILE } from "../src/database.ts";
-import { connectRaw, get, openReady, temporaryFolder, upgradeRequest } from "./helpers.ts";
+import {
+  connectRaw,
+  get,
+  openReady,
+  signedInGm,
+  temporaryFolder,
+  upgradeRequest,
+} from "./helpers.ts";
 
 const MAIN = path.join(import.meta.dirname, "../src/main.ts");
 
@@ -53,12 +60,13 @@ test.each(["SIGTERM", "SIGINT"] as const)(
   "%s stops the program cleanly, even with open connections",
   async (signal) => {
     const dataDir = temporaryFolder();
+    const cookie = signedInGm(dataDir);
     const { child, lines, exited, started } = run({ LUCERNA_DATA_DIR: dataDir });
     const port = await started();
     expect((await get(port, "/health")).status).toBe(200);
-    const client = await openReady(port);
+    const client = await openReady(port, { cookie });
     // None of these will ever answer or finish.
-    const silent = await connectRaw(port, upgradeRequest(port));
+    const silent = await connectRaw(port, upgradeRequest(port, cookie));
     await once(silent, "data");
     await connectRaw(port, "");
     await connectRaw(port, "GET / HTTP/1.1\r\nHost: x\r\n");
