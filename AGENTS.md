@@ -1,0 +1,40 @@
+# Working rules
+
+Lucerna is a self-hosted virtual tabletop for D&D 5e (2014). The specification is
+[docs/SPEC.md](docs/SPEC.md); technical choices are in [docs/decisions](docs/decisions).
+
+## Commands
+
+Node 22.18 or newer and pnpm, at the version pinned in `package.json`.
+
+- `pnpm install --frozen-lockfile`
+- `pnpm check`: everything CI runs except the secret scan. It is made of `typecheck`, `lint`,
+  `format:check`, `test` and `build`, which also run alone.
+- `pnpm test packages/engine`: only the tests under that path.
+- `pnpm format`: fix the formatting.
+- `pnpm --filter @lucerna/web dev`, `pnpm --filter @lucerna/server dev`
+
+## Boundaries
+
+Lint enforces these; `tests/import-boundaries.test.ts` tests the rule.
+
+- PixiJS is imported only in `apps/web/src/rendering`.
+- `packages/*` never import from `apps/*`.
+- `packages/schema` never imports `packages/engine`.
+
+`packages/*/src` runs in the browser and on the server, so it has no DOM or Node types.
+
+## Code
+
+- Source lives in `src`, tests in `test`, in each workspace.
+- Relative imports include the extension: `./light.ts`.
+- Never disable, skip or weaken a test, lint rule or check to make it pass.
+- Comment only what the code cannot say.
+
+## Content
+
+- The repository is public. Never commit real maps, third-party images, D&D manual text,
+  databases, passwords or tokens.
+- Everything is in English, except the Italian translation files.
+- Interface text lives in translation files, never in the code. The name "Lucerna" is not
+  translated.
