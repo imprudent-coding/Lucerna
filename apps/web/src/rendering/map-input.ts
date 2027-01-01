@@ -7,6 +7,13 @@ export interface MapGestures {
   drag(point: Point): void;
   drop(point: Point, isFree: boolean): void;
   cancelDrag(): boolean;
+  /** The active tool comes before the map. Returns false if it does not want the drag. */
+  startDraw(point: Point, event: PointerEvent): boolean;
+  draw(point: Point, event: PointerEvent): void;
+  endDraw(point: Point, event: PointerEvent): void;
+  cancelDraw(): void;
+  /** A mouse or a pen moved, pressed or not, except during a `draw`. `null` when it left. */
+  hover(point: Point | null, event: PointerEvent): void;
   canDrag(point: Point): boolean;
   pan(dx: number, dy: number): void;
   zoom(anchor: Point, factor: number): void;
@@ -15,9 +22,10 @@ export interface MapGestures {
   contextMenu(point: Point, event: MouseEvent): void;
 }
 
-type Mode = "press" | "pan" | "pinch" | "drag";
+type Mode = "press" | "pan" | "pinch" | "drag" | "draw";
 
 interface Pointer {
+  readonly isTouch: boolean;
   readonly start: Point;
   last: Point;
 }
@@ -72,7 +80,9 @@ export class MapInput {
   readonly #listeners = new AbortController();
   readonly #pointers = new Map<number, Pointer>();
   #mode: Mode | null = null;
-  #isPanHeld = false;
+  /** Who asked that the main button pans. */
+  readonly #panHolders = new Set<string>();
+  #toolCursor: string | null = null;
   #wheel: { device: WheelDevice; time: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, gestures: MapGestures) {
@@ -85,6 +95,16 @@ export class MapInput {
     canvas.addEventListener("pointerup", this.#release, { signal });
     canvas.addEventListener("pointercancel", this.#lose, { signal });
     canvas.addEventListener("lostpointercapture", this.#lose, { signal });
+    canvas.addEventListener("pointerleave", (event) => gestures.hover(null, event), { signal });
+    window.addEventListener("blur", () => this.#interrupt(), { signal });
+    // Before the shortcuts of the page, where Escape does other things.
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape" && this.#interrupt()) event.preventDefault();
+      },
+      { signal, capture: true },
+    );
     canvas.addEventListener("wheel", this.#scroll, { signal, passive: false });
     canvas.addEventListener("contextmenu", this.#openMenu, { signal });
     canvas.addEventListener(
@@ -104,14 +124,38 @@ export class MapInput {
     );
   }
 
-  holdPan(isHeld: boolean): void {
-    this.#isPanHeld = isHeld;
+  holdPan(isHeld: boolean, holder = ""): void {
+    if (isHeld) this.#panHolders.add(holder);
+    else this.#panHolders.delete(holder);
     this.#showCursor();
+  }
+
+  setCursor(cursor: string | null): void {
+    this.#toolCursor = cursor;
+    this.#showCursor();
+  }
+
+  get isPressed(): boolean {
+    return this.#mode !== null;
   }
 
   /** The pointer has nothing more to do until it is pressed again. */
   cancelDrag(): void {
-    if (this.#mode === "drag") this.#reset();
+    if (this.#mode === "drag" || this.#mode === "draw") this.#reset();
+  }
+
+  get #isPanHeld(): boolean {
+    return this.#panHolders.size > 0;
+  }
+
+  /** Returns false if nothing is dragged or drawn. */
+  #interrupt(): boolean {
+    const mode = this.#mode;
+    if (mode !== "drag" && mode !== "draw") return false;
+    this.#reset();
+    if (mode === "drag") this.#gestures.cancelDrag();
+    else this.#gestures.cancelDraw();
+    return true;
   }
 
   dispose(): void {
@@ -120,13 +164,18 @@ export class MapInput {
 
   readonly #press = (event: PointerEvent) => {
     const point = this.#pointOf(event);
+    const isTouch = event.pointerType === "touch";
+    const [first] = this.#pointers.values();
     const isSecondFinger =
-      event.pointerType === "touch" && this.#pointers.size === 1 && this.#mode !== "drag";
+      isTouch && first?.isTouch === true && this.#pointers.size === 1 && this.#mode !== "drag";
     if (this.#pointers.size > 0 && !isSecondFinger) return;
     if (event.button !== MAIN_BUTTON && event.button !== MIDDLE_BUTTON) return;
-    if (isSecondFinger) this.#mode = "pinch";
-    else this.#mode = event.button === MIDDLE_BUTTON || this.#isPanHeld ? "pan" : "press";
-    this.#pointers.set(event.pointerId, { start: point, last: point });
+    if (isSecondFinger) {
+      const isDrawing = this.#mode === "draw";
+      this.#mode = "pinch";
+      if (isDrawing) this.#gestures.cancelDraw();
+    } else this.#mode = event.button === MIDDLE_BUTTON || this.#isPanHeld ? "pan" : "press";
+    this.#pointers.set(event.pointerId, { isTouch, start: point, last: point });
     this.#canvas.setPointerCapture(event.pointerId);
     this.#showCursor();
   };
@@ -134,6 +183,11 @@ export class MapInput {
   readonly #move = (event: PointerEvent) => {
     const point = this.#pointOf(event);
     const pointer = this.#pointers.get(event.pointerId);
+    // After Escape the button can still be down.
+    const isFree = this.#pointers.size === 0 && event.buttons === 0;
+    if (event.pointerType !== "touch" && (pointer ? this.#mode !== "draw" : isFree)) {
+      this.#gestures.hover(point, event);
+    }
     if (!pointer) {
       if (this.#pointers.size === 0) this.#showCursor(point);
       return;
@@ -141,9 +195,14 @@ export class MapInput {
     if (this.#mode === "press") {
       const limit = DRAG_DISTANCE[event.pointerType === "touch" ? "touch" : "mouse"];
       if (distance(pointer.start, point) < limit) return;
-      this.#mode = this.#gestures.startDrag(pointer.start) ? "drag" : "pan";
+      // Before it is told, because the tool can cancel it at once.
+      this.#mode = "draw";
+      if (!this.#gestures.startDraw(pointer.start, event)) {
+        this.#mode = this.#gestures.startDrag(pointer.start) ? "drag" : "pan";
+      }
       this.#showCursor();
     }
+    if (this.#mode === "draw") this.#gestures.draw(point, event);
     if (this.#mode === "drag") this.#gestures.drag(point);
     if (this.#mode === "pan") {
       this.#gestures.pan(pointer.last[0] - point[0], pointer.last[1] - point[1]);
@@ -169,7 +228,9 @@ export class MapInput {
     // The finger that stays down after a pinch goes on moving the map.
     this.#mode = this.#pointers.size > 0 ? "pan" : null;
     if (mode === "drag") this.#gestures.drop(point, event.shiftKey);
+    if (mode === "draw") this.#gestures.endDraw(point, event);
     if (mode === "press") this.#gestures.click(point, event);
+    if (event.pointerType !== "touch") this.#gestures.hover(point, event);
     this.#showCursor(point);
   };
 
@@ -177,6 +238,7 @@ export class MapInput {
   readonly #lose = (event: PointerEvent) => {
     if (!this.#pointers.delete(event.pointerId)) return;
     if (this.#mode === "drag") this.#gestures.cancelDrag();
+    if (this.#mode === "draw") this.#gestures.cancelDraw();
     this.#mode = this.#pointers.size > 0 ? "pan" : null;
     this.#showCursor();
   };
@@ -209,8 +271,11 @@ export class MapInput {
 
   #showCursor(point?: Point): void {
     const isHolding = this.#mode === "pan" || this.#mode === "drag";
-    const canHold = this.#isPanHeld || (point && this.#gestures.canDrag(point));
-    this.#canvas.style.cursor = isHolding ? "grabbing" : canHold ? "grab" : "default";
+    let cursor = this.#toolCursor;
+    if (isHolding) cursor = "grabbing";
+    else if (this.#isPanHeld) cursor = "grab";
+    this.#canvas.style.cursor =
+      cursor ?? (point && this.#gestures.canDrag(point) ? "grab" : "default");
   }
 
   #pointOf({ clientX, clientY }: MouseEvent): Point {

@@ -23,7 +23,7 @@ import { PANELS, TOKEN_ACTIONS, TOOLS } from "./extensions.ts";
 import { GmContext, type Gm } from "./gm-context.ts";
 import "./gm.css";
 import { LayerContext } from "./layers.ts";
-import { reportCamera, takeMapEvent } from "./map-events.ts";
+import { reportCamera, reportPointer, takeMapDrag, takeMapEvent } from "./map-events.ts";
 import { SelectedToken } from "./SelectedToken.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -190,9 +190,8 @@ function GmScreen({
     {
       keys: ["Escape"],
       name: t("gm.keys.escape"),
-      run: () => {
-        if (!view?.cancelDrag()) select(null);
-      },
+      // During a drag the map takes this key.
+      run: () => select(null),
     },
     { keys: ["Enter"], name: t("gm.tokens.open"), run: () => openToken(selectedId) },
     {
@@ -243,6 +242,7 @@ function GmScreen({
             <SceneMap
               model={model}
               isInteractive
+              connection={connection}
               onView={setView}
               onClick={(event) => {
                 if (!takeMapEvent("onClick", event)) select(event.tokenId);
@@ -254,6 +254,8 @@ function GmScreen({
                 if (takeMapEvent("onContextMenu", event) || event.tokenId === null) return;
                 openTokenMenu(event.tokenId, [event.source.clientX, event.source.clientY]);
               }}
+              onDrag={takeMapDrag}
+              onPointerMove={reportPointer}
               onCameraChange={reportCamera}
               onTokensMove={(moves) => {
                 if (moves[0]) select(moves[0].id);

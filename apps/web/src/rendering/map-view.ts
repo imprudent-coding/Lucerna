@@ -1,6 +1,10 @@
 import type { Point } from "@lucerna/engine";
 import type { Camera, Rect, Size } from "./camera.ts";
+import type { MapShape } from "./shapes.ts";
 import type { Square, SquareGrid } from "./squares.ts";
+import type { MapDragEvent, MapPointer } from "./tool-pointer.ts";
+
+export type { MapDragEvent, MapPointer, MapShape };
 
 /** An address, or a file that is already in the browser. */
 export type ImageSource = string | Blob;
@@ -11,8 +15,6 @@ export interface MapModel {
   readonly image: Size & { readonly source: ImageSource };
   readonly grid: SquareGrid & { readonly isShown: boolean };
   readonly tokens: readonly MapToken[];
-  /** A rectangle outlined over the map, such as what the players' screen shows. */
-  readonly frame?: Rect | null;
 }
 
 export interface MapToken {
@@ -57,6 +59,17 @@ export interface MapViewOptions {
   readonly onDoubleClick?: (event: MapPointerEvent) => void;
   readonly onContextMenu?: (event: MapPointerEvent) => void;
   /**
+   * The main button or one finger drags, from any place. At the `start`, false leaves the drag to the
+   * map, which moves a token or itself; otherwise the rest follows. A second finger, Escape, another
+   * map, a lost pointer or a window without focus cancel it. Meanwhile the wheel zooms.
+   */
+  readonly onDrag?: (event: MapDragEvent) => boolean | void;
+  /**
+   * A mouse or a pen moved over the map with nothing pressed, or the map under it, at most once for each
+   * frame. `null` when it left the map.
+   */
+  readonly onPointerMove?: (pointer: MapPointer | null) => void;
+  /**
    * The user dropped tokens. They wait there for an `update` with their new positions. What ends the
    * wait without it, and sends them back:
    * - the next update, or one second, if nothing is returned;
@@ -73,8 +86,11 @@ export interface MapViewOptions {
   readonly onCameraChange?: (camera: Camera) => void;
   /** The map image is on the screen. */
   readonly onImageShown?: () => void;
+  /** For each attempt. It goes on trying, less and less often, unless the server refuses. */
   readonly onImageError?: (error: unknown) => void;
 }
+
+export type ShapeLayer = "below" | "above";
 
 export interface CameraOptions {
   /** Ignored if the system asks for reduced motion. */
@@ -104,10 +120,26 @@ export interface MapView {
   readonly visibleRect: Rect;
   /** From a position on the map to one in the browser window, for example to open a menu there. */
   toClient(point: Point): Point;
+  /** The opposite. The result can be beyond the borders of the map. */
+  fromClient(point: Point): Point;
 
-  /** While it is held, as the space bar usually is, the main button drags the map, not the tokens. */
-  holdPan(isHeld: boolean): void;
-  /** Takes the dragged tokens back. Returns false if there are none. */
+  /**
+   * Shows shapes in place of those that the same owner gave before, until it gives an empty list. They
+   * are over the grid, or over the tokens too with `above`. Later shapes cover the earlier ones, and
+   * labels cover all. Keep the same objects for those that did not change: only the others cost.
+   */
+  draw(owner: string, shapes: readonly MapShape[], layer?: ShapeLayer): void;
+  /** A CSS cursor for the active tool, or null for that of the map. */
+  setCursor(cursor: string | null): void;
+  /** Tries at once the images that failed, for example when the connection returns. */
+  retryImages(): void;
+
+  /**
+   * While it is held, as the space bar usually is, the main button drags the map, not the tokens. Each
+   * holder holds it on its own.
+   */
+  holdPan(isHeld: boolean, holder?: string): void;
+  /** Takes the dragged tokens back, or cancels the drag of a tool. Returns false if there is none. */
   cancelDrag(): boolean;
   /** Frees the memory and removes the canvas. Later calls do nothing. */
   dispose(): void;

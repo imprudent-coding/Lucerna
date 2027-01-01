@@ -1,4 +1,5 @@
 import type { ImageSource } from "./map-view.ts";
+import { FinalError } from "./retries.ts";
 
 /** Side of the picture of a token, in pixels. A token rarely covers more of the screen. */
 const DISC_SIDE = 512;
@@ -10,10 +11,16 @@ export async function loadBitmap(source: ImageSource, signal: AbortSignal): Prom
   let file = source;
   if (typeof file === "string") {
     const response = await fetch(file, { signal });
-    if (!response.ok) throw new Error(`The image cannot be loaded: HTTP ${response.status}`);
+    if (!response.ok) {
+      const { status } = response;
+      const isFinal = status < 500 && status !== 408 && status !== 429;
+      throw new (isFinal ? FinalError : Error)(`The image cannot be loaded: HTTP ${status}`);
+    }
     file = await response.blob();
   }
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await createImageBitmap(file).catch((cause: unknown) => {
+    throw new FinalError("The image cannot be read", { cause });
+  });
   if (signal.aborted) bitmap.close();
   signal.throwIfAborted();
   return bitmap;

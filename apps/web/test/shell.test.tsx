@@ -14,6 +14,7 @@ import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
 import { saveLanguage } from "../src/i18n/language.ts";
 import {
   createMapView,
+  type MapDragEvent,
   type MapPointerEvent,
   type MapView,
   type MapViewOptions,
@@ -24,23 +25,25 @@ const probe = vi.hoisted(() => ({
   toolKey: vi.fn(),
   panelKey: vi.fn(),
   click: vi.fn<(event: MapPointerEvent) => boolean | void>(),
+  drag: vi.fn<(event: MapDragEvent) => boolean | void>(),
+  pointer: vi.fn(),
 }));
+const probeShapes = vi.hoisted(() => [
+  { id: "area", kind: "rect" as const, rect: { x: 0, y: 0, width: 70, height: 70 } },
+]);
 vi.mock("../src/gm/extensions.ts", async (importActual) => {
   const actual = await importActual<typeof import("../src/gm/extensions.ts")>();
   const { useShortcuts } = await import("../src/gm/shortcuts.ts");
-  const { useMapEvents } = await import("../src/gm/map-events.ts");
+  const { useMapCursor, useMapEvents } = await import("../src/gm/map-events.ts");
   const { MapOverlay } = await import("../src/gm/MapOverlay.tsx");
   const { useTranslation } = await import("react-i18next");
   const Active = () => {
     // Its name changes with the language, so it registers again.
     const name = useTranslation().t("gm.keys.escape");
     useShortcuts([{ keys: ["Escape"], name: `Tool: ${name}`, run: probe.toolKey }]);
-    useMapEvents({ onClick: probe.click });
-    return (
-      <MapOverlay data-testid="overlay">
-        <rect width="70" height="70" />
-      </MapOverlay>
-    );
+    useMapEvents({ onClick: probe.click, onDrag: probe.drag, onPointerMove: probe.pointer });
+    useMapCursor("crosshair");
+    return <MapOverlay shapes={probeShapes} />;
   };
   const Content = () => {
     const name = useTranslation().t("gm.keys.escape");
@@ -57,6 +60,7 @@ vi.mock("../src/rendering/map-view.ts", () => ({ createMapView: vi.fn() }));
 /** Instead of the graphics, which need a browser. */
 function createFakeView() {
   return {
+    canvas: document.createElement("canvas"),
     update: vi.fn<MapView["update"]>(),
     fit: vi.fn(),
     zoomIn: vi.fn(),
@@ -65,6 +69,9 @@ function createFakeView() {
     centerOn: vi.fn(),
     holdPan: vi.fn(),
     cancelDrag: vi.fn(() => false),
+    draw: vi.fn<MapView["draw"]>(),
+    setCursor: vi.fn<MapView["setCursor"]>(),
+    retryImages: vi.fn(),
     camera: { center: [0, 0], scale: 2 },
     toClient: ([x, y]: Point): Point => [x * 2 + 10, y * 2 + 20],
     visibleRect: { x: 0, y: 0, width: 1e6, height: 1e6 },
@@ -373,15 +380,103 @@ test("the active tool takes the clicks on the map, or leaves them to the selecti
   expect(isSelected()).toBe(false);
 });
 
-test("the drawing of a tool follows the camera", async () => {
+test("what a tool draws and its cursor go away with it", async () => {
   const { user } = await openTable();
+  const { draw, setCursor } = lastView();
   await user.keyboard("q");
-  const world = screen.getByTestId("overlay").firstElementChild;
-  expect(world?.getAttribute("transform")).toBe("translate(10 20) scale(2)");
+  expect(draw).toHaveBeenLastCalledWith(expect.any(String), probeShapes, "below");
+  expect(setCursor).toHaveBeenLastCalledWith("crosshair");
+  await user.keyboard("v");
+  expect(draw).toHaveBeenLastCalledWith(draw.mock.calls[0]?.[0], []);
+  expect(setCursor).toHaveBeenLastCalledWith(null);
+});
+
+const dragOf = (phase: MapDragEvent["phase"]): MapDragEvent => ({
+  phase,
+  start: [1, 2],
+  position: [3, 4],
+  pointerType: "mouse",
+  shiftKey: false,
+  altKey: false,
+  ctrlKey: false,
+});
+const dragPhases = () => probe.drag.mock.calls.map(([{ phase }]) => phase);
+
+test("the active tool has the whole drag, and without one it is for the map", async () => {
+  const { user } = await openTable();
+  expect(options?.onDrag?.(dragOf("start"))).toBe(false);
+  await user.keyboard("q");
+  probe.drag.mockReturnValueOnce(false);
+  expect(options?.onDrag?.(dragOf("start"))).toBe(false);
+  probe.drag.mockClear();
+  for (const phase of ["start", "move", "end"] as const) {
+    expect(options?.onDrag?.(dragOf(phase))).toBe(true);
+  }
+  expect(dragPhases()).toEqual(["start", "move", "end"]);
+  options?.onPointerMove?.(null);
+  expect(probe.pointer).toHaveBeenCalledExactlyOnceWith(null);
+});
+
+test("another tool during a drag cancels it, and the old tool is told once", async () => {
+  const { user } = await openTable();
   const view = lastView();
-  view.camera = { center: [0, 0], scale: 3 };
-  act(() => options?.onCameraChange?.({ center: [0, 0], scale: 3 }));
-  expect(world?.getAttribute("transform")).toBe("translate(10 20) scale(3)");
+  await user.keyboard("q");
+  options?.onDrag?.(dragOf("start"));
+  view.cancelDrag.mockImplementationOnce(() => {
+    options?.onDrag?.(dragOf("cancelled"));
+    return true;
+  });
+  await user.keyboard("v");
+  expect(dragPhases()).toEqual(["start", "cancelled"]);
+  await user.keyboard("q");
+  await user.keyboard("v");
+  expect(view.cancelDrag).toHaveBeenCalledOnce();
+});
+
+test("the images that failed are tried again when the connection returns", async () => {
+  const { backend } = await openTable();
+  const { retryImages } = lastView();
+  retryImages.mockClear();
+  act(() => backend.setOnline(false));
+  expect(retryImages).not.toHaveBeenCalled();
+  act(() => backend.setOnline(true));
+  expect(retryImages).toHaveBeenCalledOnce();
+});
+
+test("the message about the image goes away when it loads", async () => {
+  await openTable();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  act(() => options?.onImageError?.(new Error("HTTP 503")));
+  log.mockRestore();
+  expect(screen.getByText("The image of the map cannot be loaded.")).toBeTruthy();
+  act(() => options?.onImageShown?.());
+  expect(screen.queryByText("The image of the map cannot be loaded.")).toBeNull();
+});
+
+test("the held space bar moves the map with any tool, but still presses a button", async () => {
+  const { user } = await openTable();
+  const { holdPan } = lastView();
+  await user.keyboard("q");
+  screen.getByRole("group", { name: "Map" }).focus();
+  await user.keyboard("[Space>]");
+  expect(holdPan.mock.calls).toEqual([[true, "space"]]);
+  await user.keyboard("[/Space]");
+  expect(holdPan).toHaveBeenLastCalledWith(false, "space");
+  await user.keyboard("[Space>]");
+  act(() => void window.dispatchEvent(new Event("blur")));
+  expect(holdPan).toHaveBeenLastCalledWith(false, "space");
+  await user.keyboard("[/Space]");
+  holdPan.mockClear();
+  const button = screen.getByRole("button", { name: "Side panel" });
+  button.focus();
+  await user.keyboard("[Space]");
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(holdPan).not.toHaveBeenCalled();
+  // The pointer is on the map after a click on the button, which kept the focus.
+  lastView().canvas.dispatchEvent(new PointerEvent("pointermove"));
+  await user.keyboard("[Space]");
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  expect(holdPan).toHaveBeenCalledTimes(2);
 });
 
 test("the menu of a token opens from the map, the list and the keyboard", async () => {

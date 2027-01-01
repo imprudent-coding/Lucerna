@@ -1,6 +1,7 @@
 import { ImageSource as PixiImageSource, Texture, type WebGLRenderer } from "pixi.js";
 import { cutDisc, loadBitmap } from "./bitmaps.ts";
 import type { ImageSource } from "./map-view.ts";
+import type { Retries } from "./retries.ts";
 
 /** Copies a bitmap to the graphics memory and closes it. */
 export function uploadBitmap(renderer: WebGLRenderer, bitmap: ImageBitmap): Texture {
@@ -19,16 +20,19 @@ export function uploadBitmap(renderer: WebGLRenderer, bitmap: ImageBitmap): Text
 
 /** A use of a token image, until it is released. */
 export interface TokenImage {
-  /** `null` while it loads, or if it cannot be loaded. */
+  /** `null` until it is loaded. */
   readonly texture: Texture | null;
-  /** Never rejects. */
+  /** The first attempt ended, well or not. Never rejects. */
   readonly settled: Promise<void>;
+  /** It is here, perhaps after other attempts. Never rejects. */
+  readonly loaded: Promise<void>;
   release(): void;
 }
 
 interface Entry {
   texture: Texture | null;
   settled: Promise<void>;
+  loaded: Promise<void>;
   uses: number;
   readonly loading: AbortController;
 }
@@ -36,10 +40,12 @@ interface Entry {
 /** Token images, each loaded once however many tokens have it. */
 export class TokenImages {
   readonly #renderer: WebGLRenderer;
+  readonly #retries: Retries;
   readonly #entries = new Map<ImageSource, Entry>();
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, retries: Retries) {
     this.#renderer = renderer;
+    this.#retries = retries;
   }
 
   use(source: ImageSource): TokenImage {
@@ -51,6 +57,7 @@ export class TokenImages {
         return entry.texture;
       },
       settled: entry.settled,
+      loaded: entry.loaded,
       release: () => {
         if (isReleased) return;
         isReleased = true;
@@ -64,15 +71,30 @@ export class TokenImages {
 
   #load(source: ImageSource): Entry {
     const loading = new AbortController();
-    const entry: Entry = { texture: null, settled: Promise.resolve(), uses: 0, loading };
-    entry.settled = loadBitmap(source, loading.signal)
-      .then((bitmap) => {
-        entry.texture = uploadBitmap(this.#renderer, cutDisc(bitmap));
-      })
-      .catch(() => {
-        // The initials stay. The next token with this image tries again.
-        if (this.#entries.get(source) === entry) this.#entries.delete(source);
-      });
+    const { signal } = loading;
+    const first = Promise.withResolvers<void>();
+    const all = Promise.withResolvers<void>();
+    const entry: Entry = {
+      texture: null,
+      settled: first.promise,
+      loaded: all.promise,
+      uses: 0,
+      loading,
+    };
+    const load = async () =>
+      uploadBitmap(this.#renderer, cutDisc(await loadBitmap(source, signal)));
+    this.#retries
+      .run(load, signal, () => first.resolve())
+      .then(
+        (texture) => {
+          if (signal.aborted) return texture.destroy(true);
+          entry.texture = texture;
+          first.resolve();
+          all.resolve();
+        },
+        // Only when nobody needs it any more.
+        () => {},
+      );
     this.#entries.set(source, entry);
     return entry;
   }

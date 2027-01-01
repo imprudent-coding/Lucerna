@@ -43,7 +43,7 @@ export class PixiToken {
   #initialsTexture: Texture | null = null;
   /** The last one is the current one. The one before it, if any, is being replaced. */
   #stack: Cover[] = [];
-  /** An image that is not ready yet. */
+  /** An image that is not ready yet, or that failed and is tried again. */
   #next: TokenImage | null = null;
 
   constructor(context: TokenContext) {
@@ -108,16 +108,18 @@ export class PixiToken {
       return;
     }
     this.#next = next;
-    void next.settled.then(() => {
+    const follow = () => {
       if (this.#next !== next) return;
-      this.#next = null;
-      if (next.texture) this.#show(next);
-      else {
-        next.release();
+      if (next.texture) {
+        this.#next = null;
+        this.#show(next);
+      } else {
         this.#show(null);
       }
       this.#context.requestFrame();
-    });
+    };
+    void next.settled.then(follow);
+    void next.loaded.then(follow);
   }
 
   #show(image: TokenImage | null, isInstant = false): void {

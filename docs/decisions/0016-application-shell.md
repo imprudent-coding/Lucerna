@@ -105,10 +105,12 @@ translations.
 All use `useGm()`: state, scene on the map, tokens, selection, map view, active tool, `send`, which also shows
 the errors, and `moveTokens`. Inside a tool or a panel:
 
-- `useMapEvents` gives clicks, double clicks and the context menu with the position on the map, and the
-  movements of the camera.
-- `MapOverlay` draws SVG shapes in pixels of the image, which follow the camera. With `isCapturing` it takes the
-  pointer, to draw by dragging, and `clientToMap` gives the positions.
+- `useMapEvents` gives clicks, double clicks, the context menu, drags and the free pointer with the position on
+  the map, and the movements of the camera. Who takes the start of a drag has all of it, and is told that it was
+  cancelled also when the tool changes.
+- `MapOverlay` draws the shapes of note 0011, under or over the tokens. It is not SVG any more: that had to take the
+  pointer from the map, which then did not zoom, and was a second way to draw.
+- `useMapCursor` chooses the cursor.
 - `useShortcuts` adds keys. It is silent while the user types, in menus and tabs, and while a dialog is open.
   The "Shortcuts" panel lists the keys active now.
 
@@ -119,6 +121,9 @@ children before their parents and changes when something registers again.
 **Layout.** Tools and panel stand beside the map and not over it, so that the whole map can be seen and every
 token reached. The map takes all the rest and grows when the panel closes. The panel is 22 rem wide and as
 high as the window, for the combat tools of phase 4.
+
+The held space bar moves the map with every tool. `SceneMap` listens to it, because shortcuts know only when a key
+goes down. It also tries again the images that failed when its `connection` returns.
 
 A moved token appears in its new place before the answer, and goes back if the move is refused.
 
