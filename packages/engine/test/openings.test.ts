@@ -215,10 +215,56 @@ describe("cutOpenings", () => {
       s(0, 0, 40, 0),
       s(60, 0, 100, 0),
       s(0, 1, 40, 1),
-      s(40, 1, 40, 0),
-      s(60, 0, 60, 1),
       s(60, 1, 100, 1),
+      s(40, 1, 40, 0),
+      s(60, 1, 60, 0),
     ]);
+  });
+
+  test("joins a corner to an opening that passes beside it", () => {
+    const room = wall([0, 0], [100, 0], [100, 100], [0, 100], [0, 0]);
+    const result = cutOpenings([room], [opening([50, 0], [103.5, -1.9])]);
+    const pieces = [...result.walls, ...result.openings.map((one) => one.segment)];
+    const reach = Math.hypot(90, 6);
+    const hits = pieces.map((one) => raySegmentDistance(10, 5, 90 / reach, -6 / reach, one));
+    expect(Math.min(...hits)).toBeLessThan(100);
+    // The corner is still attached to the wall below it and now also to the opening.
+    const atCorner = result.walls.filter(
+      ({ ax, ay, bx, by }) => (ax === 100 && ay === 0) || (bx === 100 && by === 0),
+    );
+    expect(atCorner).toHaveLength(2);
+  });
+
+  test.each<[string, Point[], Point]>([
+    [
+      "ends on a vertex of a bent wall",
+      [
+        [0, 0],
+        [50, 1.8],
+        [100, 0],
+      ],
+      [50, 1.8],
+    ],
+    [
+      "ends in the middle of a wall",
+      [
+        [0, 1.8],
+        [100, 1.8],
+      ],
+      [50, 1.8],
+    ],
+    [
+      "passes the wall but not the opening",
+      [
+        [0, 1.8],
+        [100, 1.8],
+      ],
+      [50, 1],
+    ],
+  ])("joins a divider to the opening when it %s", (_, points, end) => {
+    const walls = [wall(...points), wall(end, [50, 100]), straight];
+    const result = cutOpenings(walls, [opening([20, 0], [80, 0])]);
+    expect(result.walls).toContainEqual(s(50, 1.8, 50, 0));
   });
 
   test("keeps an opening shorter than the tolerance", () => {
@@ -290,5 +336,69 @@ describe("cutOpenings", () => {
         expect(hit).toBeLessThan(reach + 20);
       }
     }
+  });
+
+  test("never opens a closed room, wherever the openings are drawn", () => {
+    const random = createRandom(7);
+    const between = (min: number, max: number) => min + random.next() * (max - min);
+    const size = 200;
+    let cutRooms = 0;
+    for (let i = 0; i < 4000; i++) {
+      // A square with its sides slightly bent, turned by any angle, and with a divider.
+      const angle = between(0, 2 * Math.PI);
+      const turn = ([x, y]: Point): Point => [
+        x * Math.cos(angle) - y * Math.sin(angle),
+        x * Math.sin(angle) + y * Math.cos(angle),
+      ];
+      const bend = (): number => (random.next() < 0.5 ? 0 : between(-2, 2));
+      const middle: Point = [between(20, 180), bend()];
+      const corners: Point[] = [
+        [0, 0],
+        middle,
+        [size, 0],
+        [size + bend(), 90],
+        [size, size],
+        [0, size],
+        [0, 0],
+      ];
+      const walls = [wall(...corners.map(turn)), wall(turn(middle), turn([middle[0], 60]))];
+
+      // Openings near the top side: tiny, overshooting either end, or anywhere along it.
+      const openings = Array.from({ length: random.integer(1, 3) }, (_, n) => {
+        const width = random.next() < 0.4 ? between(0.1, 8) : between(8, 230);
+        const start = [between(-8, 8), size - width + between(-8, 8), between(-10, size)][
+          random.integer(0, 2)
+        ] as number;
+        const from = turn([start, between(-4, 4)]);
+        const to = turn([start + width, between(-4, 4)]);
+        return random.next() < 0.5 ? opening(from, to, `o${n}`) : opening(to, from, `o${n}`);
+      });
+
+      const result = cutOpenings(walls, openings);
+      if (result.walls.length !== 7) cutRooms++;
+      const pieces = [...result.walls, ...result.openings.map((one) => one.segment)];
+
+      // Aim at every end, where a gap would be, and beside it.
+      const origin = turn([between(20, 180), between(70, 180)]);
+      const escaped = pieces
+        .flatMap(({ ax, ay, bx, by }): Point[] => [
+          [ax, ay],
+          [bx, by],
+        ])
+        .flatMap(([x, y]) =>
+          [0, 1e-5, -1e-5, 0.01, -0.01, between(-3, 3)].map((offset): Point => [
+            x + offset,
+            y - offset,
+          ]),
+        )
+        .filter((target) => {
+          const reach = distance(origin, target);
+          const dx = (target[0] - origin[0]) / reach;
+          const dy = (target[1] - origin[1]) / reach;
+          return pieces.every((one) => raySegmentDistance(...origin, dx, dy, one) === Infinity);
+        });
+      expect(escaped).toEqual([]);
+    }
+    expect(cutRooms).toBeGreaterThan(1000);
   });
 });

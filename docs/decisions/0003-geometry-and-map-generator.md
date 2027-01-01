@@ -24,16 +24,21 @@ it. Whatever that number is, a ray that passes between the two other ends finds 
 with its ends on opposite sides, or touching the ray. This needs vertices with identical
 coordinates, so the code that splits walls copies points and does not recompute them.
 
-**Openings have their own tolerance**, `OPENING_TOLERANCE`, 3 pixels, because they correct the
-drawing and not the arithmetic. The ends of an opening move to the closest wall vertex within that
-distance, or else onto the closest wall. The remaining walls end at the same coordinates. If a
-second wall runs slightly beside the first, a short segment joins it to the opening: walls are
-never bent, because others may be attached to them.
+**Openings have their own tolerance**, `OPENING_TOLERANCE`, 2 pixels, because they correct the
+drawing and not the arithmetic. It is the value `packages/schema` uses to decide whether an opening
+lies on a wall. The ends of an opening move to the closest wall vertex within that distance, or else
+onto the closest wall.
+
+**Cutting never opens a gap.** A removed stretch of wall is not always exactly under the opening,
+for example when the opening passes beside a corner. Short segments then join to the opening the two
+ends of the stretch and every wall that touched it. The stretch, the joints and the opening form a
+closed outline, so a ray that crossed the stretch meets a joint or the opening. Walls are never bent
+to reach an opening, because others may be attached to them.
 
 **Data layout.** A `Point` is an `[x, y]` tuple, as in the scene file, so no conversion is needed. A
 `Segment` is a flat object of four numbers, and `raySegmentDistance` takes and returns plain
 numbers, so the inner loop allocates nothing. In a rough measurement, one ray against 527 segments
-took 2 to 3 microseconds. Typed arrays would make the code harder to read and can be added inside
+took about 3 microseconds. Typed arrays would make the code harder to read and can be added inside
 the vision engine if measurements ask for them.
 
 **Map generator.** It is in `@lucerna/engine/mapgen`, which the main entry never imports.

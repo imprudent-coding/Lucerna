@@ -3,12 +3,13 @@ import {
   EPSILON,
   pointSegmentDistance,
   segment,
+  segmentIntersection,
   type Point,
   type Segment,
 } from "./geometry.ts";
 
 /** How far from a wall, in pixels, an opening can be drawn and still belong to it. */
-export const OPENING_TOLERANCE = 3;
+export const OPENING_TOLERANCE = 2;
 
 export interface WallLine {
   readonly points: readonly Point[];
@@ -29,24 +30,30 @@ export interface CutWalls {
 
 interface SnappedOpening {
   readonly drawn: OpeningLine;
-  readonly from: Point;
-  readonly to: Point;
+  readonly segment: Segment;
 }
 
-/** The stretch of one wall segment that an opening replaces, as distances from its start. */
+/** The stretch of one wall segment that an opening replaces. */
 interface Cut {
+  /** Distances from the start of the wall. */
   readonly low: number;
   readonly high: number;
+  /** Where the wall stops and where it starts again. */
   readonly lowEnd: Point;
   readonly highEnd: Point;
+  readonly opening: Segment;
 }
 
 /**
  * Replaces the stretches of wall under the openings.
  *
  * The ends of an opening move by at most `OPENING_TOLERANCE`, to the closest wall vertex or else
- * onto the closest wall, and the remaining walls reach exactly those ends. An opening cuts only
- * the segments it lies along: one drawn across a real corner leaves the far side uncut.
+ * onto the closest wall. An opening cuts only the segments it lies along: one drawn across a real
+ * corner leaves the far side uncut.
+ *
+ * Where a removed stretch was not exactly under the opening, short segments join its two ends, and
+ * every wall that touched it, to the opening. So whatever crossed the removed stretch now crosses
+ * the opening or one of the joints.
  */
 export function cutOpenings(
   walls: readonly WallLine[],
@@ -55,8 +62,8 @@ export function cutOpenings(
   const segments = walls.flatMap(wallSegments);
   const snapped = openings.map((opening) => snapOpening(opening, segments));
   return {
-    walls: segments.flatMap((wall) => cutSegment(wall, snapped)),
-    openings: snapped.map(({ drawn, from, to }) => ({ id: drawn.id, segment: segment(from, to) })),
+    walls: segments.flatMap((wall) => cutSegment(wall, snapped, segments)),
+    openings: snapped.map(({ drawn, segment }) => ({ id: drawn.id, segment })),
   };
 }
 
@@ -79,7 +86,8 @@ function snapOpening(drawn: OpeningLine, walls: readonly Segment[]): SnappedOpen
   const from = snapPoint(drawn.from, walls);
   const to = snapPoint(drawn.to, walls);
   // An opening as short as the tolerance could collapse into a point.
-  return distance(from, to) > EPSILON ? { drawn, from, to } : { drawn, ...drawn };
+  const collapsed = distance(from, to) <= EPSILON;
+  return { drawn, segment: collapsed ? segment(drawn.from, drawn.to) : segment(from, to) };
 }
 
 function snapPoint(point: Point, walls: readonly Segment[]): Point {
@@ -88,11 +96,7 @@ function snapPoint(point: Point, walls: readonly Segment[]): Point {
   let closest: Segment | undefined;
   let closestDistance = OPENING_TOLERANCE;
   for (const wall of walls) {
-    const ends: Point[] = [
-      [wall.ax, wall.ay],
-      [wall.bx, wall.by],
-    ];
-    for (const end of ends) {
+    for (const end of endsOf(wall)) {
       const d = distance(point, end);
       if (d < vertexDistance || (d === vertexDistance && vertex === undefined)) {
         vertex = end;
@@ -111,68 +115,97 @@ function snapPoint(point: Point, walls: readonly Segment[]): Point {
   return pointAt(closest, project(closest, point).along);
 }
 
-function cutSegment(wall: Segment, openings: readonly SnappedOpening[]): Segment[] {
-  const length = distance([wall.ax, wall.ay], [wall.bx, wall.by]);
+function cutSegment(
+  wall: Segment,
+  openings: readonly SnappedOpening[],
+  walls: readonly Segment[],
+): Segment[] {
+  const length = distance(...endsOf(wall));
   const cuts = openings
     .map((opening) => findCut(wall, length, opening))
     .filter((cut) => cut !== null)
     .sort((a, b) => a.low - b.low);
   if (cuts.length === 0) return [wall];
 
+  const [start, end] = endsOf(wall);
   const pieces: Segment[] = [];
   let reached = 0;
-  let reachedPoint: Point = [wall.ax, wall.ay];
+  let reachedPoint = start;
   for (const { low, high, lowEnd, highEnd } of cuts) {
-    if (low >= reached - EPSILON) {
-      const stop = low > reached + EPSILON ? meet(wall, low, lowEnd) : reachedPoint;
-      addPiece(pieces, reachedPoint, stop);
-      addPiece(pieces, stop, lowEnd);
-    }
+    if (low > reached) addPiece(pieces, reachedPoint, lowEnd);
     if (high > reached) {
       reached = high;
-      reachedPoint = high < length - EPSILON ? meet(wall, high, highEnd) : [wall.bx, wall.by];
-      if (high <= length + EPSILON) addPiece(pieces, highEnd, reachedPoint);
+      reachedPoint = highEnd;
     }
   }
-  if (reached < length - EPSILON) addPiece(pieces, reachedPoint, [wall.bx, wall.by]);
-  return pieces;
+  if (reached < length) addPiece(pieces, reachedPoint, end);
+  return [...pieces, ...cuts.flatMap((cut) => joints(cut, walls))];
 }
 
-function findCut(wall: Segment, length: number, opening: SnappedOpening): Cut | null {
-  const from = project(wall, opening.from).along;
-  const to = project(wall, opening.to).along;
-  const cut: Cut =
-    from <= to
-      ? { low: from, high: to, lowEnd: opening.from, highEnd: opening.to }
-      : { low: to, high: from, lowEnd: opening.to, highEnd: opening.from };
-  const low = Math.max(0, cut.low);
-  const high = Math.min(length, cut.high);
+function findCut(wall: Segment, length: number, { drawn, segment }: SnappedOpening): Cut | null {
+  const [a, b] = endsOf(segment);
+  const alongA = project(wall, a).along;
+  const alongB = project(wall, b).along;
+  const low = Math.max(0, Math.min(alongA, alongB));
+  const high = Math.min(length, Math.max(alongA, alongB));
   if (high - low <= EPSILON) return null;
 
   // The opening as it was drawn must run along the wall, close to it over the whole stretch.
-  const start = project(wall, opening.drawn.from);
-  const end = project(wall, opening.drawn.to);
-  const run = end.along - start.along;
-  const rise = end.across - start.across;
+  const from = project(wall, drawn.from);
+  const to = project(wall, drawn.to);
+  const run = to.along - from.along;
+  const rise = to.across - from.across;
   if (Math.abs(run) <= Math.abs(rise)) return null;
   const isClose = (along: number) => {
-    const t = Math.min(1, Math.max(0, (along - start.along) / run));
-    return Math.abs(start.across + t * rise) <= OPENING_TOLERANCE + EPSILON;
+    const t = Math.min(1, Math.max(0, (along - from.along) / run));
+    return Math.abs(from.across + t * rise) <= OPENING_TOLERANCE + EPSILON;
   };
-  return isClose(low) && isClose(high) ? cut : null;
+  if (!isClose(low) || !isClose(high)) return null;
+
+  // A point that already exists is used as it is, so that the same place has the same coordinates.
+  // Otherwise the wall stops beside the opening: it is never bent, as others may be attached to it.
+  const existing = [...endsOf(wall), a, b];
+  const pointNear = (along: number) => {
+    const point = pointAt(wall, along);
+    return existing.find((other) => distance(point, other) <= EPSILON) ?? point;
+  };
+  return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high), opening: segment };
 }
 
-/**
- * Where a wall stops to meet the end of an opening: that exact point if it is on the wall,
- * otherwise the point beside it. A wall is never bent, because others may be attached to it.
- */
-function meet(wall: Segment, along: number, end: Point): Point {
-  const beside = pointAt(wall, along);
-  return distance(beside, end) <= EPSILON ? end : beside;
+/** Joins to the opening what the removed stretch touched: the rest of its wall and other walls. */
+function joints({ lowEnd, highEnd, opening }: Cut, walls: readonly Segment[]): Segment[] {
+  const removed = segment(lowEnd, highEnd);
+  const touched = walls.flatMap((wall): Point[] => {
+    const shared = segmentIntersection(removed, wall);
+    if (shared === null) return [];
+    return shared.kind === "point" ? [shared.point] : [shared.from, shared.to];
+  });
+  const joined: Point[] = [];
+  const pieces: Segment[] = [];
+  for (const point of [lowEnd, highEnd, ...touched]) {
+    if (joined.some((other) => distance(point, other) <= EPSILON)) continue;
+    joined.push(point);
+    addPiece(pieces, point, closestOn(opening, point));
+  }
+  return pieces;
 }
 
 function addPiece(pieces: Segment[], a: Point, b: Point): void {
   if (distance(a, b) > EPSILON) pieces.push(segment(a, b));
+}
+
+function endsOf(s: Segment): [Point, Point] {
+  return [
+    [s.ax, s.ay],
+    [s.bx, s.by],
+  ];
+}
+
+function closestOn(s: Segment, point: Point): Point {
+  const [start, end] = endsOf(s);
+  const { along } = project(s, point);
+  if (along <= 0) return start;
+  return along >= distance(start, end) ? end : pointAt(s, along);
 }
 
 /** Coordinates of a point relative to the start and the direction of a wall, in pixels. */
