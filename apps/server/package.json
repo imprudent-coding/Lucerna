@@ -5,7 +5,7 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
-    "dev": "node --watch --env-file-if-exists=../../.env src/main.ts",
+    "dev": "node --watch --import \"data:text/javascript,try{process.loadEnvFile('../../.env')}catch(e){if(e.code!=='ENOENT')throw(e)}\" src/main.ts",
     "typecheck": "tsc -p . && tsc -p test",
     "build": "vite build",
     "start": "node --env-file-if-exists=../../.env dist/main.js"
