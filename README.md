@@ -53,8 +53,8 @@ pnpm build
 pnpm --filter @lucerna/server start
 ```
 
-Then open http://127.0.0.1:3000. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to work with
-reloading and how to run the checks.
+Then open http://127.0.0.1:3000. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get pnpm, how to
+work with reloading and how to run the checks.
 
 ## Demo page
 

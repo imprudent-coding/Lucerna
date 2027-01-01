@@ -12,6 +12,10 @@ You need Node 22.18 or newer (`.nvmrc` has the version used by CI) and the pnpm 
 pnpm install --frozen-lockfile
 ```
 
+If you do not have pnpm, install any recent version with `npm install --global pnpm`: inside the
+repository it switches to the pinned one by itself. The message about packages awaiting approval can
+be ignored.
+
 To work with reloading, run these two commands in two terminals and open http://localhost:5173:
 
 ```sh

@@ -18,3 +18,4 @@ report them separately.
 | #7 | Server | A | Opus 5.6 | medium | 2 | Merged in #24; the first review found a migration race and a release candidate dependency | 138,782 (review: 96,447) |
 | #8 | Docker image and CI check | B | Opus 5.6 | low | 1 | Merged in #25 after review; the test script was tightened on the reviewer's advice | 92,651 (review: 92,659) |
 | #11 | Documentation | C | Sonnet 5.6 | medium | 1 | Merged in #26, checked by the orchestrator, with two small text edits | 198,987 |
+| #12 | Final check from a clean clone | A | Opus 5.6 | medium | 1 | Every criterion met; smoothness with a graphics card not measured | 173,608 |
