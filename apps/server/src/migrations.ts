@@ -99,4 +99,23 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    // See docs/decisions/0015-accounts.md. `sessions` are those of the table, not these. Only the hash
+    // of a token is stored. The key signs the cookies of the browsers that already signed in.
+    name: "logins",
+    sql: `
+      CREATE TABLE logins (
+        token_hash TEXT NOT NULL PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX logins_by_user ON logins (user_id);
+
+      CREATE TABLE server_key (
+        only_row INTEGER PRIMARY KEY CHECK (only_row = 1),
+        key BLOB NOT NULL
+      ) STRICT;
+      INSERT INTO server_key (only_row, key) VALUES (1, randomblob(32));
+    `,
+  },
 ];

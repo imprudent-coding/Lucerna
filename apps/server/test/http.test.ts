@@ -19,7 +19,11 @@ test("health answers ok and nothing else", async () => {
 test("health answers 503 with a code when the database does not answer", async () => {
   const database = openDatabase(temporaryFolder());
   const server = createServer(
-    createRequestListener({ webFiles: new Map(), isHealthy: createHealthCheck(database) }),
+    createRequestListener({
+      webFiles: new Map(),
+      isHealthy: createHealthCheck(database),
+      api: () => {},
+    }),
   );
   onTestFinished(() => void server.close());
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -47,11 +47,15 @@
       "code": "Codice di configurazione",
       "codeHint": "Si trova nella configurazione del container.",
       "submit": "Crea l'amministratore"
-    }
+    },
+    "passwordHint": "Almeno {{min, number}} caratteri."
   },
   "campaigns": {
     "title": "Campagne",
-    "empty": "Non ci sono ancora campagne"
+    "empty": "Non ci sono ancora campagne",
+    "unreadable_one": "Una campagna è danneggiata e non può essere aperta.",
+    "unreadable_many": "{{count, number}} campagne sono danneggiate e non possono essere aperte.",
+    "unreadable_other": "{{count, number}} campagne sono danneggiate e non possono essere aperte."
   },
   "map": {
     "loading": "Caricamento della mappa…",
@@ -88,7 +92,11 @@
       "empty": "Non ci sono pedine in questa scena",
       "help": "Seleziona una pedina, poi spostala di una casella con i tasti freccia.",
       "hidden": "Nascosta",
-      "position": "{{name}}: colonna {{column, number}}, riga {{row, number}}"
+      "position": "{{name}}: colonna {{column, number}}, riga {{row, number}}",
+      "menu": "Menu della pedina",
+      "menuOf": "Menu di {{name}}",
+      "open": "Azione principale della pedina",
+      "center": "Mostra al centro"
     },
     "keys": {
       "title": "Scorciatoie",
@@ -198,17 +206,19 @@
     "not_found": "Elemento non trovato: {{of}} ({{id}}).",
     "not_applicable": "Ora non è possibile farlo.",
     "internal_error": "Il server ha avuto un errore imprevisto.",
+    "not_signed_in": "Non hai effettuato l'accesso, oppure la sessione è terminata.",
+    "wrong_origin": "Il server ha rifiutato una richiesta che sembra arrivare da un altro sito. Dietro un proxy, gli indirizzi consentiti vanno indicati nelle sue impostazioni.",
+    "request_too_large": "Troppi dati per una sola richiesta.",
+    "wrong_credentials": "Nome o password errati.",
+    "wrong_password": "La password attuale è errata.",
+    "wrong_setup_code": "Il codice di configurazione è errato.",
+    "setup_not_configured": "Il server non ha un codice di configurazione. Aggiungilo alle sue impostazioni e riavvialo.",
+    "setup_done": "Esiste già un amministratore.",
+    "name_taken": "Questo nome è già in uso.",
+    "last_administrator": "È l'unico amministratore attivo. Creane prima un altro.",
+    "too_many_attempts": "Troppi tentativi. Riprova tra {{seconds, number}} s.",
     "connection_lost": "Il server non risponde. Controlla la connessione e riprova.",
     "cancelled": "L'operazione è stata annullata.",
-    "not_logged_in": "Devi accedere di nuovo.",
-    "wrong_credentials": "Il nome o la password sono errati.",
-    "too_many_attempts": "Troppi tentativi. Attendi qualche minuto e riprova.",
-    "wrong_setup_code": "Il codice di configurazione è errato.",
-    "wrong_password": "La password attuale è errata.",
-    "password_too_short": "La password è troppo corta. Minimo: {{min, number}} caratteri.",
-    "name_taken": "Questo nome è già in uso.",
-    "campaign_not_found": "Questa campagna non esiste.",
-    "user_not_found": "Questo account non esiste.",
     "link_not_valid": "Questo link non è più valido. Chiedi al Master quello nuovo.",
     "unsupported_image": "Questo file non è un'immagine che Lucerna può leggere."
   },
@@ -234,7 +244,9 @@
       "monster_template": "modello di mostro",
       "appearance": "aspetto",
       "marker": "segnalino",
-      "file": "file"
+      "file": "file",
+      "user": "account",
+      "campaign": "campagna"
     },
     "slot": {
       "blinded": "accecato",

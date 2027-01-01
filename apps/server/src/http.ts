@@ -1,4 +1,4 @@
-import type { IncomingMessage, RequestListener } from "node:http";
+import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
 import type { ProtocolError } from "@lucerna/schema";
 import type { WebFile } from "./web-files.ts";
 
@@ -29,23 +29,21 @@ const UNHEALTHY: ProtocolError = { code: "internal_error", params: {} };
 export function createRequestListener(options: {
   webFiles: ReadonlyMap<string, WebFile>;
   isHealthy: () => boolean;
+  /** Answers the paths that start with `/api/`. */
+  api: RequestListener;
 }): RequestListener {
   return (request, response) => {
-    const reply = (status: number, headers: Record<string, string>, body: Buffer | string) => {
-      response.writeHead(status, {
-        ...SECURITY_HEADERS,
-        ...headers,
-        "Content-Length": Buffer.byteLength(body),
-      });
-      response.end(body);
-    };
+    const pathname = pathOf(request);
+    if (pathname.startsWith("/api/")) return options.api(request, response);
+
+    const reply = (status: number, headers: Record<string, string>, body: Buffer | string) =>
+      send(response, status, headers, body);
 
     // Node leaves out the body of the answer to a HEAD.
     if (request.method !== "GET" && request.method !== "HEAD") {
       return reply(405, { Allow: "GET, HEAD" }, "");
     }
 
-    const pathname = pathOf(request);
     if (pathname === "/health") {
       const healthy = options.isHealthy();
       return reply(
@@ -59,6 +57,21 @@ export function createRequestListener(options: {
     if (!file) return reply(404, { "Cache-Control": "no-store" }, "");
     reply(200, { "Content-Type": file.type, "Cache-Control": file.cacheControl }, file.content);
   };
+}
+
+export function send(
+  response: ServerResponse,
+  status: number,
+  headers: Record<string, string | string[]>,
+  body: Buffer | string,
+): void {
+  response.writeHead(status, {
+    ...SECURITY_HEADERS,
+    ...headers,
+    // An answer 204 has no body, and must not say how long it is.
+    ...(status === 204 ? {} : { "Content-Length": Buffer.byteLength(body) }),
+  });
+  response.end(body);
 }
 
 /** The path as it was sent, neither decoded nor normalized. */

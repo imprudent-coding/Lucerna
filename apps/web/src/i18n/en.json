@@ -47,11 +47,14 @@
       "code": "Setup code",
       "codeHint": "It is in the configuration of the container.",
       "submit": "Create the administrator"
-    }
+    },
+    "passwordHint": "At least {{min, number}} characters."
   },
   "campaigns": {
     "title": "Campaigns",
-    "empty": "There are no campaigns yet"
+    "empty": "There are no campaigns yet",
+    "unreadable_one": "A campaign is damaged and cannot be opened.",
+    "unreadable_other": "{{count, number}} campaigns are damaged and cannot be opened."
   },
   "map": {
     "loading": "Loading the map…",
@@ -88,7 +91,11 @@
       "empty": "There are no tokens on this scene",
       "help": "Select a token, then move it by one square with the arrow keys.",
       "hidden": "Hidden",
-      "position": "{{name}}: column {{column, number}}, row {{row, number}}"
+      "position": "{{name}}: column {{column, number}}, row {{row, number}}",
+      "menu": "Token menu",
+      "menuOf": "Menu of {{name}}",
+      "open": "Main action of the token",
+      "center": "Show in the middle"
     },
     "keys": {
       "title": "Shortcuts",
@@ -198,17 +205,19 @@
     "not_found": "Not found: {{of}} ({{id}}).",
     "not_applicable": "This cannot be done now.",
     "internal_error": "The server had an unexpected error.",
+    "not_signed_in": "You are not signed in, or your session has ended.",
+    "wrong_origin": "The server refused a request that seems to come from another site. Behind a proxy, the allowed addresses must be in its settings.",
+    "request_too_large": "This is too much data for one request.",
+    "wrong_credentials": "Wrong name or password.",
+    "wrong_password": "The current password is wrong.",
+    "wrong_setup_code": "The setup code is wrong.",
+    "setup_not_configured": "The server has no setup code. Add one to its settings and start it again.",
+    "setup_done": "An administrator already exists.",
+    "name_taken": "This name is already used.",
+    "last_administrator": "This is the only active administrator. Create another one first.",
+    "too_many_attempts": "Too many attempts. Try again in {{seconds, number}} s.",
     "connection_lost": "The server does not answer. Check the connection and try again.",
     "cancelled": "The operation was cancelled.",
-    "not_logged_in": "You must log in again.",
-    "wrong_credentials": "The name or the password is wrong.",
-    "too_many_attempts": "Too many attempts. Wait a few minutes and try again.",
-    "wrong_setup_code": "The setup code is wrong.",
-    "wrong_password": "The current password is wrong.",
-    "password_too_short": "The password is too short. Minimum: {{min, number}} characters.",
-    "name_taken": "This name is already in use.",
-    "campaign_not_found": "This campaign does not exist.",
-    "user_not_found": "This account does not exist.",
     "link_not_valid": "This link is no longer valid. Ask the GM for the new one.",
     "unsupported_image": "This file is not an image that Lucerna can read."
   },
@@ -234,7 +243,9 @@
       "monster_template": "monster template",
       "appearance": "appearance",
       "marker": "marker",
-      "file": "file"
+      "file": "file",
+      "user": "account",
+      "campaign": "campaign"
     },
     "slot": {
       "blinded": "blinded",

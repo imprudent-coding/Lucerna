@@ -1,14 +1,19 @@
-import { STATUS_CODES, type IncomingMessage, type Server } from "node:http";
+import { STATUS_CODES, type Server } from "node:http";
 import type { Duplex } from "node:stream";
 import {
   parseHello,
   PROTOCOL_VERSION,
+  SESSION_ENDED,
   type PlayersServerMessage,
   type ProtocolError,
 } from "@lucerna/schema";
 import { WebSocketServer, type RawData, type ServerOptions, type WebSocket } from "ws";
+import { readSessionToken } from "./api/cookies.ts";
+import { isOriginAllowed, type ReadClient } from "./client.ts";
+import type { Database } from "./database.ts";
 import { pathOf } from "./http.ts";
 import { log } from "./log.ts";
+import { findLogin, type Login } from "./storage/index.ts";
 
 export const SOCKET_PATH = "/ws";
 
@@ -16,6 +21,8 @@ const LIMITS = {
   /** Enough for the largest command, a new turn order of 500 creatures. */
   maxMessageBytes: 64 * 1024,
   maxConnections: 100,
+  /** So that one account cannot take the places of the others. */
+  maxConnectionsPerUser: 20,
   helloTimeoutMs: 5_000,
   /** A connection that does not answer a ping before the next one is dropped. */
   heartbeatMs: 30_000,
@@ -30,11 +37,26 @@ export type SocketLimits = typeof LIMITS;
 const GOING_AWAY = 1001;
 const POLICY_VIOLATION = 1008;
 
-/** Accepts sockets on the server. The result closes them all, within `closeTimeoutMs`. */
+export interface Sockets {
+  /**
+   * Closes the sockets opened with these sessions (`Login.id`). From now on nothing that they send is
+   * read, and nothing reaches them.
+   */
+  end: (loginIds: readonly string[]) => void;
+  /** Closes them all, within `closeTimeoutMs`, and accepts no more. */
+  closeAll: () => Promise<void>;
+}
+
+/** Accepts sockets on the server, only with a session. */
 export function attachSocket(
   server: Server,
-  options: { allowedOrigins: readonly string[]; limits?: Partial<SocketLimits> },
-): () => Promise<void> {
+  options: {
+    database: Database;
+    readClient: ReadClient;
+    allowedOrigins: readonly string[];
+    limits?: Partial<SocketLimits>;
+  },
+): Sockets {
   const limits = { ...LIMITS, ...options.limits };
   // `closeTimeout` is missing from the types of `ws`.
   const socketOptions: ServerOptions & { closeTimeout: number } = {
@@ -44,20 +66,41 @@ export function attachSocket(
   };
   const sockets = new WebSocketServer(socketOptions);
   const waitingForPong = new WeakSet<WebSocket>();
+  const logins = new Map<WebSocket, Login>();
   let closing = false;
+
+  const end = (socket: WebSocket) => {
+    socket.removeAllListeners("message");
+    socket.close(SESSION_ENDED);
+  };
 
   server.on("upgrade", (request, stream, head) => {
     if (pathOf(request) !== SOCKET_PATH) return refuseUpgrade(stream, 404);
     if (closing) return refuseUpgrade(stream, 503);
-    if (!isOriginAllowed(request, options.allowedOrigins)) {
+    const { secure } = options.readClient(request);
+    if (!isOriginAllowed(request, options.allowedOrigins, secure)) {
       log.warn("Socket refused: wrong origin. Behind a proxy, check LUCERNA_ALLOWED_ORIGINS");
       return refuseUpgrade(stream, 403);
     }
-    if (sockets.clients.size >= limits.maxConnections) {
-      log.warn("Socket refused: too many connections", { limit: limits.maxConnections });
+    let login: Login | undefined;
+    try {
+      const token = readSessionToken(request, secure);
+      login = token === undefined ? undefined : findLogin(options.database, token);
+    } catch (error) {
+      log.error("Socket refused: the session cannot be read", { cause: String(error) });
+      return refuseUpgrade(stream, 500);
+    }
+    if (!login) return refuseUpgrade(stream, 401);
+    const userId = login.user.id;
+    const own = [...logins.values()].filter(({ user }) => user.id === userId).length;
+    if (own >= limits.maxConnectionsPerUser || sockets.clients.size >= limits.maxConnections) {
+      log.warn("Socket refused: too many connections", { open: sockets.clients.size, own });
       return refuseUpgrade(stream, 503);
     }
+    // All of this happens in one go, so the session cannot end before the socket is in the list.
     sockets.handleUpgrade(request, stream, head, (socket) => {
+      logins.set(socket, login);
+      socket.on("close", () => logins.delete(socket));
       socket.on("pong", () => waitingForPong.delete(socket));
       // `ws` closes the connection after an error, which is always a fault of the client.
       socket.on("error", () => {});
@@ -66,8 +109,10 @@ export function attachSocket(
   });
 
   const heartbeat = setInterval(() => {
-    for (const socket of sockets.clients) {
-      if (waitingForPong.has(socket)) socket.terminate();
+    const now = Date.now();
+    for (const [socket, { expiresAt }] of logins) {
+      if (expiresAt <= now) end(socket);
+      else if (waitingForPong.has(socket)) socket.terminate();
       else {
         waitingForPong.add(socket);
         socket.ping();
@@ -75,7 +120,7 @@ export function attachSocket(
     }
   }, limits.heartbeatMs);
 
-  return async () => {
+  const closeAll = async () => {
     closing = true;
     clearInterval(heartbeat);
     const open = [...sockets.clients];
@@ -87,12 +132,18 @@ export function attachSocket(
     await Promise.all(closed);
     clearTimeout(timer);
   };
+
+  return {
+    end(loginIds) {
+      for (const [socket, { id }] of logins) if (loginIds.includes(id)) end(socket);
+    },
+    closeAll,
+  };
 }
 
 /**
- * There are no accounts yet, so every client has the least of the roles, `players_screen`, whatever
- * it says about itself. That role can send no command: what follows the hello is refused without
- * being read.
+ * Commands are not run yet, so every client is treated as `players_screen`, the least of the roles.
+ * That role can send no command: what follows the hello is refused without being read.
  */
 function talk(socket: WebSocket, limits: SocketLimits): void {
   const send = (message: PlayersServerMessage) => {
@@ -138,18 +189,7 @@ function parseJson(data: RawData): unknown {
   }
 }
 
-/**
- * Browsers let any site open a socket to any address, but they always tell which site it is. The
- * `Host` header is the one of the page only if the proxy, when there is one, leaves it unchanged.
- */
-function isOriginAllowed({ headers }: IncomingMessage, allowed: readonly string[]): boolean {
-  const origin = URL.parse(headers.origin ?? "");
-  if (!origin) return false;
-  if (allowed.length > 0) return allowed.includes(origin.origin);
-  return origin.host !== "" && origin.host === headers.host?.toLowerCase();
-}
-
-function refuseUpgrade(stream: Duplex, status: 403 | 404 | 503): void {
+function refuseUpgrade(stream: Duplex, status: 401 | 403 | 404 | 500 | 503): void {
   stream.on("error", () => {});
   stream.once("finish", () => stream.destroy());
   stream.end(

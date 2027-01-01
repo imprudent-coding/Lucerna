@@ -109,6 +109,14 @@ export function saveChanges(
   });
 }
 
+export function renameCampaign(database: Database, ref: CampaignRef, name: string): Campaign {
+  return inCampaign(database, ref, "write", (revision) => {
+    const campaign = { ...readCampaign(database, ref.campaignId), name };
+    saveChanges(database, ref, revision, { campaign });
+    return readCampaign(database, ref.campaignId);
+  });
+}
+
 /** Deletes the entities with what depends on them, and adds to `saved` all that this changed. */
 function deleteAll(
   database: Database,

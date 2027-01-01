@@ -7,7 +7,25 @@
  */
 export { StorageError, type StorageErrorCode } from "./errors.ts";
 export type { CampaignEntities, EntityKind, Listing } from "./entities.ts";
-export { createUser, findUserByName, listUsers, readUser, updateUser } from "./users.ts";
+export {
+  createFirstAdministrator,
+  createUser,
+  findUserByName,
+  hasAdministrator,
+  listUsers,
+  nameKey,
+  readUser,
+  updateUser,
+} from "./users.ts";
+export {
+  createLogin,
+  endLogin,
+  endLoginsOf,
+  findLogin,
+  LOGIN_DURATION_MS,
+  readServerKey,
+  type Login,
+} from "./logins.ts";
 export {
   createCampaign,
   deleteCampaign,
@@ -19,4 +37,4 @@ export {
   type CampaignRef,
   type OtherCampaign,
 } from "./campaigns.ts";
-export { saveChanges, type Changes, type SavedChanges } from "./changes.ts";
+export { renameCampaign, saveChanges, type Changes, type SavedChanges } from "./changes.ts";
