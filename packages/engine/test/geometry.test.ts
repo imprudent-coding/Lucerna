@@ -162,6 +162,18 @@ describe("raySegmentDistance", () => {
     }
   });
 
+  test("is 0 on a long diagonal wall, even for directions almost along it", () => {
+    const random = createRandom(6);
+    for (let i = 0; i < 5000; i++) {
+      const [a, b] = [randomPoint(random, 16_000), randomPoint(random, 16_000)];
+      const t = random.next();
+      const origin: Point = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]) + (random.next() - 0.5) * 2e-7;
+      const hit = raySegmentDistance(...origin, Math.cos(angle), Math.sin(angle), segment(a, b));
+      expect(hit).toBe(0);
+    }
+  });
+
   test("does not leak where walls meet", () => {
     const random = createRandom(2);
     for (let i = 0; i < 20_000; i++) {

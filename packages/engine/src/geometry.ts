@@ -115,6 +115,9 @@ export function raySegmentDistance(
   if ((sideA > EPSILON && sideB > EPSILON) || (sideA < -EPSILON && sideB < -EPSILON)) {
     return Infinity;
   }
+  // When ray and wall are almost parallel, the crossing computed below can be far from the origin
+  // even if the origin is on the wall.
+  if (pointSegmentDistance(originX, originY, s) <= EPSILON) return 0;
 
   const alongA = directionX * ax + directionY * ay;
   const alongB = directionX * bx + directionY * by;
