@@ -27,4 +27,56 @@ export {
   type ReviewItem,
 } from "./parse-vtt-scene.ts";
 export { rescaleScene, type RescaleResult } from "./rescale.ts";
+export { colorSchema, idSchema, languageSchema, type Language } from "./common.ts";
+export {
+  publicUserSchema,
+  roleSchema,
+  toPublicUser,
+  userSchema,
+  type PublicUser,
+  type Role,
+  type User,
+} from "./user.ts";
+export {
+  campaignSchema,
+  distanceUnitSchema,
+  tipSchema,
+  type Campaign,
+  type DistanceUnit,
+  type Tip,
+} from "./campaign.ts";
+export {
+  conditionSchema,
+  contributesToPartyView,
+  isIncapacitated,
+  statusMarkerSchema,
+  visibilitySchema,
+  type Condition,
+  type StatusMarker,
+  type Visibility,
+} from "./status-marker.ts";
+export { quickCardSchema, type QuickCard } from "./quick-card.ts";
+export {
+  appearanceSchema,
+  creatureSchema,
+  hitPointsSchema,
+  monsterTemplateSchema,
+  type Appearance,
+  type Creature,
+  type HitPoints,
+  type MonsterTemplate,
+} from "./creature.ts";
+export {
+  effectDurationSchema,
+  effectSchema,
+  effectShapeSchema,
+  type Effect,
+  type EffectDuration,
+  type EffectShape,
+} from "./effect.ts";
+export { sceneSchema, type Scene } from "./scene.ts";
+export { tokenSchema, type Token } from "./token.ts";
+export { sessionSchema, visionModeSchema, type Session, type VisionMode } from "./session.ts";
+export { explorationSchema, type Exploration } from "./exploration.ts";
+export { parseEntity, type EntityResult } from "./parse-entity.ts";
 export * from "./limits.ts";
