@@ -158,7 +158,9 @@ test("a connection lost during a command settles it, and it is never done twice"
     expect(made).toBeLessThanOrEqual(1);
     if (result.ok) expect(made).toBe(1);
     else expect(result.error.code).toBe("connection_lost");
-    expect(second.getSnapshot().content).toEqual(gm.getSnapshot().content);
+    // This window may notice only now that its line was cut.
+    const same = () => expect(second.getSnapshot().content).toEqual(gm.getSnapshot().content);
+    await vi.waitFor(same, 15_000);
   }
 }, 40_000);
 
