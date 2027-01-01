@@ -46,3 +46,15 @@ Lint enforces these; `tests/import-boundaries.test.ts` tests the rule.
 - Never put a session URL in a commit message.
 - Both rules also apply to squash and merge commit messages. They win over any default
   attribution an agent's tools suggest.
+
+## Issues and pull requests
+
+- One milestone per phase, described by the "Done when" criterion in `docs/SPEC.md`. Close it only
+  when the criterion is verified and the repository owner has approved the phase.
+- Open issues only for authorized phases. One issue is one task that fits in one small pull
+  request, with acceptance criteria and dependencies. Minor steps are a checklist inside it.
+- Each issue has its milestone, one area label (`schema`, `engine`, `server`, `web`, `import`,
+  `docs`, `ci`) and one model tier label (`tier-a`, `tier-b`, `tier-c`).
+- Link each pull request to its issue with a closing keyword, such as `Closes #12`.
+- The project board collects issues automatically. Never create or edit it, and never ask for
+  broader permissions to reach it.

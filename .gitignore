@@ -5,7 +5,8 @@ coverage/
 *.log
 
 # Server volume: maps, tokens, music and database never enter the repository.
-data/
+/data/
+/apps/server/data/
 
 .env*
 !.env.example
