@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import {
   commandSchema,
   playersServerMessageSchema,
@@ -22,7 +20,6 @@ import {
 } from "../src/storage/index.ts";
 import { openReady } from "./helpers.ts";
 import { campaign, dump, session } from "./storage-fixtures.ts";
-import { PLAYERS_KEY } from "./stored-tables.ts";
 import { openGm, openPlayers, startWithTables } from "./table-fixtures.ts";
 
 const rejected = (code: string, params: object = {}) => ({
@@ -79,17 +76,6 @@ test("a campaign of someone else is closed like a missing one", async () => {
   const player = await openReady(port, { cookie });
   player.socket.send(JSON.stringify({ type: "open_table", campaignId: "c1" }));
   expect(await player.closed).toBe(TABLE_CLOSED);
-});
-
-test("no key opens a players' screen in the program as it is started", async () => {
-  const { port, cookie } = await startWithTables({ findPlayersCampaign: () => undefined });
-  const client = await openReady(port, { cookie });
-  client.socket.send(JSON.stringify({ type: "open_players_screen", key: PLAYERS_KEY }));
-  expect(await client.closed).toBe(TABLE_CLOSED);
-  expect(client.received).toHaveLength(1);
-  // The option above has the same value when it is absent, as in `main.ts`.
-  const main = readFileSync(path.join(import.meta.dirname, "../src/main.ts"), "utf8");
-  expect(main).not.toContain("findPlayersCampaign");
 });
 
 test("a table that cannot be read is closed with an error", async () => {
@@ -156,7 +142,7 @@ test("a command is saved, then sent to every window, and answered to its sender"
 test("a refused command reaches only its sender, and changes nothing", async () => {
   const { port, database, cookie } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   const before = dump(database);
   const state = structuredClone(first.state);
   expect(await first.run("move_token", { tokenId: "missing", position: [1, 1] })).toMatchObject(
@@ -247,7 +233,7 @@ test("the largest commands fit in a message", async () => {
 test("when saving fails nothing changes, and the next command works", async () => {
   const { port, database, cookie, ada } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   const errors = captureErrors();
   const move = (x: number) => first.run("move_token", { tokenId: "t-hero", position: [x, 1] });
   // As a disk that fails in the middle of the transaction, after the token is written.
@@ -282,7 +268,7 @@ test("a database locked by another program refuses the command", async () => {
 test("changes saved by another program are never overwritten, and reach every window", async () => {
   const { port, database, cookie, ada } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   captureErrors();
   const { revision, state } = loadTableState(database, ada);
   const creatures = state.creatures.map((creature) => ({ ...creature, name: "Changed" }));
@@ -302,7 +288,7 @@ test("changes saved by another program are never overwritten, and reach every wi
 test("a table that cannot be read after a failure is closed, and can be opened later", async () => {
   const { port, database, cookie } = await startWithTables();
   const gm = await openGm(port, cookie);
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   captureErrors();
   database.exec("ALTER TABLE tokens RENAME TO away");
   const answer = gm.run("move_token", { tokenId: "t-hero", position: [7, 7] });
@@ -320,7 +306,7 @@ test("a table that cannot be read after a failure is closed, and can be opened l
 test("a new name reaches the windows, and the players receive nothing", async () => {
   const { port, database, cookie, ada } = await startWithTables();
   const gm = await openGm(port, cookie);
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   const answer = await call(port, "PATCH", "/campaigns/c1", cookie, { name: "New name" });
   expect(answer.status).toBe(200);
   await gm.settle();
@@ -347,7 +333,7 @@ test("deleting a campaign closes its screens, and general tips leave the other t
   expect(gm.state.otherGeneralTips).toEqual([]);
   expect(await gm.run("show_scene", { sceneId: "s2" })).toMatchObject({ type: "accepted" });
 
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   expect((await call(port, "DELETE", "/campaigns/c1", cookie)).status).toBe(204);
   expect(await gm.closed).toBe(TABLE_CLOSED);
   expect(await players.closed).toBe(TABLE_CLOSED);
@@ -459,8 +445,8 @@ test("no command reaches the campaign of another owner", async () => {
 });
 
 test("the players' screen can send no command", async () => {
-  const { port, database, cookie } = await startWithTables();
-  const players = await openPlayers(port, cookie);
+  const { port, database } = await startWithTables();
+  const players = await openPlayers(port);
   const before = dump(database);
   const messages = [
     ...types.map((type) => ({ type, requestId: "r1", ...CROSSED[type][0] })),
@@ -480,7 +466,7 @@ test("the players' screen can send no command", async () => {
 test("what the players do not see sends them nothing, and the rest one view", async () => {
   const { port, cookie } = await startWithTables();
   const gm = await openGm(port, cookie);
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   const isSent = async (type: CommandType, fields: object) => {
     const before = players.received.length;
     expect(await gm.run(type, fields)).toMatchObject({ type: "accepted" });
@@ -526,7 +512,7 @@ describe("random commands", () => {
       const limits = { messageBurst: 1e6 };
       const { port, database, cookie, bobCookie, ada } = await startWithTables({ limits });
       const gm = await openGm(port, cookie);
-      const players = await openPlayers(port, cookie);
+      const players = await openPlayers(port);
       const other = await openGm(port, bobCookie, "bob-c1");
       const random = makeRandom(seed);
       const expected: PlayersView[] = [playersView(gm.state)];
@@ -617,7 +603,7 @@ test("a screen that does not read is dropped, and the others go on", async () =>
 test("screens are told that the connection is alive, after the hello", async () => {
   const { port, cookie } = await startWithTables({ limits: { heartbeatMs: 50 } });
   const gm = await openReady(port, { cookie });
-  const players = await openPlayers(port, cookie);
+  const players = await openPlayers(port);
   for (const { received } of [gm, players]) {
     await vi.waitFor(() => expect(received).toContainEqual({ type: "alive" }));
   }

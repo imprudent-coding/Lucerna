@@ -31,7 +31,8 @@ Rules for every implementation:
 - `createdIds` must reach the client that sent the command. The `accepted` message does not have it yet.
 - `closed` is final and has an error, such as a revoked link. The other states recover without help.
 - `onSessionEnd` is for a login that ends by itself: `not_signed_in` from a route, or a socket closed with
-  `SESSION_ENDED`. The GM then logs in and comes back to the same page.
+  `SESSION_ENDED`. The GM then logs in and comes back to the same page. Its reason is `replaced` when another
+  window of the browser logged in as someone else: the page then loads that user.
 
 `server-backend.ts` is the one of the application. It joins the tables of note 0018 with `http-requests.ts`,
 which makes the requests and checks every answer with its schema. An upload uses `XMLHttpRequest`, because
@@ -45,11 +46,25 @@ because a simulated login would look like a real one.
 
 The demo of light and vision is only in the preview.
 
+### One user for all the windows
+
+The windows of a browser share the cookie, so a login in one changes who the others are. `server-backend.ts`
+remembers the user that the page shows.
+
+- A `BroadcastChannel` tells the other windows about each login and logout.
+- Before each request that needs a login, and before a table connects again, it asks `/api/me`. If the user is
+  another one, the request is not sent. The same happens when a window becomes visible.
+- A login that arrives between that answer and the request, some milliseconds, is not noticed. Only the
+  server could exclude it, if each request said whose it is.
+
 ### Forms
 
 `useForm` and `Form` send a form, put each error under the field it is about, and give that field the focus.
 After too many attempts the button counts the seconds. `useLoaded` and `Loaded` are for a list asked from the
 server.
+
+A dialog cannot be closed while its request is running, so the answer finds the dialog that asked. The answer to a
+form of a page that was left does nothing. `useBusy` ignores what is asked twice, as with a double click.
 
 ### Addresses
 

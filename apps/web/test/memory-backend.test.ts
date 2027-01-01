@@ -180,6 +180,39 @@ test("accounts: login, logout, changes and what a GM cannot do", async () => {
   expect(codeOf(await requests.logOutEverywhere())).toBe("not_signed_in");
 });
 
+test("the GM reads, replaces and revokes the link of the players' screen", async () => {
+  const { backend, requests } = await setUp();
+  const open = (key: string) => {
+    const table = backend.openPlayersTable(key);
+    table.subscribe(() => {});
+    return table;
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  const first = open(SAMPLE_PLAYERS_KEY);
+  await settled();
+  expect(valueOf(await requests.getPlayersLink("sample"))).toBe(SAMPLE_PLAYERS_KEY);
+  const key = valueOf(await requests.createPlayersLink("sample"));
+  expect(key).not.toBe(SAMPLE_PLAYERS_KEY);
+  expect(valueOf(await requests.getPlayersLink("sample"))).toBe(key);
+  const closed = { connection: "closed", content: null, error: { code: "link_not_valid" } };
+  expect(first.getSnapshot()).toMatchObject(closed);
+  const second = open(key);
+  await settled();
+  expect(second.getSnapshot().connection).toBe("connected");
+  expect(second.imageSource("sample-map")).toBeInstanceOf(Blob);
+  valueOf(await requests.revokePlayersLink("sample"));
+  expect(second.getSnapshot()).toMatchObject(closed);
+  expect(second.imageSource("sample-map")).toBeUndefined();
+  expect(valueOf(await requests.getPlayersLink("sample"))).toBeNull();
+  for (const answer of [
+    await requests.getPlayersLink("missing"),
+    await requests.createPlayersLink("missing"),
+    await requests.revokePlayersLink("missing"),
+  ]) {
+    expect(codeOf(answer)).toBe("not_found");
+  }
+});
+
 test("a player has no campaigns", async () => {
   const { requests } = await setUp((data) => {
     for (const user of data.users) user.role = "player";

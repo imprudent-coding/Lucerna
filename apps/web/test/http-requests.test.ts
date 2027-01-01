@@ -105,6 +105,16 @@ test("every route of the real server answers as the schemas say", { timeout: 30_
     name: "Two",
   });
   expect(valueOf(await requests.listCampaigns()).campaigns).toHaveLength(1);
+  const metres = { distanceUnit: "metres" } as const;
+  expect(valueOf(await requests.changeCampaign(campaign.id, metres))).toMatchObject(metres);
+
+  expect(valueOf(await requests.getPlayersLink(campaign.id))).toBeNull();
+  const key = valueOf(await requests.createPlayersLink(campaign.id));
+  expect(valueOf(await requests.getPlayersLink(campaign.id))).toBe(key);
+  expect(valueOf(await requests.createPlayersLink(campaign.id))).not.toBe(key);
+  valueOf(await requests.revokePlayersLink(campaign.id));
+  expect(valueOf(await requests.getPlayersLink(campaign.id))).toBeNull();
+
   valueOf(await requests.deleteCampaign(campaign.id));
   expect(codeOf(await requests.deleteCampaign(campaign.id))).toBe("not_found");
 
@@ -137,6 +147,15 @@ test.each([
   expect(onSessionEnd).not.toHaveBeenCalled();
 });
 
+test.each([null, {}, { code: "blank_text" }, { code: "blank_text", path: ["name"], params: null }])(
+  "the broken cause %j is a result",
+  async (inner) => {
+    const error = { code: "invalid_message", params: { errors: [inner], truncated: false } };
+    const { requests } = answerWith(() => Response.json({ error }, { status: 400 }));
+    expect(codeOf(await requests.createCampaign({ name: "x" }))).toBe("internal_error");
+  },
+);
+
 test("an id cannot change the address of a request", async () => {
   const { requests, fetchMock } = answerWith(() => new Response(null, { status: 204 }));
   await requests.deleteCampaign("../users/a?b");
@@ -161,7 +180,7 @@ class FakeUpload {
   }
 }
 
-function startUpload(signal?: AbortSignal) {
+async function startUpload(signal?: AbortSignal) {
   const xhr = new FakeUpload();
   const onProgress = vi.fn();
   const onSessionEnd = vi.fn();
@@ -172,11 +191,13 @@ function startUpload(signal?: AbortSignal) {
   const file = new File(["map"], "Mill 33x20 & more.png");
   const options = { onProgress, ...(signal && { signal }) };
   const result = requests.uploadImage("c1", "map", file, options);
-  return { xhr, onProgress, onSessionEnd, file, result };
+  // It asks who the user is before it starts.
+  await new Promise((resolve) => setTimeout(resolve));
+  return { xhr, onProgress, onSessionEnd, file, result: () => result };
 }
 
 test("an upload sends the file as it is, and tells how much was sent", async () => {
-  const { xhr, onProgress, file, result } = startUpload();
+  const { xhr, onProgress, file, result } = await startUpload();
   const address = "/api/campaigns/c1/images?kind=map&name=Mill+33x20+%26+more.png";
   expect(xhr.open).toHaveBeenCalledWith("POST", address);
   expect(xhr.send).toHaveBeenCalledWith(file);
@@ -185,29 +206,29 @@ test("an upload sends the file as it is, and tells how much was sent", async () 
   expect(onProgress.mock.calls).toEqual([[0.25]]);
   const image = { id: "i1", campaignId: "c1", kind: "map", format: "jpeg", name: "", bytes: 9 };
   xhr.answer(201, { image: { ...image, width: 20, height: 10 } });
-  expect(valueOf(await result)).toEqual({ id: "i1", width: 20, height: 10 });
+  expect(valueOf(await result())).toEqual({ id: "i1", width: 20, height: 10 });
 });
 
 test("an upload can be refused, lost or cancelled, and finds that the login ended", async () => {
-  const refused = startUpload();
+  const refused = await startUpload();
   const error = { code: "file_too_large", params: { maxMegabytes: 50 } };
   refused.xhr.answer(413, { error });
-  expect(await refused.result).toEqual({ ok: false, error });
+  expect(await refused.result()).toEqual({ ok: false, error });
 
-  const lost = startUpload();
+  const lost = await startUpload();
   lost.xhr.onerror();
-  expect(codeOf(await lost.result)).toBe("connection_lost");
+  expect(codeOf(await lost.result())).toBe("connection_lost");
 
-  const ended = startUpload();
+  const ended = await startUpload();
   ended.xhr.answer(401, { error: { code: "not_signed_in", params: {} } });
-  expect(codeOf(await ended.result)).toBe("not_signed_in");
+  expect(codeOf(await ended.result())).toBe("not_signed_in");
   expect(ended.onSessionEnd).toHaveBeenCalledOnce();
 
   const controller = new AbortController();
-  const cancelled = startUpload(controller.signal);
+  const cancelled = await startUpload(controller.signal);
   controller.abort();
-  expect(codeOf(await cancelled.result)).toBe("cancelled");
-  const late = startUpload(controller.signal);
-  expect(codeOf(await late.result)).toBe("cancelled");
+  expect(codeOf(await cancelled.result())).toBe("cancelled");
+  const late = await startUpload(controller.signal);
+  expect(codeOf(await late.result())).toBe("cancelled");
   expect(late.xhr.send).not.toHaveBeenCalled();
 });

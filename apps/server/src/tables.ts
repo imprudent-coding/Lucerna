@@ -6,6 +6,7 @@ import {
   type Command,
   type GmServerMessage,
   type PlayersServerMessage,
+  type PlayersView,
   type PlayersWalls,
   type ProtocolError,
   type TableState,
@@ -50,8 +51,8 @@ interface Table {
   readonly gms: Set<Screen>;
   readonly players: Set<Screen>;
   walls?: PlayersWalls;
-  /** The last one sent to the players, as text. */
-  view?: string;
+  /** The last view sent to the players, and the message it was in. */
+  shown?: { view: PlayersView; text: string };
 }
 
 const toText = (message: GmServerMessage | PlayersServerMessage) => JSON.stringify(message);
@@ -89,8 +90,8 @@ export class Tables {
     const table = this.#open(ref);
     table.players.add(screen);
     try {
-      table.view ??= this.#makeView(table);
-      screen.send(table.view);
+      table.shown ??= this.#makeView(table);
+      screen.send(table.shown.text);
     } catch (error) {
       this.#leave(table, screen);
       throw error;
@@ -110,6 +111,26 @@ export class Tables {
   close(campaignId: string): void {
     const table = this.#running.get(campaignId);
     if (table) this.#close(table, TABLE_CLOSED);
+  }
+
+  /** To call after the link of the players' screen was revoked or replaced. */
+  closePlayers(campaignId: string): void {
+    for (const screen of [...(this.#running.get(campaignId)?.players ?? [])]) {
+      screen.close(TABLE_CLOSED);
+    }
+  }
+
+  /** To call when this user no longer runs campaigns. */
+  closePlayersOf(ownerId: string): void {
+    for (const { ref } of [...this.#running.values()]) {
+      if (ref.ownerId === ownerId) this.closePlayers(ref.campaignId);
+    }
+  }
+
+  /** What the players' screens of this campaign show now, or nothing if none is open. */
+  viewOfPlayers(campaignId: string): PlayersView | undefined {
+    const table = this.#running.get(campaignId);
+    return table && table.players.size > 0 ? table.shown?.view : undefined;
   }
 
   #open(ref: CampaignRef): Table {
@@ -188,26 +209,27 @@ export class Tables {
    */
   #sendView(table: Table): void {
     if (table.players.size === 0) {
-      delete table.view;
+      delete table.shown;
       return;
     }
     try {
-      const view = this.#makeView(table);
-      if (view === table.view) return;
-      table.view = view;
-      for (const screen of [...table.players]) screen.send(view);
+      const next = this.#makeView(table);
+      if (next.text === table.shown?.text) return;
+      table.shown = next;
+      for (const screen of [...table.players]) screen.send(next.text);
     } catch (error) {
       // The command is already saved. The players' screen comes back by itself.
       log.error("The view of the players failed", { cause: String(error) });
-      delete table.view;
+      delete table.shown;
       for (const screen of [...table.players]) screen.close(INTERNAL_ERROR);
     }
   }
 
-  #makeView(table: Table): string {
+  #makeView(table: Table): NonNullable<Table["shown"]> {
     const { state, walls } = table;
     if (state.scene) table.walls = toPlayersWalls(state.scene, walls);
-    return toText({ type: "view", view: playersView(state, table.walls) });
+    const view = playersView(state, table.walls);
+    return { view, text: toText({ type: "view", view }) };
   }
 
   #close(table: Table, code: number): void {

@@ -62,6 +62,7 @@
       "comeBack": "Torna su questa pagina.",
       "checkAgain": "Controlla di nuovo"
     },
+    "replaced": "In un'altra finestra di questo browser è stato usato l'account di {{name}}, che ora vale anche qui.",
     "sessionEnded": "La tua sessione è terminata: è scaduta, oppure il tuo account è stato modificato. Accedi per tornare dov'eri."
   },
   "settings": {
@@ -119,7 +120,7 @@
     "disableHelp": "Questa persona viene disconnessa subito da ogni dispositivo e non potrà più accedere. Le sue campagne restano, e potrai riattivare l'account.",
     "disabled": "Account di {{name}} disattivato.",
     "enabled": "Account di {{name}} riattivato.",
-    "ownAccount": "Questo è il tuo account: verrai disconnesso anche tu."
+    "ownAccount": "Questo è il tuo account: la tua sessione terminerà."
   },
   "campaigns": {
     "title": "Campagne",

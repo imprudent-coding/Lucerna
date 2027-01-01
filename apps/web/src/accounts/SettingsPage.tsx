@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../components/dialogs.tsx";
 import { NewPasswordField, PasswordField, Select } from "../components/fields.tsx";
 import { Form, useForm } from "../components/form.tsx";
 import { useNotify } from "../components/notifications.tsx";
+import { useBusy } from "../components/use-busy.ts";
 import { forgetLanguage } from "../i18n/language.ts";
 import { useSession, useUser } from "./session.tsx";
 import { UserPage } from "./UserPage.tsx";
@@ -30,16 +31,18 @@ const FROM_BROWSER = "browser";
 function LanguageChoice() {
   const { t } = useTranslation();
   const { requests } = useBackend();
-  const { setUser } = useSession();
+  const { updateUser } = useSession();
   const user = useUser();
   const notify = useNotify();
+
+  const [isBusy, run] = useBusy();
 
   const change = async (language: Language | null) => {
     const result = await requests.changeOwnAccount({ language });
     if (!result.ok) return notify.error(result.error);
     // Otherwise the choice made in the login page would count more than the browser.
     if (language === null) forgetLanguage();
-    setUser(result.value);
+    updateUser(result.value);
   };
 
   return (
@@ -56,7 +59,8 @@ function LanguageChoice() {
             label: t("language.name", { lng: language }),
           })),
         ]}
-        onChange={(value) => void change(value === FROM_BROWSER ? null : value)}
+        isBusy={isBusy}
+        onChange={(value) => run(() => change(value === FROM_BROWSER ? null : value))}
       />
     </section>
   );
@@ -112,6 +116,8 @@ function Logout() {
   const notify = useNotify();
   const [isAsking, setIsAsking] = useState(false);
 
+  const [isBusy, run] = useBusy();
+
   const leave = async () => {
     const result = await logOut();
     if (!result.ok) notify.error(result.error);
@@ -122,8 +128,10 @@ function Logout() {
       <h2>{t("settings.access")}</h2>
       <p>{t("settings.accessHelp")}</p>
       <div className="actions">
-        <Button onClick={() => void leave()}>{t("account.logOut")}</Button>
-        <Button kind="danger" onClick={() => setIsAsking(true)}>
+        <Button isBusy={isBusy} onClick={() => run(leave)}>
+          {t("account.logOut")}
+        </Button>
+        <Button kind="danger" isBlocked={isBusy} onClick={() => setIsAsking(true)}>
           {t("settings.logOutEverywhere")}
         </Button>
       </div>

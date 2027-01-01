@@ -122,9 +122,12 @@ export function Menu({
 export function MenuButton({
   label,
   items,
+  isBusy = false,
   children,
 }: {
   label: string;
+  /** What was chosen is still running. */
+  isBusy?: boolean;
   items: readonly MenuItem[];
   children: ReactNode;
 }) {
@@ -136,6 +139,8 @@ export function MenuButton({
         type="button"
         className="button button-secondary"
         aria-label={label}
+        aria-disabled={isBusy || undefined}
+        aria-busy={isBusy || undefined}
         aria-haspopup="menu"
         aria-expanded={isOpen}
         aria-controls={isOpen ? id : undefined}
@@ -143,7 +148,9 @@ export function MenuButton({
         onPointerDown={(event) => {
           if (isOpen) event.nativeEvent.stopPropagation();
         }}
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => {
+          if (!isBusy) setIsOpen(!isOpen);
+        }}
       >
         {children}
       </button>

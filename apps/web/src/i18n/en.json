@@ -55,12 +55,13 @@
       "code": "Setup code",
       "codeHint": "It is the value of LUCERNA_SETUP_CODE in the .env file of the server.",
       "submit": "Create the administrator",
-      "missing": "To create the administrator, Lucerna asks for a code that only who manages the server can know. This server does not have one yet.",
+      "missing": "To create the administrator, Lucerna asks for a code that only whoever manages the server can know. This server does not have one yet.",
       "addCode": "In the folder where you started Lucerna, run these commands. They add a code to the .env file and restart the server:",
       "readCode": "Open the .env file and copy what comes after LUCERNA_SETUP_CODE=. You can also choose the code yourself, with at least 12 characters.",
       "comeBack": "Come back to this page.",
       "checkAgain": "Check again"
     },
+    "replaced": "Another window of this browser logged in as {{name}}, so this one did too.",
     "sessionEnded": "Your session has ended: it expired, or your account was changed. Log in to go back to where you were."
   },
   "settings": {

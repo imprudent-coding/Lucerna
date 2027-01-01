@@ -1,7 +1,7 @@
 import {
   campaignSchema,
-  campaignSummarySchema,
   canSend,
+  changeCampaignRequestSchema,
   changeOwnAccountRequestSchema,
   changeOwnPasswordRequestSchema,
   changeUserRequestSchema,
@@ -71,10 +71,6 @@ function validate<Entity extends object>(
   return fail({ code: "invalid_message", params: { errors, truncated } });
 }
 
-const changeCampaignRequestSchema = campaignSummarySchema
-  .pick({ name: true, distanceUnit: true })
-  .partial();
-
 const LOST: BackendError = { code: "connection_lost", params: {} };
 const NO_LOGIN: BackendError = { code: "not_signed_in", params: {} };
 const FORBIDDEN: BackendError = { code: "forbidden", params: {} };
@@ -92,7 +88,7 @@ export function createMemoryBackend(
   let userId = data.currentUserId ?? null;
   let isOnline = true;
   const openTables = new Set<MemoryTable<unknown>>();
-  const sessionListeners = new Set<() => void>();
+  const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const newId = () => crypto.randomUUID();
 
   const refresh = () => {
@@ -111,13 +107,20 @@ export function createMemoryBackend(
     );
     refresh();
   };
+  const replaceKey = (id: string, key?: string) => {
+    for (const [old, campaignId] of [...data.playersKeys]) {
+      if (campaignId === id) data.playersKeys.delete(old);
+    }
+    if (key !== undefined) data.playersKeys.set(key, id);
+    refresh();
+  };
   const replaceUser = (user: MemoryUser) => {
     data.users = data.users.map((other) => (other.id === user.id ? user : other));
   };
   const endSession = () => {
     userId = null;
     refresh();
-    for (const listener of sessionListeners) listener();
+    for (const listener of sessionListeners) listener("ended");
   };
 
   /** Runs a request later, as a server does, and only for those who can make it. */
@@ -274,11 +277,7 @@ export function createMemoryBackend(
         if (!body.ok) return body;
         const state = ownTable(id);
         if (!state) return notFound("campaign", id);
-        const campaign = {
-          ...state.campaign,
-          name: body.value.name ?? state.campaign.name,
-          distanceUnit: body.value.distanceUnit ?? state.campaign.distanceUnit,
-        };
+        const campaign = { ...state.campaign, ...body.value };
         replaceTable({ ...state, campaign });
         return succeed(summary(campaign));
       }),
@@ -287,6 +286,26 @@ export function createMemoryBackend(
         if (!ownTable(id)) return notFound("campaign", id);
         data.tables = data.tables.filter(({ campaign }) => campaign.id !== id);
         refresh();
+        return succeed(undefined);
+      }),
+
+    getPlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        const link = [...data.playersKeys].find(([, campaignId]) => campaignId === id);
+        return succeed(link?.[0] ?? null);
+      }),
+    createPlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        const key = newId();
+        replaceKey(id, key);
+        return succeed(key);
+      }),
+    revokePlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        replaceKey(id);
         return succeed(undefined);
       }),
 

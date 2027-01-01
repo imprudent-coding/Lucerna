@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type ReactNode, type SubmitEvent } from "r
 import { useTranslation } from "react-i18next";
 import type { BackendError, Result } from "../backend/backend.ts";
 import { Button } from "./buttons.tsx";
+import { useDialogLock } from "./dialogs.tsx";
 import { useErrorText } from "./error-text.ts";
+import { useBusy } from "./use-busy.ts";
 
 export interface FormState<Field extends string> {
   submit: (event: SubmitEvent) => void;
@@ -34,8 +36,14 @@ export function useForm<Field extends string, Value>({
   const errorText = useErrorText();
   const { t } = useTranslation();
   const [error, setError] = useState<BackendError | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-  const isSending = useRef(false);
+  const [isBusy, run] = useBusy();
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
   const [wait, setWait] = useState(0);
   const waitEnd = useRef(0);
 
@@ -50,23 +58,23 @@ export function useForm<Field extends string, Value>({
     return () => clearInterval(timer);
   }, [isWaiting]);
 
-  const submit = async (event: SubmitEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    if (isSending.current || isWaiting) return;
-    isSending.current = true;
-    setIsBusy(true);
-    setError(null);
-    const result = await send();
-    isSending.current = false;
-    setIsBusy(false);
-    if (result.ok) return onDone(result.value);
-    setError(result.error);
-    if (result.error.code === "too_many_attempts") {
-      const { seconds } = result.error.params;
-      waitEnd.current = Date.now() + seconds * 1000;
-      setWait(seconds);
-    }
-    onError?.(result.error);
+    if (isWaiting) return;
+    run(async () => {
+      setError(null);
+      const result = await send();
+      // The user went to another page, where this answer has nothing to do.
+      if (!isMounted.current) return;
+      if (result.ok) return onDone(result.value);
+      setError(result.error);
+      if (result.error.code === "too_many_attempts") {
+        const { seconds } = result.error.params;
+        waitEnd.current = Date.now() + seconds * 1000;
+        setWait(seconds);
+      }
+      onError?.(result.error);
+    });
   };
 
   const cause = error?.code === "invalid_message" ? error.params.errors[0] : undefined;
@@ -85,7 +93,7 @@ export function useForm<Field extends string, Value>({
   };
 
   return {
-    submit: (event) => void submit(event),
+    submit,
     isBusy,
     wait,
     errorOf: (field) => (place === field ? text() : undefined),
@@ -108,6 +116,7 @@ export function Form<Field extends string>({
   const { t } = useTranslation();
   const element = useRef<HTMLFormElement>(null);
   const { isBusy, wait, error } = form;
+  useDialogLock(isBusy);
   // After an answer, to correct the field at once.
   useEffect(() => {
     if (isBusy) return;
@@ -122,8 +131,12 @@ export function Form<Field extends string>({
         </p>
       )}
       <div className={onCancel ? "dialog-actions" : "actions"}>
-        {onCancel && <Button onClick={onCancel}>{t("common.cancel")}</Button>}
-        <Button type="submit" kind="primary" isBusy={isBusy || wait > 0}>
+        {onCancel && (
+          <Button isBlocked={isBusy} onClick={onCancel}>
+            {t("common.cancel")}
+          </Button>
+        )}
+        <Button type="submit" kind="primary" isBusy={isBusy} isBlocked={wait > 0}>
           {wait > 0 ? t("form.wait", { seconds: wait }) : submitLabel}
         </Button>
       </div>

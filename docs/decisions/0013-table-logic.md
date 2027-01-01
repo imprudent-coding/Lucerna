@@ -95,16 +95,13 @@ move would take about half a second on a 10 Mbit/s line.
 3. If a window misses a revision, it asks for the whole state. There is no history of changes to keep.
 4. Make the view again and send it whole, only if its JSON is different.
 
-`state` and `changes` in `gm-messages.ts` already have these forms. The revision is for that task to add.
+`state` and `changes` in `gm-messages.ts` already have these forms. They have the revision too.
 
 ## Consequences
 
 - To add a command, follow note 0006, then add what it does to `handlers.ts`: without it, it does not
   compile.
-- `PROTOCOL_VERSION` must become 2 by the rule of note 0006, as the messages to the GM and the commands have
-  changed. It is still 1, because tests of the server have the number written in them. No client or server has
-  exchanged a command with version 1 yet, so it is enough to raise it with the synchronization, which is the
-  first to do so.
+- `PROTOCOL_VERSION` is 2 since the synchronization (note 0018), the first version that runs commands.
 - The number in the name of a visible monster can suggest how many others there are. The GM can rename them.
 - `packages/table/test/sequences.test.ts` applies long random sequences of commands. After each it checks the
   schemas, the references, and that nothing secret is in the view.

@@ -24,8 +24,7 @@ Version 2 of the protocol, the first one that runs commands.
   players' screen in a second window of the same browser. So the key arrives in a message, and never in the
   address of a request, which proxies write in their logs.
 - The client sends the hello and the opening together, without waiting for the welcome.
-- **No key is valid yet.** `startServer` takes `findPlayersCampaign(key)`, which the program does not give.
-  Only the tests do.
+- The key of a players' screen is the one in the link of its campaign, on a path of its own (note 0019).
 - `accepted` has the ids created, and arrives after the changes of the same command. So the page already
   has the change when it learns that the command succeeded.
 - **`alive`** goes to every screen every 15 seconds. WebSocket has its own pings, but browsers hide them
@@ -121,7 +120,5 @@ Opening a table takes 63 ms for a GM, with 682 kB of state, and 20 ms more for t
 - Saving blocks the server, as note 0009 says. A database locked by another program stops every table for up to
   5 seconds.
 - Changing one's own password ends the session of the page too. The table comes back by itself with the new one.
-- The link of the players' screen must let its socket in without a login, which now gives 401, and close its
-  connections when it is revoked. They must not end with the login of the GM who uses the same browser.
 - With the vision mode `frozen` of phase 4, `Tables` must keep the last view and send it first to a screen that
   reconnects.

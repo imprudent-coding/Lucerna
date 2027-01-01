@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  canOpenTable,
   changeUserRequestSchema,
   createUserRequestSchema,
   setPasswordRequestSchema,
@@ -18,7 +19,7 @@ const ADMINISTRATOR: readonly Role[] = ["administrator"];
 const isActiveAdministrator = ({ role, disabled }: User) => role === "administrator" && !disabled;
 
 /** What administrators do with the accounts. */
-export function userRoutes({ database, endSockets }: ApiOptions): Route[] {
+export function userRoutes({ database, endSockets, tables }: ApiOptions): Route[] {
   /** Changes the user and, if `endsLogins` says so, ends the sessions and the sockets. */
   const change = (
     id: string,
@@ -37,6 +38,7 @@ export function userRoutes({ database, endSockets }: ApiOptions): Route[] {
       })
       .immediate();
     endSockets(ended);
+    if (user.disabled || !canOpenTable(user.role)) tables.closePlayersOf(id);
     return user;
   };
   const hasOtherAdministrator = (id: string) =>

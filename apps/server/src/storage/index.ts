@@ -39,4 +39,12 @@ export {
   type OtherCampaign,
 } from "./campaigns.ts";
 export { createImage, findImage, listImageIds, releaseUnusedImages } from "./images.ts";
-export { renameCampaign, saveChanges, type Changes, type SavedChanges } from "./changes.ts";
+export {
+  createPlayersLink,
+  deletePlayersLink,
+  findPlayersLink,
+  findPlayersLinkById,
+  readPlayersLink,
+  type OpenPlayersLink,
+} from "./players-links.ts";
+export { changeCampaign, saveChanges, type Changes, type SavedChanges } from "./changes.ts";

@@ -53,6 +53,48 @@
   cursor: default;
 }
 
+.button[aria-busy="true"] {
+  opacity: 1;
+}
+
+.button[aria-busy="true"]::after {
+  display: inline-block;
+  width: 0.875em;
+  height: 0.875em;
+  margin-inline-start: 0.5rem;
+  border: 2px solid currentcolor;
+  border-block-start-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.1em;
+  content: "";
+  animation: turn 1s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button[aria-busy="true"]::after {
+    animation: none;
+  }
+}
+
+.field select[aria-busy="true"] {
+  opacity: 0.6;
+}
+
+.user-name {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 12rem;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
 .icon {
   display: block;
   width: 1.5rem;
@@ -191,6 +233,12 @@ input[type="checkbox"] {
 
 .dialog::backdrop {
   background: var(--backdrop);
+}
+
+.dialog h2,
+.dialog p,
+.notification span {
+  overflow-wrap: anywhere;
 }
 
 .dialog h2 {
@@ -459,6 +507,10 @@ input[type="checkbox"] {
   border-block-end: 1px solid var(--line);
   font-weight: normal;
   text-align: start;
+}
+
+.list tbody th {
+  width: 60%;
   overflow-wrap: anywhere;
 }
 
@@ -470,7 +522,6 @@ input[type="checkbox"] {
 .list td:last-child:not([colspan]) {
   width: 0;
   padding-inline-end: 0;
-  overflow-wrap: normal;
 }
 
 .list-muted {

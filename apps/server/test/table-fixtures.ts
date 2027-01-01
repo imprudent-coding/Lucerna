@@ -20,8 +20,7 @@ export async function startWithTables(options: Parameters<typeof start>[0] = {})
   const bob = otherState("bob-");
   const cookie = storeTable(database, ada);
   const bobCookie = storeTable(database, bob, "bob-");
-  const findPlayersCampaign = (key: string) => (key === PLAYERS_KEY ? refOf(ada) : undefined);
-  const server = await start({ findPlayersCampaign, ...options, dataDir });
+  const server = await start({ ...options, dataDir });
   return { ...server, dataDir, database, cookie, bobCookie, ada: refOf(ada), bob: refOf(bob) };
 }
 
@@ -83,9 +82,16 @@ export interface PlayersWindow extends Client {
   settle: () => Promise<void>;
 }
 
-export async function openPlayers(port: number, cookie: string): Promise<PlayersWindow> {
-  const client = await openReady(port, { cookie });
-  client.socket.send(JSON.stringify({ type: "open_players_screen", key: PLAYERS_KEY }));
+/** Without a login, as on another computer, unless there is a cookie. */
+export async function openPlayers(
+  port: number,
+  { key = PLAYERS_KEY, cookie }: { key?: string; cookie?: string } = {},
+): Promise<PlayersWindow> {
+  const client = await openReady(port, {
+    path: "/ws/players",
+    ...(cookie !== undefined && { cookie }),
+  });
+  client.socket.send(JSON.stringify({ type: "open_players_screen", key }));
   await client.next();
   const messages = () => client.received as { type: string; view?: PlayersView }[];
   const errors = () => messages().filter(({ type }) => type === "error").length;

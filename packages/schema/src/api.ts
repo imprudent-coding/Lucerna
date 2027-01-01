@@ -4,6 +4,7 @@ import { idSchema, languageSchema, nameSchema } from "./common.ts";
 import type { SceneError } from "./errors.ts";
 import { imageKindSchema, imageSchema } from "./image.ts";
 import { MAX_PASSWORD_LENGTH, MAX_SETUP_CODE_LENGTH, MIN_PASSWORD_LENGTH } from "./limits.ts";
+import { playersKeySchema } from "./opening.ts";
 import { publicUserSchema, roleSchema } from "./user.ts";
 
 // The bodies of the HTTP routes under /api, and their errors. The routes are in `apps/server`.
@@ -73,8 +74,11 @@ export const createCampaignRequestSchema = z.strictObject({
 });
 export type CreateCampaignRequest = z.infer<typeof createCampaignRequestSchema>;
 
-export const renameCampaignRequestSchema = z.strictObject({ name: nameSchema });
-export type RenameCampaignRequest = z.infer<typeof renameCampaignRequestSchema>;
+export const changeCampaignRequestSchema = z.strictObject({
+  name: nameSchema.exactOptional(),
+  distanceUnit: distanceUnitSchema.exactOptional(),
+});
+export type ChangeCampaignRequest = z.infer<typeof changeCampaignRequestSchema>;
 
 export const userResponseSchema = z.strictObject({ user: publicUserSchema });
 export type UserResponse = z.infer<typeof userResponseSchema>;
@@ -101,6 +105,18 @@ export const campaignsResponseSchema = z.strictObject({
   unreadable: z.array(idSchema),
 });
 export type CampaignsResponse = z.infer<typeof campaignsResponseSchema>;
+
+/** For the owner of the campaign: the secret part of the link of its players' screen, or null without a link. */
+export const playersLinkResponseSchema = z.strictObject({ key: playersKeySchema.nullable() });
+export type PlayersLinkResponse = z.infer<typeof playersLinkResponseSchema>;
+
+/** From a players' screen, before its socket. The answer has the cookie that opens its images. */
+export const openPlayersScreenRequestSchema = z.strictObject({ key: playersKeySchema });
+export type OpenPlayersScreenRequest = z.infer<typeof openPlayersScreenRequestSchema>;
+
+/** `id` is in the address of the images. It is not secret, and does not open anything. */
+export const playersScreenResponseSchema = z.strictObject({ id: idSchema });
+export type PlayersScreenResponse = z.infer<typeof playersScreenResponseSchema>;
 
 /** In the query of an upload, whose body is the file as it is. */
 export const uploadImageQuerySchema = z.strictObject({
@@ -131,6 +147,8 @@ export const apiErrorSchema = z.discriminatedUnion("code", [
   plain("internal_error"),
   /** There is no session, or it has ended. */
   plain("not_signed_in"),
+  /** The link of the players' screen was revoked, or never existed. */
+  plain("link_not_valid"),
   /** The request comes from a page of another site, or the server does not know its own address. */
   plain("wrong_origin"),
   plain("request_too_large"),

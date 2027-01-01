@@ -292,3 +292,128 @@ test("a campaign is deleted after saying what is lost, and a failure stays in th
   expect(await screen.findByText("There are no campaigns yet")).toBeTruthy();
   expect(data.tables).toEqual([]);
 });
+
+const later = <Value,>(value: Value) => {
+  const answer = Promise.withResolvers<{ ok: true; value: Value }>();
+  return {
+    promise: answer.promise,
+    settle: () =>
+      act(async () => {
+        answer.resolve({ ok: true, value });
+        await answer.promise;
+      }),
+  };
+};
+
+test("a dialog stays open until its request is answered, and sends it once", async () => {
+  const answer = later<void>(undefined);
+  const deleteCampaign = vi.fn(() => answer.promise);
+  const { user } = await start("#/campaigns", { override: { deleteCampaign } });
+  await choose(user, "The sunken road", "Delete…");
+  const dialogElement = screen.getByRole("alertdialog");
+  await user.dblClick(dialog().getByRole("button", { name: "Delete the campaign" }));
+  await user.click(dialog().getByRole("button", { name: "Cancel" }));
+  act(() => void dialogElement.dispatchEvent(new Event("cancel", { cancelable: true })));
+  expect(screen.getByRole("alertdialog")).toBe(dialogElement);
+  expect(deleteCampaign).toHaveBeenCalledOnce();
+  await answer.settle();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+});
+
+test("a form cannot be left while it is sent, and its late answer does not move another page", async () => {
+  const answer = later({ id: "sample", name: "New", distanceUnit: "feet" } as const);
+  const { user } = await start("#/campaigns", {
+    override: { createCampaign: () => answer.promise },
+  });
+  await user.click(await screen.findByRole("button", { name: "New campaign" }));
+  await user.type(dialog().getByLabelText("Name"), "New{Enter}");
+  await user.click(dialog().getByRole("button", { name: "Close" }));
+  await user.click(dialog().getByRole("button", { name: "Cancel" }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  act(() => {
+    window.location.hash = "#/settings";
+  });
+  await heading("Settings");
+  await answer.settle();
+  expect(window.location.hash).toBe("#/settings");
+});
+
+test("enabling an account does not close a dialog opened in the meantime", async () => {
+  const answer = later({ ...BO, language: undefined });
+  const { user } = await start("#/users", {
+    change: (data) => {
+      for (const other of data.users) if (other.id === "bo") other.disabled = true;
+    },
+    override: { changeUser: () => answer.promise },
+  });
+  await choose(user, "Bo", "Enable");
+  await user.click(screen.getByRole("button", { name: "New account" }));
+  await user.type(dialog().getByLabelText("Name"), "Cleo");
+  await answer.settle();
+  expect(dialog().getByLabelText<HTMLInputElement>("Name").value).toBe("Cleo");
+});
+
+test("the focus goes to the title when what had it was deleted", async () => {
+  const { user } = await start("#/campaigns");
+  await choose(user, "The sunken road", "Delete…");
+  await user.click(dialog().getByRole("button", { name: "Delete the campaign" }));
+  await screen.findByText("There are no campaigns yet");
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
+});
+
+test("the language and the logout are asked once, and the notifications go away", async () => {
+  const language = later({ ...BO, id: "gm", language: "it" } as const);
+  const out = later<void>(undefined);
+  const changeOwnAccount = vi.fn(() => language.promise);
+  const logOut = vi.fn(() => out.promise);
+  const { user } = await start("#/settings", {
+    override: {
+      changeOwnAccount,
+      logOut,
+      changeOwnPassword: () => Promise.resolve({ ok: true, value: { ...BO } }),
+    },
+  });
+  await heading("Settings");
+  await user.type(screen.getByLabelText("Current password"), "sample-password");
+  await user.type(screen.getByLabelText("New password"), "another password{Enter}");
+  await screen.findByText(/^Password changed/);
+  const choice = screen.getByLabelText<HTMLSelectElement>("Language of the interface");
+  await user.selectOptions(choice, "Italiano");
+  await user.selectOptions(choice, "English");
+  expect(choice.getAttribute("aria-busy")).toBe("true");
+  expect(changeOwnAccount).toHaveBeenCalledOnce();
+  await language.settle();
+  await user.dblClick(await screen.findByRole("button", { name: "Esci" }));
+  expect(logOut).toHaveBeenCalledOnce();
+  await out.settle();
+  await heading("Accedi");
+  expect(screen.queryByText(/^Password changed/)).toBeNull();
+});
+
+test("when another window logs in as someone else, the page shows that user", async () => {
+  const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
+  data.users.push({ ...BO });
+  const memory = createMemoryBackend(data);
+  let replace = () => {};
+  const i18n = createI18n("en");
+  window.history.replaceState(null, "", "/#/campaigns");
+  render(
+    <I18nextProvider i18n={i18n}>
+      <App
+        backend={{
+          ...memory,
+          onSessionEnd: (listener) => {
+            replace = () => listener("replaced");
+            return () => {};
+          },
+        }}
+      />
+    </I18nextProvider>,
+  );
+  await screen.findByRole("button", { name: "Account of admin" });
+  await memory.requests.logIn({ name: "Bo", password: BO.password });
+  act(() => replace());
+  await screen.findByRole("button", { name: "Account of Bo" });
+  expect(screen.getByText(/logged in as Bo/)).toBeTruthy();
+  expect(await screen.findByText("There are no campaigns yet")).toBeTruthy();
+});

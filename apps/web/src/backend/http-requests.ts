@@ -4,6 +4,7 @@ import {
   errorResponseSchema,
   imageResponseSchema,
   parseEntity,
+  playersLinkResponseSchema,
   setupStatusSchema,
   userResponseSchema,
   usersResponseSchema,
@@ -17,6 +18,8 @@ const UPLOAD_TIMEOUT_MS = 10 * 60_000;
 interface Options {
   fetch?: typeof fetch;
   createUpload?: () => XMLHttpRequest;
+  /** Runs before each request that needs a login, which is not made if this fails. */
+  confirmUser?: () => Promise<Result>;
   /** An answer says that there is no login any more. */
   onSessionEnd: () => void;
 }
@@ -34,6 +37,7 @@ export function createHttpRequests({
   fetch: send = (...args) => fetch(...args),
   // `fetch` does not tell how much of a file was sent.
   createUpload = () => new XMLHttpRequest(),
+  confirmUser = () => Promise.resolve({ ok: true, value: undefined }),
   onSessionEnd,
 }: Options): Requests {
   const request = async <Value>(
@@ -62,8 +66,10 @@ export function createHttpRequests({
     return result;
   };
   /** A request that needs a login. */
-  const ask = async <Value>(...args: Parameters<typeof request<Value>>) =>
-    withSession(await request(...args));
+  const ask = async <Value>(...args: Parameters<typeof request<Value>>): Promise<Result<Value>> => {
+    const user = await confirmUser();
+    return user.ok ? withSession(await request(...args)) : user;
+  };
 
   const upload = <Value>(
     path: string,
@@ -118,7 +124,13 @@ export function createHttpRequests({
     changeCampaign: (id, changes) => ask("PATCH", campaign(id), readCampaign, changes),
     deleteCampaign: (id) => ask("DELETE", campaign(id), readNothing),
 
+    getPlayersLink: (id) => ask("GET", `${campaign(id)}/players-link`, readLink),
+    createPlayersLink: (id) => ask("POST", `${campaign(id)}/players-link`, readNewLink),
+    revokePlayersLink: (id) => ask("DELETE", `${campaign(id)}/players-link`, readNothing),
+
     uploadImage: async (campaignId, kind, file, options) => {
+      const user = await confirmUser();
+      if (!user.ok) return user;
       const name = file instanceof File ? file.name : "";
       const query = new URLSearchParams({ kind, name }).toString();
       const path = `${campaign(campaignId)}/images?${query}`;
@@ -130,7 +142,12 @@ export function createHttpRequests({
 function readAnswer<Value>(status: number, text: string, read: Read<Value>): Result<Value> {
   if (status >= 200 && status < 300) return read(text);
   const result = parseEntity(errorResponseSchema, parseJson(text));
-  if (result.ok) return { ok: false, error: result.entity.error };
+  if (result.ok) {
+    const { error } = result.entity;
+    // The schema does not look inside them.
+    const isBroken = error.code === "invalid_message" && !error.params.errors.every(isSceneError);
+    return isBroken ? fail("internal_error") : { ok: false, error };
+  }
   // From a proxy in front of the server, which does not know these errors.
   if (status === 413) return fail("request_too_large");
   return fail(status >= 502 && status <= 504 ? "connection_lost" : "internal_error");
@@ -152,11 +169,25 @@ const readUser = readBody(userResponseSchema, ({ user }) => user);
 const readUsers = readBody(usersResponseSchema, (users) => users);
 const readCampaign = readBody(campaignResponseSchema, ({ campaign }) => campaign);
 const readCampaigns = readBody(campaignsResponseSchema, (campaigns) => campaigns);
+const readLink = readBody(playersLinkResponseSchema, ({ key }) => key);
+const readNewLink: Read<string> = (text) => {
+  const result = readLink(text);
+  if (!result.ok) return result;
+  return result.value === null ? fail("internal_error") : { ok: true, value: result.value };
+};
 const readImage = readBody(imageResponseSchema, ({ image: { id, width, height } }) => ({
   id,
   width,
   height,
 }));
+
+function isSceneError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, path, params } = error as Record<string, unknown>;
+  return (
+    typeof code === "string" && Array.isArray(path) && typeof params === "object" && params !== null
+  );
+}
 
 function parseJson(text: string): unknown {
   try {

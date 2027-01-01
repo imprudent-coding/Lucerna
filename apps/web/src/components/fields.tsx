@@ -121,7 +121,10 @@ export function Select<Value extends string>({
   value,
   options,
   onChange,
+  isBusy = false,
 }: FieldProps & {
+  /** Waits for an answer. It keeps the value and the focus. */
+  isBusy?: boolean;
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
@@ -132,7 +135,11 @@ export function Select<Value extends string>({
         <select
           {...attributes}
           value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
+          aria-disabled={isBusy || undefined}
+          aria-busy={isBusy || undefined}
+          onChange={(event) => {
+            if (!isBusy) onChange(event.target.value as Value);
+          }}
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>

@@ -2,6 +2,7 @@ import type { IncomingMessage } from "node:http";
 import { parseEntity, type ApiError, type Role } from "@lucerna/schema";
 import type { Client, ReadClient } from "../client.ts";
 import type { Database } from "../database.ts";
+import type { CheckPlayersKey } from "../players-key.ts";
 import { StorageError, type Login } from "../storage/index.ts";
 import type { Tables } from "../tables.ts";
 
@@ -13,7 +14,8 @@ export interface ApiOptions {
   /** The folder of the uploaded images, which already exists. */
   imageFolder: string;
   /** The campaigns open on some screen, which must know what a route changes. */
-  tables: Pick<Tables, "reload" | "close">;
+  tables: Pick<Tables, "reload" | "close" | "closePlayers" | "closePlayersOf" | "viewOfPlayers">;
+  checkPlayersKey: CheckPlayersKey;
   /** Closes the sockets of sessions that ended. */
   endSockets: (loginIds: readonly string[]) => void;
 }
@@ -66,6 +68,7 @@ const STATUS: Record<ApiError["code"], number> = {
   wrong_setup_code: 403,
   setup_not_configured: 403,
   not_found: 404,
+  link_not_valid: 404,
   setup_done: 409,
   name_taken: 409,
   last_administrator: 409,

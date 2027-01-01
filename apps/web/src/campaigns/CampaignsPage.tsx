@@ -1,8 +1,13 @@
-import type { CampaignsResponse, CampaignSummary, DistanceUnit, Language } from "@lucerna/schema";
+import type {
+  ChangeCampaignRequest,
+  CampaignsResponse,
+  CampaignSummary,
+  DistanceUnit,
+  Language,
+} from "@lucerna/schema";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { UserPage } from "../accounts/UserPage.tsx";
-import type { ChangeCampaignRequest } from "../backend/backend.ts";
 import { useBackend } from "../backend/context.tsx";
 import { Button } from "../components/buttons.tsx";
 import { ConfirmDialog, Dialog } from "../components/dialogs.tsx";
@@ -27,7 +32,6 @@ export function CampaignsPage() {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
   const done = (text: string) => {
-    close();
     notify.info(text);
     reload();
   };
@@ -49,7 +53,10 @@ export function CampaignsPage() {
         <ChangeDialog
           campaign={open.campaign}
           onClose={close}
-          onDone={() => done(t("campaigns.changed"))}
+          onDone={() => {
+            close();
+            done(t("campaigns.changed"));
+          }}
         />
       )}
       {open?.action === "delete" && (

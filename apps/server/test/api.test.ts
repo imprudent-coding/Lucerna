@@ -138,6 +138,11 @@ const ACCESS: Record<string, string[]> = {
   "DELETE /api/campaigns/:id": GM,
   "POST /api/campaigns/:id/images": GM,
   "GET /api/campaigns/:id/images/:itemId": GM,
+  "GET /api/campaigns/:id/players-link": GM,
+  "POST /api/campaigns/:id/players-link": GM,
+  "DELETE /api/campaigns/:id/players-link": GM,
+  "POST /api/players-screens": ANYONE,
+  "GET /api/players-screens/:id/images/:itemId": ANYONE,
 };
 
 test("every route says who may call it", () => {
@@ -149,7 +154,14 @@ test("every route says who may call it", () => {
     allowedOrigins: [],
     setupCode: undefined,
     imageFolder: "",
-    tables: { reload: () => {}, close: () => {} },
+    tables: {
+      reload: () => {},
+      close: () => {},
+      closePlayers: () => {},
+      closePlayersOf: () => {},
+      viewOfPlayers: () => undefined,
+    },
+    checkPlayersKey: () => ({ seconds: 0 }),
     endSockets: () => {},
   });
   expect(routes.map(({ method, path }) => `${method} ${path}`).sort()).toEqual(
@@ -637,6 +649,15 @@ describe("campaigns", () => {
       body: { name: "The old mill" },
     });
     expect(json(renamed)).toMatchObject({ campaign: { id, name: "The old mill" } });
+    for (const body of [{ distanceUnit: "metres" }, {}]) {
+      const changed = await call(port, `PATCH /api/campaigns/${id}`, { cookie: gm, body });
+      const campaign = { id, name: "The old mill", distanceUnit: "metres" };
+      expect(json(changed)).toEqual({ campaign });
+    }
+    for (const body of [{ distanceUnit: "miles" }, { name: " " }, { ownerId: "admin" }]) {
+      const refused = await call(port, `PATCH /api/campaigns/${id}`, { cookie: gm, body });
+      expect(refused.status).toBe(400);
+    }
     expect((await list(port, gm)).campaigns.map(({ name }) => name)).toEqual(["The old mill", "B"]);
     expect((await call(port, `DELETE /api/campaigns/${id}`, { cookie: gm })).status).toBe(204);
     expect((await list(port, gm)).campaigns.map(({ name }) => name)).toEqual(["B"]);
@@ -651,9 +672,16 @@ describe("campaigns", () => {
     const { port } = server;
     const cookies = { ...server, second: server.add("second", "gm") };
     const id = idOf(await create(port, cookies[owner], { name: "Secret" }));
-    for (const method of ["PATCH", "DELETE"]) {
+    const routes: [string, string][] = [
+      ["PATCH", ""],
+      ["GET", "/players-link"],
+      ["POST", "/players-link"],
+      ["DELETE", "/players-link"],
+      ["DELETE", ""],
+    ];
+    for (const [method, rest] of routes) {
       const ask = (target: string) =>
-        call(port, `${method} /api/campaigns/${target}`, {
+        call(port, `${method} /api/campaigns/${target}${rest}`, {
           cookie: cookies[who],
           body: { name: "Mine" },
         });

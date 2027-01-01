@@ -9,6 +9,7 @@ import { Form, useForm } from "../components/form.tsx";
 import { MenuButton } from "../components/menu.tsx";
 import { useNotify } from "../components/notifications.tsx";
 import { Loaded } from "../components/states.tsx";
+import { useBusy } from "../components/use-busy.ts";
 import { useLoaded } from "../components/use-loaded.ts";
 import { useUser } from "./session.tsx";
 import { UserPage } from "./UserPage.tsx";
@@ -25,8 +26,8 @@ export function UsersPage() {
   const notify = useNotify();
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
+  const [isEnabling, run] = useBusy();
   const done = (text: string) => {
-    close();
     notify.info(text);
     // If the change was to one's own account, this also finds that the login has ended.
     reload();
@@ -49,25 +50,42 @@ export function UsersPage() {
                 {t("users.create")}
               </Button>
             </div>
-            <UserTable {...list} onOpen={setOpen} onEnable={(user) => void enable(user)} />
+            <UserTable
+              {...list}
+              onOpen={setOpen}
+              isEnabling={isEnabling}
+              onEnable={(user) => run(() => enable(user))}
+            />
           </>
         )}
       </Loaded>
       {open?.action === "create" && (
-        <CreateDialog onClose={close} onDone={({ name }) => done(t("users.created", { name }))} />
+        <CreateDialog
+          onClose={close}
+          onDone={({ name }) => {
+            close();
+            done(t("users.created", { name }));
+          }}
+        />
       )}
       {open?.action === "role" && (
         <RoleDialog
           user={open.user}
           onClose={close}
-          onDone={({ name }) => done(t("users.roleChanged", { name }))}
+          onDone={({ name }) => {
+            close();
+            done(t("users.roleChanged", { name }));
+          }}
         />
       )}
       {open?.action === "password" && (
         <PasswordDialog
           user={open.user}
           onClose={close}
-          onDone={() => done(t("users.passwordSet", { name: open.user.name }))}
+          onDone={() => {
+            close();
+            done(t("users.passwordSet", { name: open.user.name }));
+          }}
         />
       )}
       {open?.action === "disable" && (
@@ -93,8 +111,13 @@ function UserTable({
   users,
   unreadable,
   onOpen,
+  isEnabling,
   onEnable,
-}: UsersResponse & { onOpen: (open: Open) => void; onEnable: (user: PublicUser) => void }) {
+}: UsersResponse & {
+  onOpen: (open: Open) => void;
+  isEnabling: boolean;
+  onEnable: (user: PublicUser) => void;
+}) {
   const { t } = useTranslation();
   const self = useUser();
   return (
@@ -130,7 +153,11 @@ function UserTable({
                     onSelect: () => onOpen({ action: "password", user }),
                   },
                   user.disabled
-                    ? { label: t("users.enable"), onSelect: () => onEnable(user) }
+                    ? {
+                        label: t("users.enable"),
+                        isDisabled: isEnabling,
+                        onSelect: () => onEnable(user),
+                      }
                     : {
                         label: t("users.disable"),
                         isDangerous: true,

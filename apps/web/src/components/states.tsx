@@ -1,4 +1,4 @@
-import { Component, type ReactNode } from "react";
+import { Component, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Result } from "../backend/backend.ts";
 import { Button } from "./buttons.tsx";
@@ -26,6 +26,12 @@ export function Loaded<Value>({
 }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
+  useEffect(() => {
+    // What had the focus is no longer in the list.
+    if (result && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>("main h1")?.focus();
+    }
+  }, [result]);
   if (!result) return <Loading />;
   if (result.ok) return children(result.value);
   return (

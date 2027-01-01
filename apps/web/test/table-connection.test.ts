@@ -4,7 +4,7 @@ import { applyCommand } from "@lucerna/table";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { makeCommand, makeContext, tableState } from "../../../packages/table/test/fixtures.ts";
 import type { CommandInput, GmTable } from "../src/backend/backend.ts";
-import { createServerTables } from "../src/backend/server-tables.ts";
+import { createServerTables, sendKey } from "../src/backend/server-tables.ts";
 
 /** The server side of a socket, moved by the tests. */
 class FakeSocket extends EventTarget {
@@ -17,10 +17,12 @@ class FakeSocket extends EventTarget {
   }
 
   readonly sent: { type: string; requestId?: string }[] = [];
+  readonly path: string;
   isClosed = false;
 
-  constructor() {
+  constructor(path: string) {
     super();
+    this.path = path;
     FakeSocket.all.push(this);
   }
   send(text: string) {
@@ -48,6 +50,7 @@ class FakeSocket extends EventTarget {
 }
 
 const isSignedIn = vi.fn<() => Promise<boolean | undefined>>();
+const openPlayersScreen = vi.fn<typeof sendKey>();
 const sessionEnds = vi.fn();
 const MAX_DELAY_MS = 15_000;
 /** Everything connected by a test, which would react to the events of the next one. */
@@ -57,6 +60,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   FakeSocket.all = [];
   isSignedIn.mockReset().mockResolvedValue(true);
+  openPlayersScreen.mockReset().mockResolvedValue({ id: "link-1" });
   sessionEnds.mockReset();
 });
 afterEach(() => {
@@ -66,8 +70,8 @@ afterEach(() => {
 });
 
 function serverTables() {
-  const createSocket = () => new FakeSocket() as unknown as WebSocket;
-  const tables = createServerTables({ createSocket, isSignedIn });
+  const createSocket = (path: string) => new FakeSocket(path) as unknown as WebSocket;
+  const tables = createServerTables({ createSocket, isSignedIn, openPlayersScreen });
   tables.onSessionEnd(sessionEnds);
   return tables;
 }
@@ -307,13 +311,113 @@ test("a table that does not exist, or no longer, is closed for good", async () =
     connection: "closed",
     error: { code: "internal_error" },
   });
+});
 
-  const players = serverTables().openPlayersTable("old key");
-  leaving.push(players.subscribe(() => {}));
+const PLAYERS_VIEW = {
+  type: "view",
+  view: {
+    stage: "curtain",
+    visionMode: "everything",
+    language: "en",
+    distanceUnit: "feet",
+    tips: [],
+  },
+};
+const LINK_NOT_VALID = { code: "link_not_valid", params: {} } as const;
+
+async function connectPlayers() {
+  const table = serverTables().openPlayersTable("the key");
+  leaving.push(table.subscribe(() => {}));
+  await vi.advanceTimersByTimeAsync(0);
+  return table;
+}
+
+test("the players' screen shows its key, then opens its socket and its images", async () => {
+  const table = await connectPlayers();
+  expect(openPlayersScreen).toHaveBeenCalledExactlyOnceWith("the key");
+  expect(FakeSocket.last.path).toBe("/ws/players");
   FakeSocket.last.open();
-  expect(FakeSocket.last.sent.at(-1)).toEqual({ type: "open_players_screen", key: "old key" });
+  expect(FakeSocket.last.sent.at(-1)).toEqual({ type: "open_players_screen", key: "the key" });
+  expect(table.imageSource("map-1")).toBeUndefined();
+  FakeSocket.last.say(PLAYERS_VIEW);
+  expect(table.imageSource("map-1")).toBe("/api/players-screens/link-1/images/map-1");
+
+  // It comes back by itself, with the same addresses, and never asks about a login.
+  FakeSocket.last.end();
+  await vi.advanceTimersByTimeAsync(500);
+  FakeSocket.last.open();
+  FakeSocket.last.say(PLAYERS_VIEW);
+  expect(table.getSnapshot().connection).toBe("connected");
+  expect(table.imageSource("map-1")).toBe("/api/players-screens/link-1/images/map-1");
+  expect(isSignedIn).not.toHaveBeenCalled();
+
+  // Revoked.
   FakeSocket.last.end(TABLE_CLOSED);
-  expect(players.getSnapshot().error).toEqual({ code: "link_not_valid", params: {} });
+  expect(table.getSnapshot()).toEqual({
+    connection: "closed",
+    content: null,
+    error: LINK_NOT_VALID,
+  });
+  expect(table.imageSource("map-1")).toBeUndefined();
+  const count = FakeSocket.all.length;
+  window.dispatchEvent(new Event("online"));
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(FakeSocket.all).toHaveLength(count);
+  expect(openPlayersScreen).toHaveBeenCalledOnce();
+  expect(sessionEnds).not.toHaveBeenCalled();
+});
+
+test("a link that is not valid closes the players' screen before any socket", async () => {
+  openPlayersScreen.mockResolvedValue(LINK_NOT_VALID);
+  const table = await connectPlayers();
+  expect(table.getSnapshot()).toEqual({
+    connection: "closed",
+    content: null,
+    error: LINK_NOT_VALID,
+  });
+  expect(FakeSocket.all).toHaveLength(0);
+});
+
+test("the players' screen goes on trying without an answer, or when its socket is refused", async () => {
+  openPlayersScreen.mockResolvedValue("no_answer");
+  const table = await connectPlayers();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(openPlayersScreen.mock.calls.length).toBeGreaterThan(3);
+  expect(table.getSnapshot().connection).toBe("connecting");
+  openPlayersScreen.mockResolvedValue({ id: "link-1" });
+  await vi.advanceTimersByTimeAsync(MAX_DELAY_MS);
+  expect(FakeSocket.all).toHaveLength(1);
+  // Too many screens, or the server is going away.
+  FakeSocket.last.open();
+  FakeSocket.last.end(1013);
+  await vi.advanceTimersByTimeAsync(MAX_DELAY_MS);
+  expect(FakeSocket.all).toHaveLength(2);
+  // The link was revoked while it could not connect.
+  openPlayersScreen.mockResolvedValue(LINK_NOT_VALID);
+  FakeSocket.last.end();
+  await vi.advanceTimersByTimeAsync(MAX_DELAY_MS);
+  expect(table.getSnapshot().error).toEqual(LINK_NOT_VALID);
+});
+
+test("the key goes in the body of a request, and never in an address", async () => {
+  const answer = (status: number, body: object | string) =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+  const send = vi.fn<typeof fetch>();
+  const ask = (response: Response) => {
+    send.mockResolvedValueOnce(response);
+    return sendKey("the key", send);
+  };
+  expect(await ask(answer(200, { id: "link-1" }))).toEqual({ id: "link-1" });
+  expect(send.mock.calls[0]?.[0]).toBe("/api/players-screens");
+  expect(send.mock.calls[0]?.[1]).toMatchObject({ method: "POST", body: '{"key":"the key"}' });
+  expect(await ask(answer(404, { error: LINK_NOT_VALID }))).toEqual(LINK_NOT_VALID);
+  const invalid = { error: { code: "invalid_message", params: { errors: [], truncated: false } } };
+  expect(await ask(answer(400, invalid))).toEqual(LINK_NOT_VALID);
+  const busy = { error: { code: "too_many_attempts", params: { seconds: 5 } } };
+  expect(await ask(answer(429, busy))).toBe("no_answer");
+  expect(await ask(answer(502, "<h1>Bad gateway</h1>"))).toBe("no_answer");
+  send.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  expect(await sendKey("the key", send)).toBe("no_answer");
 });
 
 test.each(["while connected", "while away"])(
