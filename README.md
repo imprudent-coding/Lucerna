@@ -21,11 +21,15 @@ measured. The [specification](docs/SPEC.md) describes what is planned.
 With Docker and Docker Compose, from a clone of the repository:
 
 ```sh
+echo "LUCERNA_SETUP_CODE=$(openssl rand -hex 16)" >> .env
 docker compose up -d --build --wait
 ```
 
 Then open http://localhost:3000. Only the computer that runs it can connect.
 
+- **The first start** asks for the setup code, which the first command wrote in `.env`, to create the
+  administrator. Once an administrator exists the code does nothing, and you can remove it. The pages
+  for this are not ready yet.
 - **Data** is in a Docker volume, mounted at `/data` in the container.
 - **Stop** with `docker compose down`. The data stays. Adding `--volumes` deletes it.
 - **Change the port** by putting `LUCERNA_PORT=8080` in a file named `.env`, then start again.

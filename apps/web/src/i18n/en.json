@@ -82,7 +82,18 @@
     "forbidden": "You are not allowed to do this.",
     "not_found": "Not found: {{of}} ({{id}}).",
     "not_applicable": "This cannot be done now.",
-    "internal_error": "The server had an unexpected error."
+    "internal_error": "The server had an unexpected error.",
+    "not_signed_in": "You are not signed in, or your session has ended.",
+    "wrong_origin": "The server refused a request that seems to come from another site. Behind a proxy, the allowed addresses must be in its settings.",
+    "request_too_large": "This is too much data for one request.",
+    "wrong_credentials": "Wrong name or password.",
+    "wrong_password": "The current password is wrong.",
+    "wrong_setup_code": "The setup code is wrong.",
+    "setup_not_configured": "The server has no setup code. Add one to its settings and start it again.",
+    "setup_done": "An administrator already exists.",
+    "name_taken": "This name is already used.",
+    "last_administrator": "This is the only active administrator. Create another one first.",
+    "too_many_attempts": "Too many attempts. Try again in {{seconds, number}} s."
   },
   "errorTerms": {
     "expected": {

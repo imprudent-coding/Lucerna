@@ -30,6 +30,9 @@ export const MAX_GM_NOTES_LENGTH = 20_000;
 export const MAX_TEXT_LENGTH = 2_000;
 export const MAX_LINK_LENGTH = 2_000;
 export const MAX_PASSWORD_HASH_LENGTH = 500;
+export const MIN_PASSWORD_LENGTH = 12;
+export const MAX_PASSWORD_LENGTH = 256;
+export const MAX_SETUP_CODE_LENGTH = 200;
 
 /** Largest speed, darkvision range or effect size, in squares. */
 export const MAX_DISTANCE = MAX_LIGHT_RADIUS;

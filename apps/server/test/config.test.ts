@@ -11,6 +11,8 @@ test("without variables it uses the defaults for development", () => {
       port: 3000,
       dataDir: path.resolve("data"),
       allowedOrigins: [],
+      setupCode: undefined,
+      trustedProxies: [],
     },
   });
 });
@@ -50,6 +52,38 @@ test.each(["*", "table.example.com", "ftp://a.example", "https://a.example/x", "
     expect(result).toMatchObject({ ok: false, problems: [expect.stringContaining(origin)] });
   },
 );
+
+test("the setup code must be long, and is not in the message", () => {
+  expect(readConfig({ LUCERNA_SETUP_CODE: " a long enough code " })).toMatchObject({
+    config: { setupCode: "a long enough code" },
+  });
+  const result = readConfig({ LUCERNA_SETUP_CODE: "short code" });
+  expect(result).toMatchObject({
+    ok: false,
+    problems: [expect.stringContaining("LUCERNA_SETUP_CODE")],
+  });
+  expect(JSON.stringify(result)).not.toContain("short code");
+});
+
+test("reads addresses and ranges of proxies", () => {
+  const trustedProxies = ["10.0.0.1", "172.18.0.0/16", "::1", "fd00::/8"];
+  expect(readConfig({ LUCERNA_TRUSTED_PROXIES: trustedProxies.join(" , ") })).toMatchObject({
+    config: { trustedProxies },
+  });
+});
+
+test.each([
+  "proxy",
+  "10.0.0",
+  "10.0.0.0/33",
+  "10.0.0.0/",
+  "10.0.0.0/8/8",
+  "::/129",
+  "fe80::1%eth0",
+])("refuses the proxy %s", (proxy) => {
+  const result = readConfig({ LUCERNA_TRUSTED_PROXIES: proxy });
+  expect(result).toMatchObject({ ok: false, problems: [expect.stringContaining(`"${proxy}"`)] });
+});
 
 test("reports all the problems together", () => {
   const result = readConfig({ LUCERNA_PORT: "abc", LUCERNA_ALLOWED_ORIGINS: "a, b" });

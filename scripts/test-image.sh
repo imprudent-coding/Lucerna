@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 project="lucerna-test-$$-$RANDOM"
 # These win over an .env file. Port 0 picks a free one.
 export LUCERNA_HOST=127.0.0.1 LUCERNA_PORT=0 LUCERNA_ALLOWED_ORIGINS=
+export LUCERNA_SETUP_CODE=code-of-the-image-test LUCERNA_TRUSTED_PROXIES=
 start=(up -d --build --wait)
 if [ $# -gt 0 ]; then
   export LUCERNA_IMAGE=$1 COMPOSE_FILE=compose.image.yaml
@@ -91,14 +92,19 @@ expect "writing outside the volume" EROFS \
 in_container sh -c 'echo probe > /data/probe && rm /data/probe' || fail "/data is not writable"
 ok "/data is writable"
 
-expect "answer to the hello" welcome "$(in_container node -e '
-  const socket = new WebSocket("ws://127.0.0.1:3000/ws", {
-    headers: { Origin: "http://127.0.0.1:3000" },
+expect "answer to the hello, after creating the administrator" welcome "$(in_container node -e '
+  const headers = { Origin: "http://127.0.0.1:3000" };
+  setTimeout(() => { console.log("no answer"); process.exit(); }, 10000);
+  const body = JSON.stringify({
+    code: process.env.LUCERNA_SETUP_CODE, name: "Test", password: "only for this test",
   });
-  setTimeout(() => { console.log("no answer"); process.exit(); }, 5000);
-  socket.onerror = () => { console.log("connection refused"); process.exit(); };
-  socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 1 }));
-  socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
+  fetch("http://127.0.0.1:3000/api/setup", { method: "POST", headers, body }).then((answer) => {
+    const Cookie = answer.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+    const socket = new WebSocket("ws://127.0.0.1:3000/ws", { headers: { ...headers, Cookie } });
+    socket.onerror = () => { console.log("connection refused"); process.exit(); };
+    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 1 }));
+    socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
+  });
 ')"
 
 # As root, because `find` fails if it cannot read a folder: an empty answer is never a mistake.

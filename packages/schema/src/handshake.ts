@@ -4,6 +4,11 @@ import type { ProtocolError } from "./protocol-errors.ts";
 /** Raised by every change that a client or a server of the previous version would not understand. */
 export const PROTOCOL_VERSION = 1;
 
+/**
+ * Close code of a socket whose session has ended: the client must sign in again, not just reconnect.
+ */
+export const SESSION_ENDED = 4001;
+
 /** The first message of every client. */
 export const helloSchema = z.strictObject({
   type: z.literal("hello"),
