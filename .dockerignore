@@ -1,0 +1,23 @@
+.git
+.github
+.claude
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+
+# Settings and data of the server.
+**/.env*
+/data
+/apps/server/data
+
+# Not needed to build.
+/docs
+/skills
+/scripts
+/tests
+**/test
+Dockerfile
+.dockerignore
+compose.yaml

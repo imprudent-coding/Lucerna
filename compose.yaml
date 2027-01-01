@@ -1,0 +1,28 @@
+# Start, and update after a `git pull`: docker compose up -d --build --wait
+# Then open http://localhost:3000. The settings are in .env.example.
+
+name: lucerna
+
+services:
+  lucerna:
+    build: .
+    restart: unless-stopped
+    ports:
+      # Only this computer can connect, unless LUCERNA_HOST says otherwise.
+      - "${LUCERNA_HOST:-127.0.0.1}:${LUCERNA_PORT:-3000}:3000"
+    environment:
+      LUCERNA_ALLOWED_ORIGINS: ${LUCERNA_ALLOWED_ORIGINS:-}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      # For the temporary files of SQLite.
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  # Everything Lucerna saves. `docker compose down` keeps it, `docker compose down --volumes` deletes it.
+  data:
