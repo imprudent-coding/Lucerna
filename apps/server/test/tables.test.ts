@@ -22,7 +22,8 @@ import {
 } from "../src/storage/index.ts";
 import { openReady } from "./helpers.ts";
 import { campaign, dump, session } from "./storage-fixtures.ts";
-import { openGm, openPlayers, PLAYERS_KEY, startWithTables } from "./table-fixtures.ts";
+import { PLAYERS_KEY } from "./stored-tables.ts";
+import { openGm, openPlayers, startWithTables } from "./table-fixtures.ts";
 
 const rejected = (code: string, params: object = {}) => ({
   type: "rejected",
