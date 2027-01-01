@@ -131,10 +131,11 @@ Conditions appear as icons on the token and in the initiative list. The GM assig
 
 - At 0 hit points the program sets the state by itself: a character becomes down, unconscious and prone; a monster becomes dead. The GM can correct it.
 - A creature that is paralyzed, petrified, stunned or unconscious is also incapacitated.
-- A creature that is blinded or unconscious does not contribute to the view on the players' screen.
+- A creature that is blinded, unconscious or dead does not contribute to the view on the players' screen.
 - A prone, down or dead creature also has a modified token, so it can be recognized from a distance.
 - With more than four icons, the token shows the most serious ones and a counter.
 - Each marker can be visible to everyone or to the GM only. Hovering over the icon shows the GM a reminder of its effect.
+- A condition visible to the GM only still has its effect on the view. The interface warns the GM when adding one that changes what the players see.
 
 ### Token appearances
 
@@ -154,7 +155,9 @@ Each character or monster has a list of abilities with a name, short text, remai
 
 ### What the players see
 
-The shared screen shows the turn order without hidden creatures. It never shows enemy hit points, at most a state such as "wounded" if the GM enables it. Quick cards stay private.
+The shared screen shows the turn order without hidden creatures. A monster without a token on the scene shown counts as hidden, in the turn order too. During the turn of a hidden creature, the players keep seeing the previous visible turn. The screen never shows enemy hit points, at most a state such as "wounded" if the GM enables it. Quick cards stay private.
+
+The players' screen has no controls. By default it fits the whole map. The GM can send an area of the map to it and go back to the whole map. The GM's own zoom and pan never move it.
 
 ## Light and vision
 
@@ -177,6 +180,8 @@ A point is visible to a character if no wall blocks the line of sight and the po
 | Open door | No | No |
 | Secret door | Yes | Yes, and looks like a wall to the players |
 | Window | Yes | No |
+
+A secret door does not open: the GM reveals it by turning it into an ordinary door.
 
 The GM can always move a token through an obstacle.
 
@@ -213,7 +218,7 @@ Original effects made for Lucerna live in the repository under `packages/effects
 
 ## Architecture
 
-A single container serves both screens and keeps everything in one volume, so a backup is a copy of one folder.
+A single container serves both screens and keeps everything in one volume, so a backup is a copy of one folder, safe only when made with the server stopped.
 
 ```mermaid
 flowchart TB
@@ -254,6 +259,8 @@ The graphics library stays isolated behind a rendering module: rules, data and v
 
 The first start asks to create the administrator, protected by a code set in the container configuration. There is no open registration. Permissions are always checked on the server, never only in the interface.
 
+The link of the players' screen belongs to the campaign. It stays the same across sessions and maps until the GM revokes or regenerates it.
+
 ## Data and import file
 
 There are few main entities, and the scene is at the center.
@@ -261,11 +268,11 @@ There are few main entities, and the scene is at the center.
 | Entity | Contains |
 | --- | --- |
 | User | Name, password hash, role, language |
-| Campaign | Owner, scenes, characters and monster templates, tips, distance unit |
+| Campaign | Owner, scenes, characters and monster templates, tips, distance unit, link of the players' screen |
 | Creature | Character or single monster: hit points, AC, speed, vision, conditions, abilities, appearances and active appearance |
 | Scene | Image, grid, ambient light, walls, openings, lights, zones, effects, tokens |
 | Token | Linked creature, scene, position, size, users who control it |
-| Session | Scene shown, vision mode, initiative, turn, curtain, language of the players' screen |
+| Session | Scene shown, vision mode, initiative, turn, curtain, framing and language of the players' screen |
 | Exploration | Areas already seen in each scene |
 
 Hit points belong to the creature, not to the token: a wounded character stays wounded when the map changes.
@@ -299,7 +306,7 @@ The file contains only geometry, not the image. Coordinates are in pixels of the
 
 Openings replace the stretch of wall they lie on. Their types are `door`, `secret_door` and `window`. Any element can have a `note` field, shown to the GM during review.
 
-The import rejects invalid files, explaining the error, and flags elements with confidence below 0.8.
+The import rejects invalid files, explaining the error, and flags elements with confidence below 0.8. A point up to 2 pixels outside the image does not make the file invalid: it is moved to the edge of the image and reported for review.
 
 ### Detection skill
 
@@ -343,6 +350,10 @@ Areas are not fixed agents. An orchestrator assigns tasks to two implementation 
 | Review | User-level tests, performance, security | Whole repository |
 
 A schema change needs its own pull request, approved before the work that depends on it.
+
+## Public preview
+
+GitHub Pages shows the current interface without a server: a simulated backend runs in the browser, with a sample campaign and generated maps. The preview has no accounts and sends nothing anywhere.
 
 ## Repository and license
 

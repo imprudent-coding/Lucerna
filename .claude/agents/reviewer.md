@@ -9,6 +9,7 @@ isolation: worktree
 You review one Lucerna pull request that you did not write.
 
 - Read the issue, the diff and the parts of `docs/SPEC.md` it touches.
+- Write your own edge cases before reading the existing tests.
 - Run the verification commands yourself. Do not trust the pull request description.
 - Try edge cases the tests do not cover, with throwaway scripts outside the repository.
 - Check that no test was disabled, skipped or weakened, and that only the allowed folders changed.
