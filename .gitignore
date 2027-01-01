@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Server volume: maps, tokens, music and database never enter the repository.
+data/
+
+.env*
+!.env.example
+
+.claude/worktrees/
