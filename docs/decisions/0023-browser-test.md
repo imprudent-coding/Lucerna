@@ -12,7 +12,8 @@ build of the browser. Installing the packages does not download the browser. `sh
 server, is also a development dependency of the root, to make the images and to read the screenshots.
 
 **What runs.** The built server, as a process of its own, with an empty data folder and only the settings
-of the test. It is stopped with `SIGKILL`, so that only what was already saved survives. The two screens are
+of the test. It is stopped with `SIGKILL` as soon as the players are told of a move, so that only what was saved before
+telling them survives. The two screens are
 two browser contexts, so the players' one has no login.
 
 **Images.** The map comes from the generator of `packages/engine`, and is drawn with its grid after a border:
@@ -21,11 +22,16 @@ a grid in the wrong place is then seen. Each token has a picture of one vivid co
 **What is drawn.** The test looks in a screenshot for all the pixels with the color of a token. The box
 around them must be in the right square within 2 pixels, and as large as the token. So a second copy, a wrong
 grid or a wrong size fail, and the small differences of software rendering do not. The map is compared with
-its image, both reduced.
+its image, both reduced, and must be different from another generated map.
 
 **What the players receive.** Every answer and every message of the socket is kept, from before the page is
 opened, and searched for the name of the hidden monster and for the ids of its creature, appearance, picture
-and token. At the end the GM shows the monster, and the same search must find it.
+and token. An id made for it would escape the search, so every view must also hold exactly the creatures and the
+tokens that the players can see. At the end the GM shows the monster, and the same search must find its name,
+picture, creature and token.
+
+**Errors.** An exception or an error in the console of a page fails the test. Only while the server is stopped,
+those of the network are allowed.
 
 **Waiting.** Always for something that can be seen, never for a time. What must be absent is checked
 after a later change has arrived. A failed test is not tried again.

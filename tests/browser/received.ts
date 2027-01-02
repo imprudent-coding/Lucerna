@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+import { expect, type Page, type WebSocket } from "@playwright/test";
+import { playersServerMessageSchema } from "../../packages/schema/src/index.ts";
 
 interface Item {
   /** Where it came from, for the message of a failed test. */
@@ -11,6 +12,8 @@ export class Received {
   readonly #items: Item[] = [];
   readonly #unread: string[] = [];
   readonly #reading = new Set<Promise<void>>();
+
+  #socket: WebSocket | null = null;
 
   constructor(page: Page) {
     const add = (from: string, content: string | Buffer) =>
@@ -26,6 +29,7 @@ export class Received {
       void reading.then(() => this.#reading.delete(reading));
     });
     page.on("websocket", (socket) => {
+      this.#socket = socket;
       socket.on("framereceived", ({ payload }) => add("message of the socket", payload));
     });
   }
@@ -39,6 +43,15 @@ export class Received {
     );
   }
 
+  /** The next message of this type. Call it before what makes the server send it. */
+  async next(type: string): Promise<void> {
+    if (!this.#socket) throw new Error("The page has no socket");
+    await this.#socket.waitForEvent("framereceived", ({ payload }) => {
+      const message = JSON.parse(payload.toString()) as { type?: unknown };
+      return message.type === type;
+    });
+  }
+
   messages(): unknown[] {
     return this.#items
       .filter(({ from }) => from === "message of the socket")
@@ -46,21 +59,58 @@ export class Received {
   }
 }
 
-/** The name of a creature and the ids of it, its appearances, its pictures and its tokens. */
-export function tracesOfCreature(gm: Received, name: string): string[] {
+/** What can give a creature away. */
+export interface Traces {
+  readonly name: string;
+  readonly creatureId: string;
+  readonly appearanceId: string;
+  readonly imageId: string;
+  readonly tokenId: string;
+}
+
+/** From what the GM received. The creature has one appearance and one token. */
+export function tracesOfCreature(gm: Received, name: string): Traces {
   const objects = gm.messages().flatMap(listObjects);
-  const traces = new Set([name]);
-  const ids = new Set<unknown>();
-  for (const object of objects) {
-    if (object.name !== name || !("activeAppearanceId" in object)) continue;
-    ids.add(object.id);
-    for (const { id, imageId } of listObjects(object.appearances)) {
-      for (const value of [id, imageId]) if (typeof value === "string") traces.add(value);
-    }
+  const creature = objects.find((object) => object.name === name && "activeAppearanceId" in object);
+  const [appearance] = listObjects(creature?.appearances);
+  const token = objects.find(({ creatureId }) => creature && creatureId === creature.id);
+  const textOf = (value: unknown) => {
+    if (typeof value !== "string") throw new Error(`The GM did not receive all of ${name}`);
+    return value;
+  };
+  return {
+    name,
+    creatureId: textOf(creature?.id),
+    appearanceId: textOf(appearance?.id),
+    imageId: textOf(appearance?.imageId),
+    tokenId: textOf(token?.id),
+  };
+}
+
+/**
+ * Every view that the players received has these creatures and nothing else on the scene, and no view
+ * has anything before the scene is shown. The schema refuses any field that it does not know.
+ */
+export function expectOnlyInViews(players: Received, creatures: readonly Traces[]): void {
+  const views = players.messages().flatMap((message) => {
+    const parsed = playersServerMessageSchema.parse(message);
+    return parsed.type === "view" ? [parsed.view] : [];
+  });
+  expect(views.length).toBeGreaterThan(0);
+  for (const view of views) {
+    if (view.stage !== "table") throw new Error(`Unexpected view: ${view.stage}`);
+    const { scene, initiative, turn } = view;
+    const shown = scene ? creatures : [];
+    expect({
+      creatures: view.creatures.map(({ id, name, imageId }) => ({ id, name, imageId })),
+      tokens: (scene?.tokens ?? []).map(({ id, creatureId }) => ({ id, creatureId })),
+      others: [initiative, turn ?? [], scene?.effects ?? [], scene?.lights ?? []].flat(),
+    }).toEqual({
+      creatures: shown.map(({ creatureId, name, imageId }) => ({ id: creatureId, name, imageId })),
+      tokens: shown.map(({ tokenId, creatureId }) => ({ id: tokenId, creatureId })),
+      others: [],
+    });
   }
-  for (const { id, creatureId } of objects) if (ids.has(creatureId)) ids.add(id);
-  for (const id of ids) traces.add(String(id));
-  return [...traces];
 }
 
 function listObjects(value: unknown): Record<string, unknown>[] {

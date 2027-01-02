@@ -7,7 +7,7 @@ const MAX_DISTANCE = 2;
 /** Diameter of the picture of a token inside its ring, in squares. */
 const DIAMETER = { min: 0.68, max: 0.92 };
 /** Mean difference between a map and its drawing, in levels from 0 to 255. */
-const MAX_DIFFERENCE = 12;
+const MAX_DIFFERENCE = 6;
 
 interface Area {
   readonly x: number;
@@ -122,13 +122,31 @@ export async function expectNoToken(page: Page, map: TestMap, hue: number): Prom
 
 /** Waits until the image of the map is drawn whole. Tokens and grid make only a small difference. */
 export async function expectMap(page: Page, map: TestMap): Promise<void> {
-  const size = { width: map.columns * 4, height: map.rows * 4, fit: "fill" } as const;
-  const wanted = await sharp(map.file.buffer).removeAlpha().resize(size).raw().toBuffer();
   await expect(async () => {
-    const image = await photograph(page, await placeOfMap(page, map));
-    const drawn = await image.resize(size).raw().toBuffer();
-    expect(drawn.length).toBe(wanted.length);
-    const sum = wanted.reduce((total, level, i) => total + Math.abs(level - (drawn[i] ?? 0)), 0);
-    expect(sum / wanted.length, "difference from the map").toBeLessThan(MAX_DIFFERENCE);
+    expect(await differenceFrom(page, map), "difference from the map").toBeLessThan(MAX_DIFFERENCE);
   }).toPass();
+}
+
+/** At once. It shows that `expectMap` can tell two maps of the same size apart. */
+export async function expectNotMap(page: Page, map: TestMap): Promise<void> {
+  const difference = await differenceFrom(page, map);
+  expect(difference, "difference from another map").toBeGreaterThan(MAX_DIFFERENCE);
+}
+
+async function differenceFrom(page: Page, map: TestMap): Promise<number> {
+  const size = { width: map.columns * 4, height: map.rows * 4, fit: "fill" } as const;
+  // Without the edges, where the GM screen has its border and its messages.
+  const middle = { left: map.columns * 0.4, top: map.rows * 0.4, width: map.columns * 3.2, height: map.rows * 3.2 }; // prettier-ignore
+  const wanted = await sharp(map.file.buffer)
+    .removeAlpha()
+    .resize(size)
+    .extract(middle)
+    .raw()
+    .toBuffer();
+  const image = await photograph(page, await placeOfMap(page, map));
+  const drawn = await image.resize(size).extract(middle).raw().toBuffer();
+  expect(drawn.length).toBe(wanted.length);
+  const sum = wanted.reduce((total, level, i) => total + Math.abs(level - (drawn[i] ?? 0)), 0);
+
+  return sum / wanted.length;
 }

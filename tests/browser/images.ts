@@ -36,7 +36,8 @@ export async function createMap(name: string, seed: number): Promise<TestMap> {
   const down = inner.height + 2 * border;
   const path = (points: readonly (readonly [number, number])[]) =>
     points.map((point) => point.join(",")).join(" ");
-  const floors = ["#a39a8c", "#6f6a63"];
+  // Far apart, so that two maps are too.
+  const floors = ["#c9bfae", "#7b756c"];
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}">
       <rect width="100%" height="100%" fill="#3d3a36"/>

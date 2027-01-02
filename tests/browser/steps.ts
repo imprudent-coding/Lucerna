@@ -95,10 +95,9 @@ export async function dragToken(
   await expectSelected(page, name, to);
 }
 
-/** With the keyboard, one square to the right. The token must be selected. */
-export async function moveTokenRight(page: Page, name: string, from: Square): Promise<void> {
+/** With the keyboard, the selected token by one square. It does not wait for the server. */
+export async function moveSelectedRight(page: Page): Promise<void> {
   await page.getByRole("group", { name: "Map", exact: true }).press("ArrowRight");
-  await expectSelected(page, name, { ...from, column: from.column + 1 });
 }
 
 export async function expectSelected(page: Page, name: string, square: Square): Promise<void> {
