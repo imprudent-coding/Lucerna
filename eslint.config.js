@@ -36,6 +36,11 @@ export default defineConfig(
     extends: [tseslint.configs.disableTypeChecked],
   },
   {
+    files: ["tests/browser/**/*.ts"],
+    // Playwright reads there which fixtures a fixture needs: none.
+    rules: { "no-empty-pattern": ["error", { allowObjectPatternsAsParameters: true }] },
+  },
+  {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     rules: { "lucerna/no-literal-text": "error" },

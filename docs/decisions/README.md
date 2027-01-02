@@ -37,3 +37,5 @@ One note for each relevant choice: context, decision, consequences.
   tokens.
 - [0022: Players' screen](0022-players-screen.md): how a map replaces another, what the screen writes, and
   its memory over hours.
+- [0023: Browser test](0023-browser-test.md): both screens on the built server, and how the drawing is
+  checked.
