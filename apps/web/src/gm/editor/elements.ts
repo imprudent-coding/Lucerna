@@ -291,26 +291,35 @@ const zoneShapes = remember(({ id, polygon }: Zone): Shapes => {
   ];
 });
 
-const places = new WeakMap<readonly Point[], ReturnType<typeof labelPlace>>();
-function placeOfName(polygon: readonly Point[]) {
-  let place = places.get(polygon);
-  if (!place) places.set(polygon, (place = labelPlace(polygon)));
-  return place;
-}
+/** For the name of each zone: a place clear of the walls, and one for when that is too narrow. */
+export const placesOfNames = (zones: readonly Zone[], walls: readonly Wall[]) =>
+  new Map(zones.map(({ id, polygon }) => [id, [labelPlace(polygon, walls), labelPlace(polygon)]]));
+
 /** Of a letter of 13 pixels, with some space. */
 const LETTER = 7;
 
 /** The zones, each with what it is, unless it is too small on the page to hold that. */
 export const shapesOfZones = (
   zones: readonly Zone[],
-  { text, scale }: { text: string; scale: number },
+  {
+    text,
+    scale,
+    places,
+  }: { text: string; scale: number; places: ReturnType<typeof placesOfNames> },
 ): MapShape[] => [
   ...zones.flatMap(zoneShapes),
-  ...zones.flatMap(({ id, polygon }): MapShape[] => {
-    const { point, width } = placeOfName(polygon);
-    if (width * scale < text.length * LETTER) return [];
+  ...zones.flatMap(({ id }): MapShape[] => {
+    const place = places.get(id)?.find(({ width }) => width * scale >= text.length * LETTER);
+    if (!place) return [];
     return [
-      { id: `${id} name`, kind: "label", position: point, text, color: COLORS.zone, size: 13 },
+      {
+        id: `${id} name`,
+        kind: "label",
+        position: place.point,
+        text,
+        color: COLORS.zone,
+        size: 13,
+      },
     ];
   }),
 ];

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useGm } from "../gm-context.ts";
 import { useMapEvents } from "../map-events.ts";
 import { MapOverlay } from "../MapOverlay.tsx";
-import { shapesOf, shapesOfLights, shapesOfZones } from "./elements.ts";
+import { placesOfNames, shapesOf, shapesOfLights, shapesOfZones } from "./elements.ts";
 
 /**
  * What is not in the image, such as the walls. Discreet and under the tokens, except in the editor. Lights
@@ -25,7 +25,8 @@ function EditedElements({ scene: { walls, openings, lights, zones } }: { scene: 
   const [scale, setScale] = useState(view?.camera.scale ?? 1);
   useMapEvents({ onCameraChange: (camera) => setScale(camera.scale) });
   const text = t("gm.editor.zones.label");
-  const named = useMemo(() => shapesOfZones(zones, { text, scale }), [zones, text, scale]);
+  const places = useMemo(() => placesOfNames(zones, walls), [zones, walls]);
+  const named = useMemo(() => shapesOfZones(zones, { text, scale, places }), [zones, text, scale, places]); // prettier-ignore
   const lines = useMemo(() => shapesOf({ walls, openings }, "editor"), [walls, openings]);
   // In one drawing: of more, the one that was last empty would go over the others.
   const shapes = useMemo(() => [...named, ...lines, ...shapesOfLights(lights)], [named, lines, lights]); // prettier-ignore

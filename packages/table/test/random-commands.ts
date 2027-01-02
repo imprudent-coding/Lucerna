@@ -104,6 +104,14 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     move_tokens: () => ({
       moves: state.tokens.filter(() => chance(0.3)).map(({ id }) => ({ tokenId: id, position: point() })), // prettier-ignore
     }),
+    step_tokens: () => ({
+      sceneId,
+      tokenIds: state.tokens
+        .filter((token) => token.sceneId === sceneId && chance(0.5))
+        .map(({ id }) => id),
+      columns: integer(-1, 1),
+      rows: integer(-1, 1),
+    }),
     set_token_size: () => ({ tokenId, size: size() }),
     remove_token: () => ({ tokenId }),
     set_framing: () => ({

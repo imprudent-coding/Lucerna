@@ -14,7 +14,7 @@ import { findImage, idMaker, type CommandContext } from "./context.ts";
 import type { CommandOf } from "./handlers.ts";
 import { nameOfCopy, nextNames } from "./names.ts";
 import { findById, findInCampaign } from "./refusal.ts";
-import { resizeToken } from "./tokens.ts";
+import { resizeToken, withAppearances } from "./tokens.ts";
 
 export const findCreature = (state: TableState, id: string) =>
   findInCampaign(state, state.creatures, "creature", id);
@@ -224,16 +224,12 @@ function changeAppearances(
   const changed = change(creature);
   const { activeAppearanceId } = creature;
   const stays = changed.appearances.some(({ id }) => id === activeAppearanceId);
-  return {
-    creatures: [
-      {
-        ...creature,
-        appearances: changed.appearances,
-        defaultAppearanceId: changed.defaultAppearanceId,
-        activeAppearanceId: stays ? activeAppearanceId : changed.defaultAppearanceId,
-      },
-    ],
-  };
+  return withAppearances(state, creature, {
+    ...creature,
+    appearances: changed.appearances,
+    defaultAppearanceId: changed.defaultAppearanceId,
+    activeAppearanceId: stays ? activeAppearanceId : changed.defaultAppearanceId,
+  });
 }
 
 export function addAppearance(
@@ -300,5 +296,5 @@ export function setActiveAppearance(
 ): Changes {
   const creature = findCreature(state, creatureId);
   findById(creature.appearances, "appearance", appearanceId);
-  return { creatures: [{ ...creature, activeAppearanceId: appearanceId }] };
+  return withAppearances(state, creature, { ...creature, activeAppearanceId: appearanceId });
 }

@@ -83,6 +83,8 @@ function Zones({ scene }: { scene: Scene }) {
   };
   /** What cannot be saved waits for the GM to come back to this tool. */
   const leave = () => {
+    // While filling rooms nothing is drawn: what waits goes on waiting.
+    if (way === "room") return;
     const corners = readCorners();
     const points = readPoints();
     const isKept = points.length > 2 && (zoneProblem(points) !== null || !save(points));

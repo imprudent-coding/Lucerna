@@ -6,7 +6,7 @@ import "../components/components.css";
 import { ConfirmDialog } from "../components/dialogs.tsx";
 import { MenuButton } from "../components/menu.tsx";
 import { NotificationsProvider, useNotify } from "../components/notifications.tsx";
-import { ErrorBoundary, Loading } from "../components/states.tsx";
+import { ErrorBoundary, ErrorPage, Loading } from "../components/states.tsx";
 import { GmPage } from "../gm/GmPage.tsx";
 import { chooseLanguage } from "../i18n/i18n.ts";
 import { PlayersPage } from "../players/PlayersPage.tsx";
@@ -47,14 +47,24 @@ function Notice() {
   );
 }
 
+/** Without them the screens cannot talk to each other. Old browsers do not have them, whatever the types say. */
+const isSupported = () => "locks" in navigator && typeof BroadcastChannel === "function";
+
 /** The addresses are those of the application, for the two screens only. */
 function Pages() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const route = useRoute();
   const [playersBackend] = useState(createPlayersBackend);
   /** From the first time that the GM screen opens, until this page closes. */
   const [gmBackend, setGmBackend] = useState<Promise<GmBackend> | null>(null);
   const isGm = route.page === "table" && route.campaignId === CAMPAIGN_ID;
+  if ((isGm || route.page === "players") && !isSupported()) {
+    return (
+      <ErrorPage title={t("preview.unsupported.title")} message={t("preview.unsupported.message")}>
+        <a href="#/">{t("preview.startPage")}</a>
+      </ErrorPage>
+    );
+  }
   // Not on the players' screen, which must not receive the campaign.
   if (isGm && !gmBackend) setGmBackend(openGmBackend(i18n));
 

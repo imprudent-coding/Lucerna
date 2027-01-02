@@ -66,6 +66,7 @@ where a click on an empty place puts one. So what was just put can be moved, res
 - The other zones attract as the walls do. Where a zone runs along a wall, the wall is taken, unless the zone is selected. A click
   inside a zone selects it, a drag from there draws a rectangle.
 - Moving a wall leaves the zones where they are.
+- The name of a zone goes where no wall crosses it. Only if no such place is wide enough, walls can be behind it.
 
 In play lights and zones are not drawn, as their effect is seen.
 

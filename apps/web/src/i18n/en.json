@@ -770,6 +770,10 @@
     "noGm": "This screen follows the GM screen, which is not open in this browser.",
     "preparing": "Preparing the image…",
     "preparingNamed": "Preparing {{name}}",
+    "unsupported": {
+      "title": "This browser is not supported",
+      "message": "The two screens of the preview need features that this browser does not have. Use a recent version of Chrome, Edge, Firefox or Safari."
+    },
     "steps": {
       "title": "What to try",
       "screens": "Open the GM screen, then the players' screen in a second window beside it.",
@@ -830,13 +834,14 @@
     "hello_expected": "The connection to the server did not start correctly.",
     "invalid_message": "The server received a message that is not valid.",
     "forbidden": "You are not allowed to do this.",
-    "not_found": "Not found: {{of}} ({{id}}).",
+    "not_found": "Not found: {{of}}. It may have been deleted.",
     "already_placed": "A creature is already on this scene, and it can be there only once.",
     "not_applicable": "This cannot be done now.",
     "not_applicable_changed_elsewhere": "This was not done: another window has changed the same elements in the meantime.",
     "not_applicable_zone_crosses_itself": "This was not done: the outline of a zone cannot cross or touch itself.",
     "not_applicable_opening_off_wall": "This was not done: a door or a window would be left without its wall.",
     "internal_error": "The server had an unexpected error.",
+    "disk_full": "The server's disk is full, and nothing was saved. Free some space on it, then try again.",
     "not_signed_in": "You are not signed in, or your session has ended.",
     "wrong_origin": "The server refused a request that seems to come from another site. Behind a proxy, the allowed addresses must be in its settings.",
     "request_too_large": "This is too much data for one request.",

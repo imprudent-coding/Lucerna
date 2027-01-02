@@ -19,7 +19,9 @@ Who has it must see what that screen shows, and nothing else. This note complete
   it. The gain would be small, because who can read the database already reads every campaign in it, with what the players must not
   see. After a stolen backup, replacing the links is enough.
 - **It works while the owner can run campaigns.** Disabling the account or making it a player closes its players' screens,
-  as nobody could revoke their links any more. A new password does not.
+  as nobody could revoke their links any more. A new password does not. This can change back, so the screens close
+  with 1013 and go on trying, at most 15 seconds apart. Meanwhile they keep the last image, as when the connection is lost. Their key has the
+  same answer as too many wrong ones, which does not say why. A link revoked in the meantime is final.
 
 | Route, for the owner only                | What it does                                       |
 | ---------------------------------------- | -------------------------------------------------- |

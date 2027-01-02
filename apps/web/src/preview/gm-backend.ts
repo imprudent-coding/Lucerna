@@ -95,11 +95,11 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
       case "reset": {
         // The campaign can come from a tab with an older sample.
         const images = await sample.drawImages();
-        const hasLink = data.playersKeys.size > 0;
         adopt({
           tables: [sample.createTable(operation.language, images)],
           images,
-          playersKeys: hasLink ? data.playersKeys : sampleKeys(),
+          // That of the start page, and a newer one that a players' screen may be using.
+          playersKeys: new Map([...sampleKeys(), ...data.playersKeys]),
         });
         return { ok: true, value: undefined };
       }

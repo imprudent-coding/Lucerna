@@ -351,6 +351,38 @@ test("a zone that cannot be closed yet is kept when the tool changes", async () 
   expect(current().zones).toHaveLength(1);
 });
 
+const CROSSING: Point[] = [[70, 210], [350, 210], [350, 70], [490, 70], [490, 350], [420, 140]]; // prettier-ignore
+
+test.each(["tt", "tttt", "t56", "t5656", "t6t", "1656", "t1vd6", "t{Escape}{Backspace}{Enter}t", "t5t6tt"])(
+  "an unfinished zone is still there after %s",
+  async (keys) => {
+    const { user, current, expectScene } = await openEditor();
+    await user.keyboard("6");
+    for (const point of CROSSING) click(point);
+    await user.keyboard(keys);
+    expect(current().zones).toEqual([]);
+    await user.keyboard("{Backspace}{Enter}");
+    await expectScene({ zones: [{ polygon: CROSSING.slice(0, 5) }] });
+    // Once saved it does not come back.
+    await user.keyboard("tt{Enter}t56{Enter}1");
+    expect(current().zones).toHaveLength(1);
+  },
+); // prettier-ignore
+
+test("a room filled meanwhile leaves the unfinished zone, and its corners come off as before", async () => {
+  const room: Point[] = [[500, 500], [600, 500], [600, 600], [500, 600], [500, 500]]; // prettier-ignore
+  const { user, current, expectScene } = await openEditor({ walls: [{ id: "w", points: room }] });
+  await user.keyboard("6");
+  for (const point of CROSSING) click(point);
+  await user.keyboard("t");
+  click([550, 550]);
+  await waitFor(() => expect(current().zones).toHaveLength(1));
+  await user.keyboard("{Control>}z{/Control}");
+  await waitFor(() => expect(current().zones).toHaveLength(0));
+  await user.keyboard("t{Control>}z{/Control}{Enter}");
+  await expectScene({ zones: [{ polygon: CROSSING.slice(0, 5) }] });
+});
+
 test("two lights dragged together stay off the walls", async () => {
   const { user, current } = await openEditor({
     walls: [{ id: "w", points: [[350, 0], [350, 700]] }],

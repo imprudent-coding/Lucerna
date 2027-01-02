@@ -25,6 +25,7 @@ import type { CheckPlayersKey } from "./players-key.ts";
 import { findLogin, isLogin, StorageError, type Login } from "./storage/index.ts";
 import {
   INTERNAL_ERROR,
+  TRY_AGAIN_LATER,
   type CommandOutcome,
   type GmSeat,
   type Screen,
@@ -67,7 +68,6 @@ export type SocketLimits = typeof LIMITS;
 /** Standard close codes of WebSocket. `ws` sends 1009 by itself for a message that is too big. */
 const GOING_AWAY = 1001;
 const POLICY_VIOLATION = 1008;
-const TRY_AGAIN_LATER = 1013;
 
 /** Between two attempts of a command on a busy database. */
 const BUSY_RETRY_MS = 50;

@@ -69,6 +69,7 @@ const commands: Record<CommandType, object> = {
       { tokenId: "tk2", position: [3, 4] },
     ],
   },
+  step_tokens: { sceneId: "s1", tokenIds: ["tk1", "tk2"], columns: -1, rows: 0 },
   set_token_size: { tokenId: "tk1", size: 2 },
   remove_token: { tokenId: "tk1" },
   set_framing: { sceneId: "s1", area: { x: 0, y: 5, width: 100, height: 50 } },
@@ -142,7 +143,7 @@ describe("the handshake", () => {
   test("names both versions when they differ, even if the hello has other fields", () => {
     expect(parseHello({ type: "hello", protocolVersion: 99, future: true })).toEqual({
       ok: false,
-      error: { code: "unsupported_protocol_version", params: { supported: 4, received: 99 } },
+      error: { code: "unsupported_protocol_version", params: { supported: 5, received: 99 } },
     });
   });
 
@@ -151,8 +152,8 @@ describe("the handshake", () => {
     ["hello"],
     [{}],
     [{ type: "hello" }],
-    [{ type: "hello", protocolVersion: "4" }],
-    [{ type: "hello", protocolVersion: 4, extra: 1 }],
+    [{ type: "hello", protocolVersion: "5" }],
+    [{ type: "hello", protocolVersion: 5, extra: 1 }],
     [{ type: "next_turn", requestId }],
   ])("refuses %j", (input) => {
     expect(parseHello(input)).toEqual({ ok: false, error: { code: "hello_expected", params: {} } });
@@ -217,6 +218,8 @@ describe("commands", () => {
     ["too many copies", "create_monsters_from_template", { count: 101 }, { code: "out_of_range" }],
     ["hit points in an edit", "edit_creature", { changes: { hitPoints: 1 } }, { code: "unknown_key" }], // prettier-ignore
     ["a token twice", "move_tokens", { moves: [{ tokenId: "a", position: [0, 0] }, { tokenId: "a", position: [1, 1] }] }, { code: "duplicate_id" }], // prettier-ignore
+    ["a step of two squares", "step_tokens", { columns: 2 }, { code: "out_of_range" }],
+    ["half a step", "step_tokens", { rows: 0.5 }, { code: "wrong_type" }],
     ["a token that may be hidden", "place_tokens", { tokens: [{ creatureId: "k1", position: [0, 0], size: 1 }] }, { code: "missing_field" }], // prettier-ignore
     ["a flat area", "set_framing", { area: { x: 0, y: 0, width: 9, height: 0 } }, { code: "out_of_range" }], // prettier-ignore
     ["an element twice", "edit_scene", { remove: [{ id: "a", fingerprint: "" }, { id: "a", fingerprint: "" }] }, { code: "duplicate_id", path: ["remove", 1, "id"] }], // prettier-ignore
@@ -296,6 +299,7 @@ describe("permissions", () => {
     ["remove_appearance", { administrator: true, gm: true, player: false, players_screen: false }],
     ["place_tokens", { administrator: true, gm: true, player: false, players_screen: false }],
     ["move_tokens", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["step_tokens", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_token_size", { administrator: true, gm: true, player: false, players_screen: false }],
     ["remove_token", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_framing", { administrator: true, gm: true, player: false, players_screen: false }],
@@ -333,7 +337,7 @@ describe("permissions", () => {
     expect(commandSchema.options.map(({ shape }) => shape.type.value)).toEqual(
       entries.map(([type]) => type),
     );
-    expect(entries).toHaveLength(41);
+    expect(entries).toHaveLength(42);
   });
 
   test.each(["unknown", "toString", "__proto__", "hello"])("denies %s to everyone", (command) => {
@@ -358,7 +362,7 @@ describe("server messages", () => {
     monsterTemplates: [valid.template],
     explorations: [valid.exploration],
   };
-  const welcome = { type: "welcome", protocolVersion: 4 };
+  const welcome = { type: "welcome", protocolVersion: 5 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([

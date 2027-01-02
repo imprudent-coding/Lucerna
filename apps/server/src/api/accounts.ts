@@ -65,18 +65,21 @@ export function accountRoutes(options: ApiOptions): Route[] {
     return token !== undefined && isDeviceOf(database, userId, token) ? token : undefined;
   };
 
-  /** A new session, in place of the one that the browser had. */
-  const signIn = ({ request, client }: Exchange, userId: string): string[] => {
+  /**
+   * A new session, in place of the one that the browser had. Call it in the same transaction as what comes before
+   * it, so that an error means that nothing was saved. The sockets of `ended` are to be closed after that.
+   */
+  const signIn = ({ request, client }: Exchange, userId: string) => {
     const token = readSessionToken(request, client.secure);
     const old = token === undefined ? undefined : findLogin(database, token);
-    const { next, device, ended } = database.transaction(() => {
-      if (old) endLogin(database, old.id);
-      const next = createLogin(database, userId);
-      const device = rememberDevice(database, userId, deviceOf(request, client.secure, userId));
-      return { next, device, ended: endExcessLogins(database, userId) };
-    })();
-    endSockets(old ? [old.id, ...ended] : ended);
-    return [sessionCookie(next, client.secure), deviceCookie(device, client.secure)];
+    if (old) endLogin(database, old.id);
+    const next = createLogin(database, userId);
+    const device = rememberDevice(database, userId, deviceOf(request, client.secure, userId));
+    const ended = endExcessLogins(database, userId);
+    return {
+      cookies: [sessionCookie(next, client.secure), deviceCookie(device, client.secure)],
+      ended: old ? [old.id, ...ended] : ended,
+    };
   };
 
   /** The new hash of each password whose hash had old costs. Its old one is still right for who read it. */
@@ -134,14 +137,16 @@ export function accountRoutes(options: ApiOptions): Route[] {
 
         const passwordHash = await hashPassword(password, "known");
         // Checks again, as another request may have been faster.
-        const user = createFirstAdministrator(database, {
-          id: randomUUID(),
-          name,
-          passwordHash,
-          language,
-        });
-        if (!user) throw problem("setup_done");
-        return { status: 201, body: userAnswer(user), cookies: signIn(exchange, user.id) };
+        const { user, cookies, ended } = database
+          .transaction(() => {
+            const input = { id: randomUUID(), name, passwordHash, language };
+            const user = createFirstAdministrator(database, input);
+            if (!user) throw problem("setup_done");
+            return { user, ...signIn(exchange, user.id) };
+          })
+          .immediate();
+        endSockets(ended);
+        return { status: 201, body: userAnswer(user), cookies };
       },
     },
     {
@@ -175,12 +180,13 @@ export function accountRoutes(options: ApiOptions): Route[] {
         const enter = database.transaction((before: User) => {
           const user = readUser(database, before.id);
           if (!user || user.disabled || !isSamePassword(before, user)) return undefined;
-          return { user, cookies: signIn(exchange, user.id) };
+          return { user, ...signIn(exchange, user.id) };
         });
         const entered = isRight && found ? enter.immediate(found) : undefined;
         if (!entered) throw problem("wrong_credentials");
         giveBack();
-        const { user, cookies } = entered;
+        const { user, cookies, ended } = entered;
+        endSockets(ended);
         if (needsNewHash(user.passwordHash)) void renewHash(user, password);
         return { status: 200, body: userAnswer(user), cookies };
       },
@@ -240,15 +246,17 @@ export function accountRoutes(options: ApiOptions): Route[] {
         }
         giveBack();
         const passwordHash = await hashPassword(newPassword, "known");
-        const ended = database
+        const { ended, cookies } = database
           .transaction(() => {
             // If the password changed in the meantime, this session has ended.
             exchange.caller();
-            return setPassword(database, user.id, passwordHash);
+            const before = setPassword(database, user.id, passwordHash);
+            const { ended, cookies } = signIn(exchange, user.id);
+            return { ended: [...before, ...ended], cookies };
           })
           .immediate();
         endSockets(ended);
-        return { status: 200, body: userAnswer(user), cookies: signIn(exchange, user.id) };
+        return { status: 200, body: userAnswer(user), cookies };
       },
     },
   ];

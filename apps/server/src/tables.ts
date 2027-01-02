@@ -12,7 +12,7 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { applyChanges, applyCommand, playersView } from "@lucerna/table";
-import { isBusy, withoutWaiting, type Database } from "./database.ts";
+import { isBusy, isDiskFull, withoutWaiting, type Database } from "./database.ts";
 import { log } from "./log.ts";
 import {
   findImage,
@@ -25,7 +25,10 @@ import {
 
 /** Standard close code of WebSocket: the client tries again later. */
 export const INTERNAL_ERROR = 1011;
+/** The same, when nothing is broken. */
+export const TRY_AGAIN_LATER = 1013;
 const PROBLEM: ProtocolError = { code: "internal_error", params: {} };
+const DISK_FULL: ProtocolError = { code: "disk_full", params: {} };
 
 /** One connection, as the table sees it. */
 export interface Screen {
@@ -115,16 +118,16 @@ export class Tables {
   }
 
   /** To call after the link of the players' screen was revoked or replaced. */
-  closePlayers(campaignId: string): void {
+  closePlayers(campaignId: string, code = TABLE_CLOSED): void {
     for (const screen of [...(this.#running.get(campaignId)?.players ?? [])]) {
-      screen.close(TABLE_CLOSED);
+      screen.close(code);
     }
   }
 
-  /** To call when this user no longer runs campaigns. */
+  /** To call when this user no longer runs campaigns. The screens try again, as this can change back. */
   closePlayersOf(ownerId: string): void {
     for (const { ref } of [...this.#running.values()]) {
-      if (ref.ownerId === ownerId) this.closePlayers(ref.campaignId);
+      if (ref.ownerId === ownerId) this.closePlayers(ref.campaignId, TRY_AGAIN_LATER);
     }
   }
 
@@ -182,7 +185,7 @@ export class Tables {
       log.error("A command failed", { command: command.type, cause: String(error) });
       // It is not always known if a disk that fails has saved or not.
       this.#reload(table);
-      return { ok: false, error: PROBLEM };
+      return { ok: false, error: isDiskFull(error) ? DISK_FULL : PROBLEM };
     }
     const text = toText({ type: "changes", revision: table.revision, changes });
     for (const screen of [...table.gms]) screen.send(text);

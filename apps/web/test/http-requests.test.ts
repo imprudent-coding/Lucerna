@@ -133,6 +133,11 @@ test.each([
   ["a proxy without its server", () => new Response("<h1>", { status: 502 }), "connection_lost"],
   ["an unknown failure", () => new Response("oops", { status: 500 }), "internal_error"],
   [
+    "a full disk",
+    () => Response.json({ error: { code: "disk_full", params: {} } }, { status: 507 }),
+    "disk_full",
+  ],
+  [
     "an unknown error",
     () => Response.json({ error: { code: "new", params: {} } }, { status: 400 }),
     "internal_error",

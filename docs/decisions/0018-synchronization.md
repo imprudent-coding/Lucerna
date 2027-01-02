@@ -41,7 +41,11 @@ commands have an order without a queue, and nobody can see a state that is not s
 - **The state in memory is made from what the storage returns**, not from what the command computed.
 - **If anything fails**, the sender receives `internal_error` and the table is read again from the database,
   because a disk that fails does not always tell if it saved. The screens receive the state only if its
-  revision is another one. If it cannot be read, the table closes and its screens try again later.
+  revision is another one. If it cannot be read, the table closes and its screens try again later. With a full
+  disk the error is `disk_full`, so that the GM knows what to do; the API answers the same, with the status 507.
+- **The arrow keys send `step_tokens`**, one square from where the tokens are when the command arrives, so the steps of two
+  windows that move the same token all count. Until the answer, a window shows where it expects them. A drag sends the
+  place where it ends, and the last one wins.
 - **If another program is writing in the database**, SQLite would wait by stopping the whole server. So a command
   does not wait there: it is tried again every 50 ms, for 5 seconds, and those behind it in the same connection wait
   for it. Then it receives `internal_error`, and so do at once those that waited behind it. In the meantime the
@@ -75,12 +79,13 @@ The client is in `apps/web/src/backend/table-connection.ts`.
   not need to remember the `requestId` of old commands, and nothing happens late, when the GM has already done
   something else.
 
-| Close code                 | Meaning                                                | The client                                                |
-| -------------------------- | ------------------------------------------------------ | --------------------------------------------------------- |
-| 4004, `TABLE_CLOSED`       | Missing, deleted, of someone else, or the key is wrong | Stops, with the reason                                    |
-| 4001, `SESSION_ENDED`      | The login ended                                        | Asks `/api/me`, then stops or comes back with the new one |
-| 1008 after another version | The page is older or newer than the server             | Stops, and says to load the page again                    |
-| Any other                  | Restart, network, error                                | Tries again                                               |
+| Close code                 | Meaning                                                           | The client                                                |
+| -------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------- |
+| 4004, `TABLE_CLOSED`       | Missing, deleted, of someone else, or the key is wrong            | Stops, with the reason                                    |
+| 4001, `SESSION_ENDED`      | The login ended                                                   | Asks `/api/me`, then stops or comes back with the new one |
+| 1008 after another version | The page is older or newer than the server                        | Stops, and says to load the page again                    |
+| 1013                       | Too many screens or wrong keys, or the GM of the link is disabled | Tries again                                               |
+| Any other                  | Restart, network, error                                           | Tries again                                               |
 
 A campaign of someone else gives the same answer as a missing one. A table with damaged data sends
 `internal_error` before closing with 4004, because trying again would not help.
@@ -120,6 +125,7 @@ Opening a table takes 63 ms for a GM, with 682 kB of state, and 20 ms more for t
 
 ## Consequences
 
+- `PROTOCOL_VERSION` is 5, since `step_tokens` and `disk_full`.
 - To add a command, follow note 0013, and add it to `CROSSED` in `tables.test.ts`, which does not compile without
   it and checks that it cannot reach the campaign of someone else.
 - Messages are not compressed. On a slow line the state is the only one that matters: it would become 126 kB
