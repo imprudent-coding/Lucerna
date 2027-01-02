@@ -75,7 +75,7 @@ test("the GM draws a house and a cave, opens a door and the light goes through",
   };
   const last = () => pictures.at(-1) ?? fail("There is no picture");
 
-  await test.step("the players see the map before anything is drawn on it", async () => {
+  await test.step("the players see nothing, as no character is on the map", async () => {
     await createAdministrator(gm.page, server);
     await createCampaign(gm.page, CAMPAIGN);
     await createFirstScene(gm.page, map);
@@ -84,9 +84,11 @@ test("the GM draws a house and a cave, opens a door and the light goes through",
     await players.page.goto(await createPlayersLink(gm.page));
     await showThisScene(gm.page);
     await expectMap(gm.page, map);
-    await expectMap(players.page, map);
+    await expectViews(players, 1);
+    await expect(players.page.getByText("Loading the map…")).toHaveCount(0);
   });
   const seen = await pictureOf(players.page, map);
+  expect(brightnessOf(seen, map, [1, 1], [23, 11]), "the map of the players").toBe(0);
 
   await test.step("a house and a cave", async () => {
     await openEditor(gm.page);
@@ -253,7 +255,7 @@ test("the GM draws a house and a cave, opens a door and the light goes through",
     const open = await pictureOf(gm.page, map, revealed);
     expect(difference(revealed, open, map, BEHIND_SECRET_DOOR), "the light").toBeGreaterThan(CLEAR);
     await expectNothingSecret();
-    // Their screen has no light and shows no door before phase 4.
+    // Still without any character.
     await expectPicture(players.page, map, seen, "the map of the players");
   });
 });
