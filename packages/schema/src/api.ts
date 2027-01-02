@@ -145,6 +145,8 @@ export const apiErrorSchema = z.discriminatedUnion("code", [
   }),
   plain("forbidden"),
   plain("internal_error"),
+  /** The disk of the server is full. Nothing was saved. */
+  plain("disk_full"),
   /** There is no session, or it has ended. */
   plain("not_signed_in"),
   /** The link of the players' screen was revoked, or never existed. */

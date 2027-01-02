@@ -705,6 +705,7 @@ const OTHER_EXPORTS = [
   "releaseUnusedImages",
   "findPlayersLink",
   "findPlayersLinkById",
+  "isPlayersKey",
 ];
 
 test("a user has a fixed number of known browsers, and the one used least recently is forgotten", () => {

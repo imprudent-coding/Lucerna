@@ -3,6 +3,7 @@ import type { Changes, Creature, Point, Scene, TableState, Token } from "@lucern
 import { idMaker, type CommandContext } from "./context.ts";
 import { findCreature } from "./creatures.ts";
 import type { CommandOf } from "./handlers.ts";
+import { moveBySquares } from "./move-by-squares.ts";
 import { findById, Refusal } from "./refusal.ts";
 import { findScene } from "./scenes.ts";
 
@@ -41,18 +42,50 @@ export function hideTokens(
   return { tokens: tokenIds.map((id) => ({ ...findById(state.tokens, "token", id), hidden })) };
 }
 
-/** With another size, and on the grid. If its appearance has a size, it looks the same and stays there. */
-export function resizeToken(
-  token: Token,
-  size: number,
-  { appearances, activeAppearanceId }: Creature,
+/** In squares, as it is on the map. */
+const shownSize = (token: Token, { appearances, activeAppearanceId }: Creature): number =>
+  appearances.find(({ id }) => id === activeAppearanceId)?.size ?? token.size;
+
+/** `after` in the place of `before`. If it looks larger or smaller, it goes on the grid and inside the map. */
+function resettle(
+  [before, oldCreature]: [Token, Creature],
+  [after, creature]: [Token, Creature],
   scene: Scene | undefined,
 ): Token {
-  const shown = appearances.find(({ id }) => id === activeAppearanceId)?.size;
-  if (size === token.size || shown !== undefined || !scene) return { ...token, size };
-  const { image, grid } = scene;
-  const [x, y] = snapResized(token.position, token.size, size, image, grid);
-  return { ...token, size, position: [x, y] };
+  const [from, to] = [shownSize(before, oldCreature), shownSize(after, creature)];
+  if (from === to || !scene) return after;
+  const [x, y] = snapResized(before.position, from, to, scene.image, scene.grid);
+  return { ...after, position: [x, y] };
+}
+
+/** With another size. */
+export const resizeToken = (
+  token: Token,
+  size: number,
+  creature: Creature,
+  scene: Scene | undefined,
+): Token => resettle([token, creature], [{ ...token, size }, creature], scene);
+
+const sceneOf = ({ scenes }: TableState, { sceneId }: Token) =>
+  scenes.find(({ id }) => id === sceneId);
+
+export function setTokenSize(
+  state: TableState,
+  { tokenId, size }: CommandOf<"set_token_size">,
+): Changes {
+  const token = findById(state.tokens, "token", tokenId);
+  const creature = findCreature(state, token.creatureId);
+  return { tokens: [resizeToken(token, size, creature, sceneOf(state, token))] };
+}
+
+/** The creature with other appearances, and its tokens on every scene. */
+export function withAppearances(state: TableState, before: Creature, after: Creature): Changes {
+  return {
+    creatures: [after],
+    tokens: state.tokens
+      .filter(({ creatureId }) => creatureId === after.id)
+      .map((token) => resettle([token, before], [token, after], sceneOf(state, token))),
+  };
 }
 
 export function moveTokens(
@@ -64,6 +97,24 @@ export function moveTokens(
     position,
   }));
   return { tokens };
+}
+
+export function stepTokens(
+  state: TableState,
+  { sceneId, tokenIds, columns, rows }: CommandOf<"step_tokens">,
+): Changes {
+  const scene = findScene(state, sceneId);
+  const here = state.tokens.filter((token) => token.sceneId === sceneId);
+  const tokens = tokenIds.map((id) => {
+    const token = findById(here, "token", id);
+    const { position } = token;
+    return { id, position, size: shownSize(token, findCreature(state, token.creatureId)) };
+  });
+  const moves = moveBySquares(tokens, [columns, rows], scene);
+  return moveTokens(
+    state,
+    moves.map(({ id, position: [x, y] }) => ({ tokenId: id, position: [x, y] })),
+  );
 }
 
 export function removeToken(state: TableState, id: string): Changes {

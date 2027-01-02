@@ -80,6 +80,7 @@ const STATUS: Record<ApiError["code"], number> = {
   damaged_image: 422,
   too_many_attempts: 429,
   internal_error: 500,
+  disk_full: 507,
 };
 
 /** Stops the work of a route and becomes its answer. */

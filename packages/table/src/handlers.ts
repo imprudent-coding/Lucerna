@@ -64,7 +64,8 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   move_tokens: (state, { moves }) => tokens.moveTokens(state, moves),
   set_token_hidden: (state, { tokenId, hidden }) => tokens.editToken(state, tokenId, { hidden }),
   set_tokens_hidden: tokens.hideTokens,
-  set_token_size: (state, { tokenId, size }) => tokens.editToken(state, tokenId, { size }),
+  step_tokens: tokens.stepTokens,
+  set_token_size: tokens.setTokenSize,
   remove_token: (state, { tokenId }) => tokens.removeToken(state, tokenId),
 
   set_curtain: (state, { curtain }, context) => {

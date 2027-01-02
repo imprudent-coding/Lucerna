@@ -10,7 +10,7 @@ import { playersView } from "@lucerna/table";
 import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { SECRET } from "../../../packages/table/test/fixtures.ts";
 import { makeRandom, randomFields } from "../../../packages/table/test/random-commands.ts";
-import { openDatabase } from "../src/database.ts";
+import { openDatabase, type Database } from "../src/database.ts";
 import { log } from "../src/log.ts";
 import {
   createCampaign,
@@ -179,6 +179,23 @@ test("a command that changes nothing is accepted without a new revision", async 
   expect(dump(database)).toEqual(before);
 });
 
+test("the steps of two windows that move the same token at once all count", async () => {
+  const { port, database, cookie, ada } = await startWithTables();
+  const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
+  await first.run("move_token", { tokenId: "t-hero", position: [35, 45] });
+  const step = (columns: number, rows: number) => ({ sceneId: "s1", tokenIds: ["t-hero"], columns, rows }); // prettier-ignore
+  const answers = await Promise.all([
+    ...Array.from({ length: 6 }, () => first.run("step_tokens", step(1, 0))),
+    ...Array.from({ length: 4 }, () => second.run("step_tokens", step(0, 1))),
+  ]);
+  expect(answers.every(({ type }) => type === "accepted")).toBe(true);
+  await first.settle();
+  await second.settle();
+  const stored = loadTableState(database, ada);
+  expect(stored.state.tokens[0]?.position).toEqual([335, 245]);
+  for (const { revision, state } of [first, second]) expect({ revision, state }).toEqual(stored);
+});
+
 test("20 quick moves while another window edits leave both as the database", async () => {
   const { port, database, cookie, ada } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
@@ -274,6 +291,38 @@ test("when saving fails nothing changes, and the next command works", async () =
   for (const { revision, state } of [first, second]) expect({ revision, state }).toEqual(stored);
   expect(second.received.filter((message) => (message as { type: string }).type === "changes")).toHaveLength(1); // prettier-ignore
   expect(players.views()).toHaveLength(2);
+});
+
+test("a full disk refuses a command whole, and the next one works", async () => {
+  const { port, database, cookie, ada, dataDir } = await startWithTables();
+  const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
+  captureErrors();
+  // The connection of the server, as the limit is not in the file.
+  const prepare = vi.spyOn(Object.getPrototypeOf(database) as Database, "prepare");
+  await first.run("move_token", { tokenId: "t-hero", position: [7, 7] });
+  const connection = prepare.mock.contexts[0] as Database;
+  prepare.mockRestore();
+  const pages = Number(connection.pragma("page_count", { simple: true }));
+  connection.pragma(`max_page_count = ${pages}`);
+  const before = dump(database);
+  // Too much for the pages that are left. The creatures before the one that fails are not saved either.
+  const copy = { creatureId: "hero", changes: { gmNotes: "x".repeat(10_000) } };
+  let answer = await first.run("edit_creature", copy);
+  let last = before;
+  for (let i = 0; i < 100 && answer.type === "accepted"; i++) {
+    last = dump(database);
+    answer = await first.run("create_monsters_from_template", { templateId: "mt1", count: 20 });
+  }
+  expect(answer).toMatchObject(rejected("disk_full"));
+  expect(JSON.stringify(answer)).not.toContain(dataDir);
+  expect(dump(database)).toEqual(last);
+  connection.pragma("max_page_count = 1000000");
+  expect(await first.run("duplicate_creature", { creatureId: "hero" })).toMatchObject({
+    type: "accepted",
+  });
+  await second.settle();
+  const stored = loadTableState(database, ada);
+  for (const { revision, state } of [first, second]) expect({ revision, state }).toEqual(stored);
 });
 
 test("commands wait for a locked database while the server answers the others", async () => {
@@ -448,6 +497,10 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   remove_appearance: [{ owner, appearanceId: "a1" }, missing("creature", "bob-hero")],
   place_tokens: [{ sceneId: "s1", tokens: [{ creatureId: "bob-hero", position: [1, 1], size: 1, hidden: false }] }, missing("creature", "bob-hero")], // prettier-ignore
   move_tokens: [{ moves: [{ tokenId: "t-hero", position: [1, 1] }, { tokenId: "bob-t-hero", position: [1, 1] }] }, missing("token", "bob-t-hero")], // prettier-ignore
+  step_tokens: [
+    { sceneId: "s1", tokenIds: ["t-hero", "bob-t-hero"], columns: 1, rows: 0 },
+    missing("token", "bob-t-hero"),
+  ],
   set_token_size: [{ tokenId: "bob-t-hero", size: 2 }, missing("token", "bob-t-hero")],
   remove_token: [{ tokenId: "bob-t-hero" }, missing("token", "bob-t-hero")],
   set_framing: [{ ...bobScene, area: null }, missing("scene", "bob-s1")],

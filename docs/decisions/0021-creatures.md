@@ -29,6 +29,8 @@ square, also for what was stored before.
   size was resized on purpose, and stays as it is. Those that change go to the nearest place on the grid and inside the map;
   the old size gives back the old place, except at the border. An appearance with its own size also goes on as before: the new size is seen
   when another one is active.
+- **Whatever changes the size on the map** follows the same rule: `set_token_size`, another active appearance, and an active one
+  that is resized or removed.
 - A change in a template is for the next monsters only.
 
 ### Pictures and names

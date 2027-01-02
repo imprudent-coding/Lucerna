@@ -141,3 +141,16 @@ test("a players' screen alone says what is missing, without opening the campaign
   expect(screen.queryByText(/not saved/)).toBeNull();
   expect(isGmOpen).toBe(false);
 });
+
+test.each(["#/campaigns/sample", "#/players/sample-screen"])(
+  "%s says that an old browser is not supported",
+  async (hash) => {
+    Reflect.deleteProperty(navigator, "locks");
+    await renderPage(hash);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "This browser is not supported",
+    );
+    expect(screen.queryByText(/Something went wrong/)).toBeNull();
+    expect(screen.getByRole("link", { name: "Start page" })).toBeTruthy();
+  },
+);

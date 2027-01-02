@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Point } from "@lucerna/engine";
 import type { Language } from "@lucerna/schema";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -206,7 +206,7 @@ test("unknown addresses and campaigns say so", async () => {
     window.location.hash = "#/campaigns/other";
   });
   await heading("Impossibile aprire questa campagna");
-  expect(screen.getByText(/^Elemento non trovato: campagna/)).toBeTruthy();
+  expect(screen.getByText(/^Elemento non trovato: campagna\. /)).toBeTruthy();
 });
 
 test("a server that does not answer can be tried again", async () => {
@@ -235,6 +235,26 @@ test("a token is selected in the panel and moved with the arrow keys", async () 
   await user.keyboard("{Escape}{ArrowLeft}");
   expect(shownToken("mira-token").isSelected).toBe(false);
   expect(lastView().panBy).toHaveBeenCalledExactlyOnceWith(-80, 0);
+});
+
+test("the steps of two windows that cross all count", async () => {
+  const { backend, user } = await openTable();
+  const [x, y] = shownToken("mira-token").position;
+  await user.click(screen.getByRole("button", { name: "Mira" }));
+  const other = backend.openGmTable("sample");
+  const leave = other.subscribe(() => {});
+  await act(() => Promise.resolve());
+  const { sceneId = "" } = other.getSnapshot().content?.session ?? {};
+  await act(async () => {
+    // The first to be done, before this window sees it.
+    const answer = other.send({ type: "step_tokens", sceneId, tokenIds: ["mira-token"], columns: 0, rows: -1 }); // prettier-ignore
+    for (let i = 0; i < 2; i++) fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowLeft" }); // prettier-ignore
+    await answer;
+  });
+  await waitFor(() => expect(shownToken("mira-token").position).toEqual([x - 140, y - 70]));
+  const { content } = other.getSnapshot();
+  expect(content?.tokens.find(({ id }) => id === "mira-token")?.position).toEqual([x - 140, y - 70]); // prettier-ignore
+  leave();
 });
 
 test("a move that is refused is rejected, taken back and explained", async () => {
