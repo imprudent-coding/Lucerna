@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useGm } from "../gm-context.ts";
+import { MAX_INITIATIVE } from "@lucerna/schema";
+import { useCombat } from "./combat-context.ts";
 import { parseResult } from "./model.ts";
 
 /** The result of a creature. Enter saves it and goes to the next one, as does leaving the field. */
@@ -16,12 +17,19 @@ export function ResultField({
   onNext: () => void;
 }) {
   const { t } = useTranslation();
-  const { send } = useGm();
+  const { setResults, undo } = useCombat();
+  const noteId = useId();
   /** What was typed, until the server has it. If it refuses, it stays. */
   const [typed, setTyped] = useState<string | null>(null);
   const [isWrong, setIsWrong] = useState(false);
+  const [isRefused, setIsRefused] = useState(false);
   const sent = useRef<{ readonly value: number | null } | null>(null);
 
+  const forget = () => {
+    setTyped(null);
+    setIsWrong(false);
+    setIsRefused(false);
+  };
   const save = (): boolean => {
     if (typed === null) return true;
     const value = parseResult(typed);
@@ -31,47 +39,67 @@ export function ResultField({
     }
     if (sent.current?.value === value) return true;
     if (value === result) {
-      setTyped(null);
+      forget();
       return true;
     }
     const sending = { value };
     sent.current = sending;
-    void send({ type: "set_initiative", results: [{ creatureId, result: value }] }).then(
-      ({ ok }) => {
-        if (sent.current === sending) sent.current = null;
-        // Something else can have been typed meanwhile.
-        if (ok) setTyped((now) => (now === typed ? null : now));
-      },
-    );
+    void setResults([{ creatureId, result: value }]).then((ok) => {
+      if (sent.current === sending) sent.current = null;
+      setIsRefused(!ok);
+      // Something else can have been typed meanwhile.
+      if (ok) setTyped((now) => (now === typed ? null : now));
+    });
     return true;
   };
 
+  const note = isWrong
+    ? t("gm.combat.wrongResult", { min: -MAX_INITIATIVE, max: MAX_INITIATIVE })
+    : isRefused && typed !== null
+      ? t("gm.combat.notSaved")
+      : null;
   return (
-    <input
-      className="combat-result"
-      aria-label={t("gm.combat.resultOf", { name })}
-      aria-invalid={isWrong}
-      aria-description={isWrong ? t("gm.combat.wrongResult") : undefined}
-      title={isWrong ? t("gm.combat.wrongResult") : undefined}
-      autoComplete="off"
-      placeholder="–"
-      value={typed ?? (result === null ? "" : String(result))}
-      onFocus={({ target }) => target.select()}
-      onChange={({ target }) => {
-        setTyped(target.value);
-        setIsWrong(false);
-      }}
-      onBlur={save}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          // Or it would press the button that takes the focus.
-          event.preventDefault();
-          if (!event.repeat && save()) onNext();
-        } else if (event.key === "Escape") {
-          setTyped(null);
+    <>
+      <input
+        className="combat-result"
+        aria-label={t("gm.combat.resultOf", { name })}
+        aria-invalid={isWrong}
+        aria-describedby={note ? noteId : undefined}
+        data-typed={typed !== null}
+        data-refused={isRefused}
+        autoComplete="off"
+        placeholder="–"
+        value={typed ?? (result === null ? "" : String(result))}
+        onFocus={({ target }) => target.select()}
+        onChange={({ target }) => {
+          // The undo of the browser, from its menu, can change a field that was left.
+          if (target !== document.activeElement) return;
+          setTyped(target.value);
           setIsWrong(false);
-        }
-      }}
-    />
+          setIsRefused(false);
+        }}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            // Or it would press the button that takes the focus.
+            event.preventDefault();
+            if (!event.repeat && save()) onNext();
+          } else if (event.key === "Escape") {
+            forget();
+          } else if ((event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) {
+            // That of the browser goes back through the fields already left, one after the other.
+            event.preventDefault();
+            if (event.key.toLowerCase() === "y" || event.shiftKey || event.repeat) return;
+            if (typed !== null && !sent.current) forget();
+            else undo();
+          }
+        }}
+      />
+      {note !== null && (
+        <span id={noteId} className="combat-note" role="alert">
+          {note}
+        </span>
+      )}
+    </>
   );
 }

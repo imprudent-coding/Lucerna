@@ -762,7 +762,7 @@
       "rollShared": "One roll for each group from a template",
       "order": "Turn order",
       "resultOf": "Initiative of {{name}}",
-      "wrongResult": "Type a whole number.",
+      "wrongResult": "Type a whole number from {{min, number}} to {{max, number}}.",
       "move": "Move {{name}}",
       "moveHelp": "Drag, or press Space, then the arrows, and Space again. Esc puts it back.",
       "place": "{{name}}: place {{place, number}} of {{count, number}}.",
@@ -772,8 +772,8 @@
       "hiddenTurn": "The players do not know about {{name}}: they still see the turn of {{seen}}.",
       "hiddenTurnFirst": "The players do not know about {{name}}: they do not see any turn yet.",
       "keepsTurn": "It is still the turn of {{name}}.",
-      "skipped": "No turn in this round for: {{names, list}}.",
-      "again": "Another turn in this round for: {{names, list}}.",
+      "skipped": "No turn in this round for: {{names}}.",
+      "again": "Another turn in this round for: {{names}}.",
       "end": "End combat",
       "empty": "Empty the order",
       "ended": "Combat has ended.",
@@ -812,7 +812,10 @@
         "paint_fog": "fog painted",
         "clear_fog": "painted fog cleared",
         "clear_exploration": "explored areas cleared"
-      }
+      },
+      "notSaved": "Not saved. Press Enter to try again.",
+      "others_one": "{{count, number}} other",
+      "others_other": "{{count, number}} others"
     }
   },
   "markers": {
@@ -849,7 +852,8 @@
     "othersBefore_one": "{{count, number}} more before",
     "othersBefore_other": "{{count, number}} more before",
     "othersAfter_one": "{{count, number}} more",
-    "othersAfter_other": "{{count, number}} more"
+    "othersAfter_other": "{{count, number}} more",
+    "paused": "The game will go on in a moment"
   },
   "demo": {
     "title": "Light and vision demo",

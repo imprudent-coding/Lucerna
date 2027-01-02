@@ -166,6 +166,22 @@ test("keeps the map while the connection is lost, and says so only after a while
   expect(retryImages).toHaveBeenCalledOnce();
 });
 
+test("a page opened while the screen is frozen does not wait for a map", async () => {
+  const content: PlayersView = {
+    stage: "frozen",
+    visionMode: "frozen",
+    language: "en",
+    distanceUnit: "metres",
+  };
+  const change = await openWith({ ...connecting, connection: "connected", content });
+  expect(text()).toBe("The game will go on in a moment");
+  await change({ content: withScene });
+  expect(text()).toBe("");
+  await change({ content });
+  expect(text()).toBe("");
+  expect(openViews).toBe(1);
+});
+
 test.each<[BackendError, RegExp]>([
   [{ code: "link_not_valid", params: {} }, /This link is no longer valid/],
   [
@@ -273,6 +289,8 @@ const TEXTS = new Set([
   "Connecting…",
   "Loading the map…",
   "The game is about to begin",
+  "The game will go on in a moment",
+  "La partita riprende tra poco",
   "Connessione in corso…",
   "Caricamento della mappa…",
   "La partita sta per cominciare",

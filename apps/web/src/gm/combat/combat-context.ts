@@ -1,4 +1,5 @@
 import { createContext, use } from "react";
+import type { Combatant } from "./model.ts";
 import type { NewsItem } from "./news.ts";
 
 export const NEXT_KEY = "N";
@@ -19,7 +20,9 @@ export interface Combat {
   /** Waiting for a result. True if it was done. */
   readonly add: (creatureIds: readonly string[]) => Promise<boolean>;
   readonly remove: (creatureId: string) => Promise<boolean>;
-  /** The whole new order. It says what that does to the round. */
+  /** Typed or rolled. Like `reorder`, it says what the new order does to the round. */
+  readonly setResults: (results: readonly Combatant[]) => Promise<boolean>;
+  /** The whole new order. */
   readonly reorder: (creatureIds: readonly string[]) => Promise<boolean>;
   /** Of `before` and `after`, for the order that the GM is choosing. Empty if nobody is concerned. */
   readonly describeEffects: (after: readonly string[]) => string;

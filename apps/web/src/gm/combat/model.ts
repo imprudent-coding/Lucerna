@@ -31,7 +31,9 @@ export function findEffects(
 ): { skipped: string[]; again: string[] } {
   if (turnId === undefined) return { skipped: [], again: [] };
   const hasActed = (ids: readonly string[], id: string) => ids.indexOf(id) < ids.indexOf(turnId);
-  const moved = after.filter((id) => id !== turnId && hasActed(before, id) !== hasActed(after, id));
+  const moved = after.filter(
+    (id) => id !== turnId && before.includes(id) && hasActed(before, id) !== hasActed(after, id),
+  );
   return {
     skipped: moved.filter((id) => hasActed(after, id)),
     again: moved.filter((id) => !hasActed(after, id)),

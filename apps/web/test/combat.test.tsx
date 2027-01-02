@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Point } from "@lucerna/engine";
-import type { Language } from "@lucerna/schema";
+import type { Language, TableState } from "@lucerna/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
@@ -10,6 +10,7 @@ import { App } from "../src/App.tsx";
 import type { CommandInput } from "../src/backend/backend.ts";
 import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
 import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
+import { describeOrder } from "../src/gm/combat/describe.ts";
 import { COMBAT_PARTS, type CombatPart } from "../src/gm/extensions.ts";
 import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
 import { saveLanguage } from "../src/i18n/language.ts";
@@ -363,4 +364,105 @@ test("is in Italian too", async () => {
   await openCombat();
   expect(button(/^Turno successivo/)).toBeTruthy();
   expect(button("Termina il combattimento")).toBeTruthy();
+});
+
+const undoKey = "{Control>}z{/Control}";
+
+test("the undo key takes back the last result, and never empties a field that was left", async () => {
+  const { user, session, openCombat } = await open();
+  const results = () => session().initiative.map(({ creatureId, result }) => [creatureId, result]);
+  await openCombat();
+  await user.click(button("Add all 5 on the map"));
+  await user.keyboard("12{Enter}");
+  await waitFor(() => expect(document.activeElement).toBe(field("Tobin")));
+  await user.keyboard("18{Enter}");
+  await user.keyboard(undoKey);
+  await waitFor(() => expect(results().slice(0, 2)).toEqual([["mira", 12], ["tobin", null]])); // prettier-ignore
+  // The undo of the browser changes a field without the focus.
+  fireEvent.change(field("Mira"), { target: { value: "" } });
+  await user.click(screen.getByRole("heading", { name: "Being prepared" }));
+  expect(field("Mira").value).toBe("12");
+  expect(results()[0]).toEqual(["mira", 12]);
+  // What is not saved yet goes first.
+  await user.type(field("Tobin"), `7${undoKey}`);
+  expect(field("Tobin").value).toBe("");
+  expect(results()[0]).toEqual(["mira", 12]);
+});
+
+test("a result that crosses the turn says the same as a drag", async () => {
+  const { user, session, openCombat } = await open({ change: inCombat });
+  await openCombat();
+  await user.keyboard("nn");
+  await user.clear(field("Ogre"));
+  await user.type(field("Ogre"), "30{Enter}");
+  expect(await screen.findByText("It is still the turn of Shade. No turn in this round for: Ogre.")).toBeTruthy(); // prettier-ignore
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  await user.click(screen.getByText("Add creatures or roll"));
+  await user.click(button("Options for rolling"));
+  await user.click(screen.getByRole("menuitem", { name: "Roll again for all the monsters" }));
+  expect(session().initiative.map(({ creatureId }) => creatureId)).toEqual(["mira", "tobin", "guard-1", "ogre", "shade"]); // prettier-ignore
+  const notices = [...document.querySelectorAll(".notification")].map(
+    (notice) => notice.textContent,
+  );
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toContain("No turn in this round for: Tobin.");
+});
+
+test("with a result being typed, the undo button and those of the rows do what they say", async () => {
+  const { user, session, openCombat } = await open({ change: inCombat });
+  await openCombat();
+  await user.keyboard("n");
+  await user.clear(field("Ogre"));
+  await user.type(field("Ogre"), "30");
+  await user.click(button("Undo: turn passed to Guard 1"));
+  expect(session().turn?.creatureId).toBe("mira");
+  expect(screen.queryByText(/another window/)).toBeNull();
+  await user.click(button("Remove Shade from the initiative"));
+  expect(session().initiative.some(({ creatureId }) => creatureId === "shade")).toBe(false);
+  expect(field("Ogre").value).toBe("30");
+  // That of the message too.
+  await user.click(button("Undo"));
+  expect(shownOrder()).toEqual(ORDER);
+  await user.click(screen.getByRole("heading", { name: "Round 1" }));
+  await waitFor(() => expect(session().initiative[0]).toEqual({ creatureId: "ogre", result: 30 }));
+});
+
+test("no shortcut works while a creature is moved", async () => {
+  const { user, session, openCombat } = await open({ change: inCombat });
+  await openCombat();
+  button("Move Ogre").focus();
+  await user.keyboard(" {ArrowUp}n");
+  expect(session().turn?.creatureId).toBe("mira");
+  await user.keyboard("{Escape}n");
+  expect(session().turn?.creatureId).toBe("guard-1");
+});
+
+test("says why a result is not good, and that one is not saved", async () => {
+  const { user, backend, openCombat } = await open({ change: inCombat });
+  await openCombat();
+  await user.clear(field("Ogre"));
+  await user.type(field("Ogre"), "99999{Enter}");
+  expect(screen.getByText("Type a whole number from -1,000 to 1,000.")).toBeTruthy();
+  await user.clear(field("Ogre"));
+  await user.type(field("Ogre"), "9");
+  act(() => backend.setOnline(false));
+  await user.keyboard("{Enter}");
+  act(() => backend.setOnline(true));
+  expect(await screen.findByText("Not saved. Press Enter to try again.")).toBeTruthy();
+  await user.click(field("Ogre"));
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(screen.queryByText(/^Not saved/)).toBeNull());
+});
+
+test("of many turns that change, names a few and counts the others", () => {
+  const { t } = createI18n("en");
+  const creatures = Array.from({ length: 31 }, (_, index) => ({
+    id: `c${index}`,
+    name: `C${index}`,
+  }));
+  const state = { creatures, session: { turn: { round: 1, creatureId: "c0" } } } as unknown as TableState; // prettier-ignore
+  const ids = creatures.map(({ id }) => id);
+  expect(describeOrder(t, state, ids, [...ids.slice(1), "c0"])).toBe(
+    "It is still the turn of C0. No turn in this round for: C1, C2, C3, and 27 others.",
+  );
 });

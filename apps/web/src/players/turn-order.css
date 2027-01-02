@@ -85,15 +85,26 @@ li[data-kind="character"] .turn-order-picture {
   background: #3b3028;
 }
 
-/* Two lines, because the number at the end of a name tells one monster from another. */
 .turn-order-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  font-size: calc(var(--row) * 0.4);
+}
+
+.turn-order-name span {
   display: -webkit-box;
   overflow: hidden;
   min-width: 0;
-  font-size: calc(var(--row) * 0.4);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
+}
+
+.turn-order-name b {
+  flex: none;
+  font-weight: inherit;
 }
 
 .turn-order-more {

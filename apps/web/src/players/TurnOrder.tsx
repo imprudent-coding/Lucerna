@@ -70,12 +70,23 @@ function TurnOrder({
                 {toInitials(name)}
                 {source !== undefined && <Picture key={imageId} source={source} />}
               </span>
-              <span className="turn-order-name">{name}</span>
+              <Name name={name} />
             </li>
           );
         })}
       </ol>
       <p className="turn-order-more">{after > 0 && t("players.othersAfter", { count: after })}</p>
     </section>
+  );
+}
+
+/** A long name is cut before its number, which tells one monster from another. */
+function Name({ name }: { name: string }) {
+  const [, start, number] = /^(.*\S\s+)(\S{0,3}\d{1,4})$/.exec(name) ?? [];
+  return (
+    <span className="turn-order-name">
+      <span>{start ?? name}</span>
+      {number !== undefined && <b>{number}</b>}
+    </span>
   );
 }

@@ -13,6 +13,18 @@ import "./combat.css";
 import { InitiativeList } from "./InitiativeList.tsx";
 import { rollInitiative } from "./model.ts";
 
+const KEEPS_TYPING = ".combat-list button, .combat-undo, .notification button";
+
+/**
+ * A result being typed stays so when one of these is pressed. Saving it would move the row or change what
+ * there is to undo, before the click arrives.
+ */
+function keepTyping(event: MouseEvent): void {
+  if (!document.activeElement?.matches(".combat-result[data-typed=true]")) return;
+  const { target } = event;
+  if (target instanceof Element && target.closest(KEEPS_TYPING)) event.preventDefault();
+}
+
 /** The order, the turn and what the GM does with them. */
 export function CombatPanel() {
   const { t } = useTranslation();
@@ -22,6 +34,10 @@ export function CombatPanel() {
     setHasPanel(true);
     return () => setHasPanel(false);
   }, [setHasPanel]);
+  useEffect(() => {
+    document.addEventListener("mousedown", keepTyping);
+    return () => document.removeEventListener("mousedown", keepTyping);
+  }, []);
   const { initiative, turn } = state.session;
   const startButton = useRef<HTMLButtonElement>(null);
   /** Whose result to type next. A new object each time, as it can be the same creature again. */
@@ -55,7 +71,12 @@ export function CombatPanel() {
         {(undoLabel !== null || initiative.length > 0) && (
           <div className="combat-foot">
             {undoLabel !== null && (
-              <Button aria-keyshortcuts="Control+Z" isBlocked={isBusy} onClick={undo}>
+              <Button
+                className="combat-undo"
+                aria-keyshortcuts="Control+Z"
+                isBlocked={isBusy}
+                onClick={undo}
+              >
                 {undoLabel}
               </Button>
             )}
@@ -147,8 +168,8 @@ function RunningHead() {
 /** Who takes part, and the dice of the monsters. */
 function Tools({ onAdded }: { onAdded: (asked: { id: string } | null) => void }) {
   const { t, i18n } = useTranslation();
-  const { state, tokens, selected, send } = useGm();
-  const { add, isRollShared, shareRolls } = useCombat();
+  const { state, tokens, selected } = useGm();
+  const { add, setResults, isRollShared, shareRolls } = useCombat();
   const [isBusy, run] = useBusy();
   const { initiative } = state.session;
   const resultOf = new Map(initiative.map(({ creatureId, result }) => [creatureId, result]));
@@ -178,7 +199,7 @@ function Tools({ onAdded }: { onAdded: (asked: { id: string } | null) => void })
   const roll = (who: typeof monsters) =>
     run(async () => {
       const results = rollInitiative(who, { isShared: isRollShared });
-      await send({ type: "set_initiative", results });
+      await setResults(results);
     });
   const hasTemplates = monsters.some((one) => one.kind === "monster" && one.templateId);
 

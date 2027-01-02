@@ -80,3 +80,13 @@ test("a frozen screen keeps the order, and the curtain takes it away", () => {
   change({ stage: "frozen", ...settings, visionMode: "frozen" });
   expect(names()).toEqual([]);
 });
+
+test("keeps the number of a long name apart, so that it is never cut", () => {
+  const view = tableOf(2, 1);
+  const name = "Hobgoblin captain of the Red Hand 2";
+  const [first, ...others] = view.creatures;
+  if (!first) throw new Error("There is nobody");
+  show({ ...view, creatures: [{ ...first, name }, ...others] });
+  expect(names()[0]).toBe(name);
+  expect(document.querySelector("[aria-current] b")?.textContent).toBe("2");
+});

@@ -101,9 +101,10 @@ export function useReorder(
     window.addEventListener(
       "keydown",
       (key) => {
-        if (key.key !== "Escape") return;
+        // No shortcut works while something is held, or it could pass the turn.
         key.preventDefault();
         key.stopPropagation();
+        if (key.key !== "Escape") return;
         end();
         cancel();
       },
@@ -134,7 +135,7 @@ export function useReorder(
     const target = targets[key];
     if (target !== undefined) change({ ...placeAt(ids, id, target), by: "keys" });
     else if (key === "Escape") cancel();
-    else if (key !== "Tab") return;
+    // The other keys are not for the shortcuts, or N would pass the turn.
     if (key !== "Tab") event.preventDefault();
   };
   const leave = () => {

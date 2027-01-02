@@ -1,3 +1,4 @@
+import type { TableState } from "@lucerna/schema";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { CommandInput } from "../../backend/backend.ts";
@@ -6,8 +7,8 @@ import { useBusy } from "../../components/use-busy.ts";
 import { GmContext, useGm, type Gm } from "../gm-context.ts";
 import { isInside } from "../selection.ts";
 import { CombatContext, type Combat } from "./combat-context.ts";
-import { describeStep, nameOf } from "./describe.ts";
-import { findEffects, findPlayersOrder } from "./model.ts";
+import { describeOrder, describeStep, nameOf } from "./describe.ts";
+import { findPlayersOrder } from "./model.ts";
 import { NO_NEWS, readStep } from "./news.ts";
 
 /** A message about the order is no longer true after the next one. */
@@ -55,20 +56,22 @@ function CombatProvider({ children }: { children: ReactNode }) {
   }, [turn, players, state, t]);
 
   const describeEffects = useCallback(
-    (after: readonly string[]) => {
-      const { skipped, again } = findEffects(order, after, turn?.creatureId);
-      const namesOf = (ids: readonly string[]) => ids.flatMap((id) => nameOf(state, id) ?? []);
-      if (!turn || skipped.length + again.length === 0) return "";
-      return [
-        t("gm.combat.keepsTurn", { name: nameOf(state, turn.creatureId) }),
-        skipped.length > 0 && t("gm.combat.skipped", { names: namesOf(skipped) }),
-        again.length > 0 && t("gm.combat.again", { names: namesOf(again) }),
-      ]
-        .filter(Boolean)
-        .join(" ");
-    },
-    [order, turn, state, t],
+    (after: readonly string[]) => describeOrder(t, state, order, after),
+    [order, state, t],
   );
+
+  /** One command at a time, so that each knows what the one before it did. */
+  const queue = useRef<{ last: Promise<unknown>; waiting: number }>({
+    last: Promise.resolve(),
+    waiting: 0,
+  });
+  const inTurn = useCallback(<Value,>(work: () => Promise<Value>): Promise<Value> => {
+    const { current } = queue;
+    current.waiting++;
+    const result = current.last.then(work).finally(() => current.waiting--);
+    current.last = result.catch(() => undefined);
+    return result;
+  }, []);
 
   /** The step of the message shown, whose button takes back only that one. */
   const saidStep = useRef<number | null>(null);
@@ -89,11 +92,21 @@ function CombatProvider({ children }: { children: ReactNode }) {
     };
     const act = (command: CommandInput) =>
       run(async () => {
-        const answer = await send(command);
-        if (!answer.ok) return;
-        showTurn();
+        if ((await inTurn(() => send(command))).ok) showTurn();
       });
-    const undoStep = (stepId: number) => act({ type: "undo", stepId });
+    /** With a result of this window still on its way, `stepId` is no longer the last. */
+    const undoStep = (stepId: number, { orLater = false } = {}) => {
+      const isWaiting = queue.current.waiting > 0;
+      run(async () => {
+        await inTurn(async () => {
+          const last = getState().lastStep?.id;
+          const isOld = isWaiting && last !== stepId;
+          if (isOld && (!orLater || last === undefined)) return;
+          const answer = await send({ type: "undo", stepId: isOld && last ? last : stepId });
+          if (answer.ok) showTurn();
+        });
+      });
+    };
     /** Says what was done, with a button to take it back. */
     const sayWithUndo = (text: string) => {
       const stepId = getState().lastStep?.id;
@@ -101,6 +114,17 @@ function CombatProvider({ children }: { children: ReactNode }) {
       saidStep.current = stepId;
       notify.info(text, TOPIC, { label: t("gm.combat.undo"), run: () => undoStep(stepId) });
     };
+    const idsIn = ({ session }: TableState) => session.initiative.map(({ creatureId }) => creatureId); // prettier-ignore
+    /** Whatever changes the order says the same about the round. */
+    const changeOrder = (command: CommandInput) =>
+      inTurn(async () => {
+        const before = idsIn(getState());
+        const answer = await send(command);
+        if (!answer.ok) return false;
+        const effects = describeOrder(t, getState(), before, idsIn(getState()));
+        if (effects) sayWithUndo(effects);
+        return true;
+      });
     return {
       isBusy,
       start: () => act({ type: "start_combat" }),
@@ -108,29 +132,25 @@ function CombatProvider({ children }: { children: ReactNode }) {
       previous: () => turn && act({ type: "previous_turn", from: turn }),
       end: () =>
         run(async () => {
-          const answer = await send({ type: "end_combat" });
+          const answer = await inTurn(() => send({ type: "end_combat" }));
           if (answer.ok) sayWithUndo(t(turn ? "gm.combat.ended" : "gm.combat.emptied"));
         }),
-      undo: () => state.lastStep && undoStep(state.lastStep.id),
+      undo: () => state.lastStep && undoStep(state.lastStep.id, { orLater: true }),
       undoLabel: state.lastStep
         ? t("gm.combat.undoStep", { step: describeStep(t, state, state.lastStep) })
         : null,
-      add: async (creatureIds) => {
+      add: (creatureIds) => {
         const combatants = creatureIds.map((creatureId) => ({ creatureId, result: null }));
-        return (await send({ type: "add_combatants", combatants })).ok;
+        return changeOrder({ type: "add_combatants", combatants });
       },
       remove: async (creatureId) => {
         const name = nameOf(state, creatureId);
-        const answer = await send({ type: "remove_combatants", creatureIds: [creatureId] });
+        const answer = await inTurn(() => send({ type: "remove_combatants", creatureIds: [creatureId] })); // prettier-ignore
         if (answer.ok) sayWithUndo(t("gm.combat.removed", { name }));
         return answer.ok;
       },
-      reorder: async (creatureIds) => {
-        const effects = describeEffects(creatureIds);
-        const answer = await send({ type: "reorder_initiative", creatureIds: [...creatureIds] });
-        if (answer.ok && effects) sayWithUndo(effects);
-        return answer.ok;
-      },
+      setResults: (results) => changeOrder({ type: "set_initiative", results: [...results] }),
+      reorder: (creatureIds) => changeOrder({ type: "reorder_initiative", creatureIds: [...creatureIds] }), // prettier-ignore
       describeEffects,
       warning,
       knownIds: players.ids,
@@ -144,6 +164,7 @@ function CombatProvider({ children }: { children: ReactNode }) {
   }, [
     isBusy,
     run,
+    inTurn,
     send,
     notify,
     getState,

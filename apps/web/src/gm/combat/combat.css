@@ -137,6 +137,7 @@ details.combat-tools > :not(summary) {
 
 .combat-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem;
   padding-inline-start: 0.3125rem;
@@ -183,6 +184,19 @@ details.combat-tools > :not(summary) {
 .combat-result[aria-invalid="true"] {
   border: 2px solid var(--bad);
   color: var(--bad);
+}
+
+.combat-result[data-refused="true"] {
+  border: 2px dashed var(--bad);
+}
+
+/* Under the row. */
+.combat-note {
+  order: 1;
+  width: 100%;
+  padding: 0 0.5rem 0.25rem 2rem;
+  color: var(--bad);
+  font-size: 0.8125rem;
 }
 
 .combat-name {

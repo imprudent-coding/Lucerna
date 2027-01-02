@@ -790,7 +790,7 @@
       "rollShared": "Un solo tiro per i mostri dello stesso modello",
       "order": "Ordine dei turni",
       "resultOf": "Iniziativa di {{name}}",
-      "wrongResult": "Scrivi un numero intero.",
+      "wrongResult": "Scrivi un numero intero da {{min, number}} a {{max, number}}.",
       "move": "Sposta {{name}}",
       "moveHelp": "Trascina, oppure premi Spazio, poi le frecce, e di nuovo Spazio. Esc annulla lo spostamento.",
       "place": "{{name}}: posizione {{place, number}} di {{count, number}}.",
@@ -800,8 +800,8 @@
       "hiddenTurn": "I giocatori non sanno di {{name}}: vedono ancora il turno di {{seen}}.",
       "hiddenTurnFirst": "I giocatori non sanno di {{name}}: non vedono ancora nessun turno.",
       "keepsTurn": "È ancora il turno di {{name}}.",
-      "skipped": "Saltano il turno in questo round: {{names, list}}.",
-      "again": "Hanno un altro turno in questo round: {{names, list}}.",
+      "skipped": "Saltano il turno in questo round: {{names}}.",
+      "again": "Hanno un altro turno in questo round: {{names}}.",
       "end": "Termina il combattimento",
       "empty": "Svuota l'ordine",
       "ended": "Il combattimento è terminato.",
@@ -841,7 +841,11 @@
         "paint_fog": "nebbia dipinta",
         "clear_fog": "nebbia dipinta cancellata",
         "clear_exploration": "zone esplorate cancellate"
-      }
+      },
+      "notSaved": "Non salvato. Premi Invio per riprovare.",
+      "others_one": "{{count, number}} altra",
+      "others_many": "altre {{count, number}}",
+      "others_other": "altre {{count, number}}"
     }
   },
   "markers": {
@@ -880,7 +884,8 @@
     "othersBefore_other": "{{count, number}} prima",
     "othersAfter_one": "{{count, number}} dopo",
     "othersAfter_many": "{{count, number}} dopo",
-    "othersAfter_other": "{{count, number}} dopo"
+    "othersAfter_other": "{{count, number}} dopo",
+    "paused": "La partita riprende tra poco"
   },
   "demo": {
     "title": "Demo di luce e visione",

@@ -86,7 +86,12 @@ function Shown({
     () => (view.stage === "table" ? toPlayersMapModel(view, findImage) : null),
     [view, findImage],
   );
-  // While the screen is frozen, the map keeps its last image.
+  // While the screen is frozen, the map keeps its last image. A page just opened has none.
+  const [hasMap, setHasMap] = useState(model !== null);
+  if (view.stage !== "frozen" && hasMap !== (model !== null)) setHasMap(model !== null);
+  if (view.stage === "frozen" && !hasMap) {
+    return <p className="players-message">{t("players.paused")}</p>;
+  }
   if (model || view.stage === "frozen") {
     return (
       <WithTurnOrder view={view} findImage={findImage}>

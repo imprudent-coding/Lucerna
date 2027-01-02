@@ -26,6 +26,8 @@ work with any panel open, but not while the map is being edited.
 Moving a creature never passes the turn, because the GM can be correcting a mistake. So a move can take the turn of this round away from
 someone, or give another one. The panel names them while the creature is being moved, and a message with "Undo" does after it.
 
+A typed result or a roll that moves a creature across the turn gives the same message.
+
 The order is sent once, when the creature is left. While it moves, the window remembers the creature that comes after it, so that
 another window can change the order in the meantime.
 
