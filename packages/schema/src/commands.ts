@@ -80,12 +80,14 @@ export const commandSchema = z.discriminatedUnion("type", [
     appearanceId: idSchema,
     changes: z.strictObject({
       name: nameSchema.exactOptional(),
-      imageId: idSchema.exactOptional(),
+      /** Null for the initials. */
+      imageId: idSchema.nullable().exactOptional(),
       /** Null for the size of the token. */
       size: tokenSizeSchema.nullable().exactOptional(),
     }),
   }),
   command("remove_appearance", { owner: appearanceOwnerSchema, appearanceId: idSchema }),
+  /** A creature that is already on the scene is refused, with all the others. */
   command("place_tokens", {
     sceneId: idSchema,
     tokens: z
@@ -108,6 +110,11 @@ export const commandSchema = z.discriminatedUnion("type", [
   command("show_scene", { sceneId: idSchema }),
   command("move_token", { tokenId: idSchema, position: pointSchema }),
   command("set_token_hidden", { tokenId: idSchema, hidden: z.boolean() }),
+  /** Together, so that the players see one change. */
+  command("set_tokens_hidden", {
+    tokenIds: uniqueList(idSchema, MAX_COMBATANTS, (id) => id).min(1, { abort: true }),
+    hidden: z.boolean(),
+  }),
   /** For doors only. */
   command("set_door_state", {
     sceneId: idSchema,

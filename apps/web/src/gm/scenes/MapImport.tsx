@@ -11,7 +11,7 @@ import { useNotify } from "../../components/notifications.tsx";
 import { useGm } from "../gm-context.ts";
 import { FileButton } from "./FileButton.tsx";
 import { firstGrid } from "./first-grid.ts";
-import { checkMapFile, sceneNameFrom } from "./image-file.ts";
+import { checkImageFile, sceneNameFrom } from "./image-file.ts";
 import type { ImportedMap, ImportRequest } from "./use-map-import.ts";
 
 /** Of a copy of the same image in another size. */
@@ -67,7 +67,7 @@ function Content({
       if (!signal.aborted) setStatus(next);
     };
     show({ phase: "uploading", progress: 0 });
-    const problem = await checkMapFile(file);
+    const problem = await checkImageFile(file, "map");
     if (problem) return show({ phase: "failed", error: problem });
     if (signal.aborted) return;
     const upload = await requests.uploadImage(state.campaign.id, "map", file, {

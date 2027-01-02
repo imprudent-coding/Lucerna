@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { checkMapFile, sceneNameFrom } from "../src/gm/scenes/image-file.ts";
+import { checkImageFile, sceneNameFrom } from "../src/gm/scenes/image-file.ts";
 
 test.each([
   ["old_mill_[33x20]-night.png", "Old mill night"],
@@ -29,13 +29,13 @@ const fileOf = (start: readonly number[] | string, size = 20) => {
 
 test("the files that the server would refuse are known from their content and size", async () => {
   for (const start of [PNG, [0xff, 0xd8, 0xff, 0xe0], "RIFF1234WEBP"]) {
-    expect(await checkMapFile(fileOf(start))).toBeNull();
+    expect(await checkImageFile(fileOf(start), "map")).toBeNull();
   }
   for (const start of ["<svg></svg>", "GIF89a", "RIFF1234WAVE", "x\nRIFF1234W"]) {
-    expect(await checkMapFile(fileOf(start))).toMatchObject({ code: "unsupported_image" });
+    expect(await checkImageFile(fileOf(start), "map")).toMatchObject({ code: "unsupported_image" });
   }
-  expect(await checkMapFile(fileOf(PNG, 50_000_000))).toBeNull();
-  expect(await checkMapFile(fileOf(PNG, 50_000_001))).toEqual({
+  expect(await checkImageFile(fileOf(PNG, 50_000_000), "map")).toBeNull();
+  expect(await checkImageFile(fileOf(PNG, 50_000_001), "map")).toEqual({
     code: "file_too_large",
     params: { maxMegabytes: 50 },
   });

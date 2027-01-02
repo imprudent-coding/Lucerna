@@ -81,6 +81,7 @@ const stats = (campaignId: string, id: string) => ({
   armorClass: 12,
   speed: 6,
   darkvision: 12,
+  size: 1,
   initiativeBonus: -1,
   quickCards: [],
   appearances: [{ id: "a1", name: "Usual", imageId: "portrait" }],

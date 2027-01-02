@@ -12,7 +12,7 @@ import {
 } from "./helpers.ts";
 import { openGm, startWithTables } from "./table-fixtures.ts";
 
-const WELCOME = { type: "welcome", protocolVersion: 2 };
+const WELCOME = { type: "welcome", protocolVersion: 3 };
 const error = (code: string, params = {}) => ({ type: "error", error: { code, params } });
 const POLICY_VIOLATION = 1008;
 const TOO_BIG = 1009;
@@ -30,7 +30,7 @@ test("a hello of another version is refused with both versions", async () => {
   const { port, cookie } = await startSignedIn();
   const { socket, next, closed } = await open(port, { cookie });
   socket.send(JSON.stringify({ type: "hello", protocolVersion: 99, campaign: "x" }));
-  const params = { supported: 2, received: 99 };
+  const params = { supported: 3, received: 99 };
   expect(await next()).toEqual(error("unsupported_protocol_version", params));
   expect(await closed).toBe(POLICY_VIOLATION);
 });

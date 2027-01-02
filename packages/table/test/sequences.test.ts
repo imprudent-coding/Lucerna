@@ -80,9 +80,10 @@ function expectNoSecret(state: TableState): void {
   ];
   const publicNames = new Set(inView.map(({ name }) => name));
   expect(outside.filter((text) => texts.has(text) && !publicNames.has(text))).toEqual([]);
-  const expected = inView.map(
-    (creature) => creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId,
-  ); // prettier-ignore
+  const expected = inView.flatMap(
+    (creature) =>
+      creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId ?? [],
+  );
   if (state.scene) expected.push(state.scene.image.fileId);
   expect([...files].sort()).toEqual([...new Set(expected)].sort());
 }

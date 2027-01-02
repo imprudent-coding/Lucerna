@@ -23,6 +23,7 @@ const newCreature = {
   armorClass: 15,
   speed: 6,
   darkvision: 12,
+  size: 2,
   initiativeBonus: -1,
   maxHitPoints: 11,
   appearances: [
@@ -74,6 +75,7 @@ const commands: Record<CommandType, object> = {
   show_scene: { sceneId: "s1" },
   move_token: { tokenId: "tk1", position: [10, 20.5] },
   set_token_hidden: { tokenId: "tk1", hidden: true },
+  set_tokens_hidden: { tokenIds: ["tk1", "tk2"], hidden: true },
   set_door_state: { sceneId: "s1", openingId: "Door n. 1", state: "open" },
   reveal_secret_door: { sceneId: "s1", openingId: "Door n. 1" },
   set_ambient_light: { sceneId: "s1", ambientLight: "night" },
@@ -102,7 +104,7 @@ describe("the handshake", () => {
   test("names both versions when they differ, even if the hello has other fields", () => {
     expect(parseHello({ type: "hello", protocolVersion: 99, future: true })).toEqual({
       ok: false,
-      error: { code: "unsupported_protocol_version", params: { supported: 2, received: 99 } },
+      error: { code: "unsupported_protocol_version", params: { supported: 3, received: 99 } },
     });
   });
 
@@ -111,8 +113,8 @@ describe("the handshake", () => {
     ["hello"],
     [{}],
     [{ type: "hello" }],
-    [{ type: "hello", protocolVersion: "2" }],
-    [{ type: "hello", protocolVersion: 2, extra: 1 }],
+    [{ type: "hello", protocolVersion: "3" }],
+    [{ type: "hello", protocolVersion: 3, extra: 1 }],
     [{ type: "next_turn", requestId }],
   ])("refuses %j", (input) => {
     expect(parseHello(input)).toEqual({ ok: false, error: { code: "hello_expected", params: {} } });
@@ -261,6 +263,7 @@ describe("permissions", () => {
     ["show_scene", { administrator: true, gm: true, player: false, players_screen: false }],
     ["move_token", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_token_hidden", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["set_tokens_hidden", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_door_state", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_ambient_light", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_vision_mode", { administrator: true, gm: true, player: false, players_screen: false }],
@@ -289,7 +292,7 @@ describe("permissions", () => {
     expect(commandSchema.options.map(({ shape }) => shape.type.value)).toEqual(
       entries.map(([type]) => type),
     );
-    expect(entries).toHaveLength(39);
+    expect(entries).toHaveLength(40);
   });
 
   test.each(["unknown", "toString", "__proto__", "hello"])("denies %s to everyone", (command) => {
@@ -314,7 +317,7 @@ describe("server messages", () => {
     monsterTemplates: [valid.template],
     explorations: [valid.exploration],
   };
-  const welcome = { type: "welcome", protocolVersion: 2 };
+  const welcome = { type: "welcome", protocolVersion: 3 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([

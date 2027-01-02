@@ -33,6 +33,11 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
       id: z.string(),
     }),
   }),
+  /** The creature already has a token on the scene. */
+  z.strictObject({
+    code: z.literal("already_placed"),
+    params: z.strictObject({ creatureId: z.string() }),
+  }),
   /** The command makes no sense in the current state, such as the next turn outside combat. */
   z.strictObject({
     code: z.literal("not_applicable"),

@@ -20,6 +20,9 @@ import type { MapView } from "../rendering/map-view.ts";
 import { snapToken } from "../rendering/squares.ts";
 import { hrefOf, navigate } from "../routes.ts";
 import { PANELS, TOKEN_ACTIONS, TOOLS } from "./extensions.ts";
+import { CreatureDialogs } from "./creatures/CreatureDialogs.tsx";
+import { PlaceCreatures } from "./creatures/PlaceCreatures.tsx";
+import { useCreatures } from "./creatures/use-creatures.ts";
 import { GmContext, type Gm } from "./gm-context.ts";
 import "./gm.css";
 import { LayerContext } from "./layers.ts";
@@ -32,6 +35,7 @@ import { useMapImport } from "./scenes/use-map-import.ts";
 import { SelectedToken } from "./SelectedToken.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
+import { useTokenRemoval } from "./use-token-removal.ts";
 import { positionsOf, useTokenMoves } from "./use-token-moves.ts";
 
 /** How far an arrow key moves the view, in pixels of the page. */
@@ -81,9 +85,9 @@ function GmScreen({
   const { t } = useTranslation();
   const notify = useNotify();
   const [view, setView] = useState<MapView | null>(null);
-  const [chosenId, select] = useState<string | null>(null);
+  const [chosenId, setChosenId] = useState<string | null>(null);
   const [hasMapFocus, setHasMapFocus] = useState(false);
-  const [modeId, setMode] = useState("select");
+  const [modeId, setModeId] = useState("select");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
   const panelButton = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -109,11 +113,39 @@ function GmScreen({
     [table, notify],
   );
   const { pending, moveTokens } = useTokenMoves(send);
+  const removeToken = useTokenRemoval(state, send);
 
   const scene =
     state.scenes.find(({ id }) => id === chosenSceneId) ??
     state.scene ??
     sortScenes(state.scenes)[0];
+  const tokens = useMemo(
+    () => (scene ? listSceneTokens(state, scene.id, positionsOf(pending)) : []),
+    [state, scene, pending],
+  );
+  const selected = tokens.find(({ id }) => id === chosenId);
+  const selectedId = selected?.id ?? null;
+  const { creatures, forget } = useCreatures({
+    tokens,
+    selectedTokenId: selectedId,
+    selectToken: setChosenId,
+    focusMap: useCallback(() => mapFocus.current?.focus(), []),
+  });
+  const select = useCallback(
+    (tokenId: string | null) => {
+      setChosenId(tokenId);
+      forget();
+    },
+    [forget],
+  );
+  const { stopPlacing } = creatures;
+  const setMode = useCallback(
+    (id: string) => {
+      setModeId(id);
+      stopPlacing();
+    },
+    [stopPlacing],
+  );
   const lastScene = useRef(scene);
   useEffect(() => {
     const last = lastScene.current;
@@ -122,25 +154,19 @@ function GmScreen({
     // Another one has taken its place on the map: a tool must not go on there.
     setMode("select");
     notify.info(t("gm.scenes.deleted", { name: last.name }));
-  }, [scene, state.scenes, notify, t]);
+  }, [scene, state.scenes, setMode, notify, t]);
   const campaignId = state.campaign.id;
   const openScene = useCallback(
     (sceneId: string) => {
       setMode("select");
       navigate({ page: "table", campaignId, sceneId });
     },
-    [campaignId],
+    [campaignId, setMode],
   );
   const { importing, importMap, fileNameOf, confirmGrid, closeImport, finishImport } = useMapImport(
     openScene,
     setMode,
   );
-  const tokens = useMemo(
-    () => (scene ? listSceneTokens(state, scene.id, positionsOf(pending)) : []),
-    [state, scene, pending],
-  );
-  const selected = tokens.find(({ id }) => id === chosenId);
-  const selectedId = selected?.id ?? null;
   const mode = TOOLS.find((tool) => tool.kind === "mode" && tool.id === modeId);
   const ActiveTool = mode?.kind === "mode" ? mode.Active : undefined;
   const isMovable = mode?.kind === "mode" && mode.movesTokens === true;
@@ -190,12 +216,13 @@ function GmScreen({
       select(tokenId);
       setMenu({ tokenId, at: at ?? view?.toClient(token.position) ?? [0, 0] });
     },
-    [tokens, view],
+    [tokens, view, select],
   );
 
   const gm = useMemo<Gm>(
     () => ({
       state,
+      getState: () => table.getSnapshot().content ?? state,
       scene,
       openScene,
       importMap,
@@ -213,6 +240,8 @@ function GmScreen({
       openTokenMenu,
       send,
       moveTokens,
+      removeToken,
+      creatures,
       moveSelected,
     }),
     [
@@ -225,12 +254,16 @@ function GmScreen({
       toolPanel,
       tokens,
       selectedId,
+      select,
       view,
       table,
       modeId,
+      setMode,
       openTokenMenu,
       send,
       moveTokens,
+      removeToken,
+      creatures,
       moveSelected,
     ],
   );
@@ -269,6 +302,17 @@ function GmScreen({
         if (selectedId !== null) openTokenMenu(selectedId);
       },
     },
+    ...TOKEN_ACTIONS.flatMap(({ keys, name, isFor, run }) =>
+      keys
+        ? {
+            keys,
+            name: name(t),
+            run: () => {
+              if (selected && isFor?.(selected) !== false) run(gm, selected);
+            },
+          }
+        : [],
+    ),
     // A tool with a panel needs it.
     ...(hasToolPanel ? [] : [{ keys: [PANEL_KEY], name: t("gm.panel"), run: togglePanel }]),
     ...TOOLS.flatMap((tool) =>
@@ -348,11 +392,13 @@ function GmScreen({
                   if (selectedId !== null) openTokenMenu(selectedId);
                 }}
               />
-              {ActiveTool && (
-                <LayerContext value="tool">
-                  <ActiveTool key={scene?.id} />
-                </LayerContext>
-              )}
+              <LayerContext value="tool">
+                {creatures.placing ? (
+                  <PlaceCreatures placing={creatures.placing} />
+                ) : (
+                  ActiveTool && <ActiveTool key={scene?.id} />
+                )}
+              </LayerContext>
               <SelectedToken />
             </SceneMap>
           ) : (
@@ -389,17 +435,25 @@ function GmScreen({
         )}
         <DropZone />
         {importing && <MapImport request={importing} onClose={closeImport} onDone={finishImport} />}
+        <CreatureDialogs />
         {menu && menuToken && (
           <Menu
             key={menu.tokenId}
             label={t("gm.tokens.menuOf", { name: menuToken.creature.name })}
             at={menu.at}
             onClose={() => setMenu(null)}
-            items={actionsOf(menuToken).map(({ name, run, isDangerous }) => ({
-              label: name(t),
-              onSelect: () => run(gm, menuToken),
-              ...(isDangerous && { isDangerous }),
-            }))}
+            items={actionsOf(menuToken).flatMap(({ name, run, choices, isDangerous }) =>
+              choices
+                ? choices(gm, menuToken, t).map(({ run: choose, ...choice }) => ({
+                    ...choice,
+                    onSelect: choose,
+                  }))
+                : {
+                    label: name(t),
+                    onSelect: () => run(gm, menuToken),
+                    ...(isDangerous && { isDangerous }),
+                  },
+            )}
           />
         )}
       </div>

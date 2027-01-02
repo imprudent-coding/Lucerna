@@ -11,6 +11,11 @@ const ARROWS: Partial<Record<string, string>> = {
 
 function ShortcutsPanel() {
   const { t } = useTranslation();
+  const named: Partial<Record<string, string>> = {
+    ...ARROWS,
+    Escape: t("gm.keys.escapeKey"),
+    Delete: t("gm.keys.deleteKey"),
+  };
   const shortcuts = useActiveShortcuts();
   return (
     <>
@@ -19,7 +24,7 @@ function ShortcutsPanel() {
         {shortcuts.map(({ keys: [key = ""], name }) => (
           <div key={key}>
             <dt>
-              <kbd>{ARROWS[key] ?? (key === "Escape" ? t("gm.keys.escapeKey") : key)}</kbd>
+              <kbd>{named[key] ?? key}</kbd>
             </dt>
             <dd>{name}</dd>
           </div>

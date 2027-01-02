@@ -90,6 +90,9 @@ expect "writing outside the volume" EROFS \
 in_container sh -c 'echo probe > /data/probe && rm /data/probe' || fail "/data is not writable"
 ok "/data is writable"
 
+# From the only place that has it, because the image has no sources.
+protocol=$(sed -n 's/^export const PROTOCOL_VERSION = \([0-9]*\);$/\1/p' packages/schema/src/handshake.ts)
+[ -n "$protocol" ] || fail "the version of the protocol was not found"
 expect "answer to the hello, after creating the administrator" welcome "$(in_container node -e '
   const headers = { Origin: "http://127.0.0.1:3000" };
   setTimeout(() => { console.log("no answer"); process.exit(); }, 10000);
@@ -100,10 +103,10 @@ expect "answer to the hello, after creating the administrator" welcome "$(in_con
     const Cookie = answer.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
     const socket = new WebSocket("ws://127.0.0.1:3000/ws", { headers: { ...headers, Cookie } });
     socket.onerror = () => { console.log("connection refused"); process.exit(); };
-    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 2 }));
+    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: Number(process.argv[1]) }));
     socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
   });
-')"
+' "$protocol")"
 
 # Beside the server, with the password from the standard input. The rest of the test signs in with it.
 echo "another for this test" | in_container node apps/server/dist/main.js reset-password Test ||

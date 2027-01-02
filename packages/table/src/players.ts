@@ -22,7 +22,7 @@ export function playersFileIds(view: PlayersView): Set<string> {
   if (view.stage === "frozen") return new Set();
   if (view.stage === "curtain") return new Set(view.imageId === undefined ? [] : [view.imageId]);
   const { scene, creatures } = view;
-  const ids = new Set(creatures.map(({ imageId }) => imageId));
+  const ids = new Set(creatures.flatMap(({ imageId }) => imageId ?? []));
   if (scene) ids.add(scene.image.fileId);
   for (const effect of scene?.effects ?? []) {
     if (effect.type === "animation" && effect.source.type === "video")

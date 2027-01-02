@@ -375,6 +375,17 @@ describe("creature", () => {
   });
 });
 
+test("a creature stored before it had a size takes one square, and a picture is optional", () => {
+  const old = { ...valid.monster, size: undefined };
+  const appearances = [{ id: "a1", name: "Spring" }];
+  const ids = { defaultAppearanceId: "a1", activeAppearanceId: "a1" };
+  expect(parseEntity(creatureSchema, { ...old, ...ids, appearances })).toMatchObject({
+    ok: true,
+    entity: { size: 1, appearances },
+  });
+  expect(parseEntity(creatureSchema, { ...old, size: 0 }).ok).toBe(false);
+});
+
 describe("monster template", () => {
   rejects(monsterTemplateSchema, valid.template, [
     [

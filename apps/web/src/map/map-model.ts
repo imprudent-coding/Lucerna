@@ -4,6 +4,10 @@ import type { ImageSource, MapModel, MapToken } from "../rendering/map-view.ts";
 
 type FindImage = (fileId: string) => ImageSource | undefined;
 
+/** Null for the initials. */
+const pictureOf = (fileId: string | undefined, findImage: FindImage): ImageSource | null =>
+  (fileId === undefined ? undefined : findImage(fileId)) ?? null;
+
 const COLORS = { character: "#e9b45c", monster: "#ef8fa9" } as const;
 
 /** A token of a scene with what the GM needs of its creature. */
@@ -57,11 +61,10 @@ export function toGmMapModel(
       id,
       position,
       size,
-      image:
-        findImage(
-          creature.appearances.find((look) => look.id === creature.activeAppearanceId)?.imageId ??
-            "",
-        ) ?? null,
+      image: pictureOf(
+        creature.appearances.find((look) => look.id === creature.activeAppearanceId)?.imageId,
+        findImage,
+      ),
       name: creature.name,
       color: COLORS[creature.kind],
       isDraggable: isMovable,
@@ -92,7 +95,7 @@ export function toPlayersMapModel(
         id,
         position,
         size,
-        image: findImage(creature.imageId) ?? null,
+        image: pictureOf(creature.imageId, findImage),
         name: creature.name,
         color: COLORS[creature.kind],
         isDraggable: false,

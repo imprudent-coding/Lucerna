@@ -140,7 +140,8 @@ const creatureViewFields = {
   id: idSchema,
   name: nameSchema,
   /** Image of the active appearance. */
-  imageId: idSchema,
+  /** That of the active appearance. Without one, the initials of the name are shown. */
+  imageId: idSchema.optional(),
   markers: z.array(markerViewSchema),
 };
 
