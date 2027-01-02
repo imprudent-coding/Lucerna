@@ -38,8 +38,26 @@ how to run one of them alone. Other commands:
 | `pnpm --filter @lucerna/engine bench`     | Time the light and vision engine             |
 | `pnpm --filter @lucerna/web measure:demo` | Time the demo page in a browser              |
 
-`measure:demo` needs Playwright, which is not a dependency of the repository: see the top of
+`measure:demo` looks for a Playwright installed outside the repository: see the top of
 [the script](apps/web/scripts/measure-demo.ts).
+
+### Browser test
+
+`pnpm test:browser` builds everything, then uses the GM screen and the players' screen in Chromium, with
+the real server and an empty data folder. It never downloads the browser: install it once with
+`pnpm exec playwright install --only-shell chromium`.
+
+To run it again without building, or to see what happens:
+
+```sh
+pnpm exec playwright test --config tests/browser --headed
+```
+
+When it fails, the screenshots and the trace are in `node_modules/.browser-test`, and in CI in the
+`browser-test` artifact of the run. Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
+
+Each phase adds its own `phase-N.spec.ts` in `tests/browser`, made of the functions in `steps.ts` and
+`drawing.ts`. See [note 0023](docs/decisions/0023-browser-test.md).
 
 ## Layout
 
@@ -52,6 +70,7 @@ how to run one of them alone. Other commands:
 | `packages/table`    | Commands applied to the state of a table, and the players' view of it   |
 | `skills/map-import` | Map detection skill, not written yet                                    |
 | `eslint`, `tests`   | Local lint rules and their tests                                        |
+| `tests/browser`     | Test of both screens in a real browser                                  |
 | `docs`              | [Specification](docs/SPEC.md) and [decisions](docs/decisions/README.md) |
 
 ## How to

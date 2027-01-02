@@ -70,6 +70,33 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm build
 
+  browser:
+    name: Browser test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - id: playwright
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+      # It does nothing if the browser came from the cache.
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm test:browser
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-test
+          path: node_modules/.browser-test
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+
   image:
     name: Docker image
     runs-on: ubuntu-24.04

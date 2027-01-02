@@ -10,9 +10,10 @@ layout and how-to steps are in [CONTRIBUTING.md](CONTRIBUTING.md). The plan for 
 Node 22.18 or newer and pnpm, at the version pinned in `package.json`.
 
 - `pnpm install --frozen-lockfile`
-- `pnpm check`: everything CI runs except the secret scan and the Docker image. It is made of `typecheck`, `lint`,
+- `pnpm check`: everything CI runs except the secret scan, the Docker image and the browser test. It is made of `typecheck`, `lint`,
   `format:check`, `i18n:check`, `test` and `build`, which also run alone.
 - `pnpm test packages/engine`: only the tests under that path.
+- `pnpm test:browser`: build, then use both screens in a real browser. See CONTRIBUTING.md.
 - `pnpm test:image`: build the Docker image and check it. Needs Docker.
 - `pnpm format`: fix the formatting.
 - `pnpm --filter @lucerna/web dev`, `pnpm --filter @lucerna/server dev`
