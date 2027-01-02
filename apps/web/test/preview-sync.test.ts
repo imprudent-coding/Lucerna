@@ -246,6 +246,28 @@ test("a players' screen that closes and opens again finds the table as it is", a
   expect(second.positions()).toContainEqual([105, 35]);
 });
 
+test("a players' screen that opens while it is frozen shows the moment before, and nothing since", async () => {
+  const gm = await openGm();
+  const first = openPlayers();
+  await first.isConnected();
+  valueOf(await gm.table.send(move(105)));
+  await vi.waitFor(() => expect(first.positions()).toContainEqual([105, 35]));
+  valueOf(await gm.table.send({ type: "set_vision_mode", visionMode: "frozen" }));
+  valueOf(await gm.table.send(move(175)));
+  const second = openPlayers();
+  await vi.waitFor(() => expect(second.table.getSnapshot().content?.stage).toBe("frozen"));
+  const [before = "", now = ""] = second.tab.received
+    .map(({ text }) => text)
+    .filter((text) => text.includes("stage"))
+    .slice(-2);
+  expect(before).toContain("[105,35]");
+  expect(now).toContain("frozen");
+  for (const { tab } of [first, second]) {
+    expect(tab.received.some(({ text }) => text.includes("[175,35]"))).toBe(false);
+  }
+  expect(second.table.imageSource("sample-inn-1")).toBe(PICTURE);
+});
+
 test("two GM screens share one campaign, and the second goes on when the first closes", async () => {
   const first = await openGm();
   const second = await openGm();

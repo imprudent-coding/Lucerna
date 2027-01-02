@@ -94,6 +94,26 @@ test("the players' table has nothing private, and is silent about private change
   expect(listener).toHaveBeenCalledOnce();
 });
 
+test("a players' table opened while it is frozen has the view before, and then only that it is frozen", async () => {
+  const { backend } = await setUp();
+  const gm = backend.openGmTable("sample");
+  await open(gm);
+  valueOf(await gm.send(MOVE));
+  valueOf(await gm.send({ type: "set_vision_mode", visionMode: "frozen" }));
+  valueOf(await gm.send({ ...MOVE, position: [175, 105] }));
+
+  const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
+  const seen: (string | undefined)[] = [];
+  players.subscribe(() => seen.push(JSON.stringify(players.getSnapshot().content)));
+  await vi.waitFor(() => expect(players.getSnapshot().content?.stage).toBe("frozen"));
+  expect(seen).toHaveLength(2);
+  expect(seen[0]).toContain("[105,105]");
+  expect(seen.join()).not.toContain("[175,105]");
+  expect(players.imageSource("sample-map")).toBeInstanceOf(Blob);
+  valueOf(await gm.send({ type: "set_vision_mode", visionMode: "party" }));
+  expect(seen[2]).toContain("[175,105]");
+});
+
 test("a wrong key or the campaign of another GM closes the table", async () => {
   const { backend } = await setUp((data) => {
     for (const { campaign } of data.tables) campaign.ownerId = "someone";

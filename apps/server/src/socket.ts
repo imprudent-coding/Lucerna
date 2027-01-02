@@ -282,7 +282,7 @@ function talk(
     finish();
     socket.close(code);
   };
-  const sendText = (text: string) => {
+  const sendText = (text: string, done?: () => void) => {
     if (isOver) return;
     // One whole state can be larger than the limit, and takes time on a slow line.
     if (socket.bufferedAmount > limits.maxBufferedBytes + largest) {
@@ -291,16 +291,19 @@ function talk(
       return socket.terminate();
     }
     largest = Math.max(largest, Buffer.byteLength(text));
-    socket.send(text, flushViews);
+    socket.send(text, done);
   };
-  /** The views for a players' screen whose line is still busy with what was sent before. */
+  /** The views for a players' screen whose line is still busy with the one before. */
   let views: string[] = [];
+  let isSendingView = false;
   const flushViews = () => {
-    while (!isOver && socket.bufferedAmount === 0) {
-      const text = views.shift();
-      if (text === undefined) return;
-      sendText(text);
-    }
+    const text = isSendingView ? undefined : views.shift();
+    if (text === undefined) return;
+    isSendingView = true;
+    sendText(text, () => {
+      isSendingView = false;
+      flushViews();
+    });
   };
   const sendView: Screen["send"] = (text, replaces = false) => {
     views = replaces ? [text] : [...views, text];
@@ -312,7 +315,7 @@ function talk(
     send({ type: "error", error });
     close(code);
   };
-  const screen: Screen = { send: sendText, close };
+  const screen: Screen = { send: (text) => sendText(text), close };
 
   const onHello = (input: unknown) => {
     const result = parseHello(input);
