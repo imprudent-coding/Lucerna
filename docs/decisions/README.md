@@ -51,5 +51,7 @@ One note for each relevant choice: context, decision, consequences.
   several legs.
 - [0030: Vision of the players](0030-vision-of-the-players.md): when a token is in sight, the places explored, the
   frozen screen and the fog on another image.
+- [0031: Light and fog on the players' screen](0031-light-and-fog-on-the-players-screen.md): how no frame shows what is not allowed, the
+  looks of what is seen and explored, and when the sight follows a token.
 - [0032: Combat panel](0032-combat-panel.md): where another task adds to it, a moved turn, the news kept by the
   window, and the turn order of the players beside the map.

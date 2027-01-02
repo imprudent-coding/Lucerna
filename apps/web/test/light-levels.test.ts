@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { paleColor } from "../src/rendering/pixi-light-layer.ts";
-import { DARKNESS, DIMNESS } from "../src/rendering/pixi-map-light.ts";
+import { DARKNESS, DIMNESS } from "../src/rendering/map-shade.ts";
 
 const brightness = ([red = 0, green = 0, blue = 0]: readonly number[]) =>
   0.299 * red + 0.587 * green + 0.114 * blue;

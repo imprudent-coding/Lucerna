@@ -201,7 +201,7 @@ test.each<[BackendError, RegExp]>([
   expect(document.title).toBe(TITLE);
 });
 
-test("a map that fails does not hide the one before it, and the console stays empty", async () => {
+test("the page says that another map is loading or fails, and the console stays empty", async () => {
   const logs = (["error", "warn", "log"] as const).map((name) => vi.spyOn(console, name));
   vi.mocked(createMapView).mockImplementationOnce((_, given) => {
     options = given;
@@ -213,8 +213,10 @@ test("a map that fails does not hide the one before it, and the console stays em
   expect(text()).toBe("The image of the map cannot be loaded.");
   act(() => options?.onImageShown?.());
   expect(text()).toBe("");
+  act(() => options?.onImageLoading?.());
+  expect(text()).toBe("Loading the map…");
   act(() => options?.onImageError?.(new Error("HTTP 503")));
-  expect(text()).toBe("");
+  expect(text()).toBe("The image of the map cannot be loaded.");
   for (const log of logs) expect(log).not.toHaveBeenCalled();
 });
 
@@ -378,6 +380,7 @@ test.each([1, 2, 3, 4])(
       const drawn = session.visionMode === "everything" ? visible : visible.filter(isInSight);
       expect(model?.tokens.map(({ id }) => id)).toEqual(drawn.map(({ id }) => id));
       expect(model?.framing).toEqual(session.framing ?? null);
+      expect(model?.fog === null).toBe(session.visionMode === "everything");
       const shownIds = new Set(visible.map(({ creatureId }) => creatureId));
       const sent = JSON.stringify(model) + (received.at(-1) ?? "");
       for (const creature of creatures) {
@@ -401,7 +404,7 @@ test.each([1, 2, 3, 4])(
   30_000,
 );
 
-test("the players' map has no light and nothing of the scene that it comes from", async () => {
+test("the players' map always says what to cover, and has nothing else of the scene that it comes from", async () => {
   await open(
     makeBackend((state) => {
       for (const scene of state.scenes) scene.ambientLight = "night";
@@ -410,6 +413,9 @@ test("the players' map has no light and nothing of the scene that it comes from"
   );
   expect(models.length).toBeGreaterThan(0);
   for (const model of models) {
-    expect(Object.keys(model).sort()).toEqual(["framing", "grid", "image", "tokens"]);
+    expect(Object.keys(model).sort()).toEqual(["fog", "framing", "grid", "image", "light", "tokens"]); // prettier-ignore
+    expect(model.fog).toBeTruthy();
+    expect(Object.keys(model.fog ?? {}).sort()).toEqual(["basis", "cells", "views"]);
+    expect(Object.keys(model.light ?? {}).sort()).toEqual(["indoor", "lights", "outdoors"]);
   }
 });
