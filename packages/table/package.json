@@ -9,6 +9,7 @@
     "typecheck": "tsc -p . && tsc -p test"
   },
   "dependencies": {
+    "@lucerna/engine": "workspace:*",
     "@lucerna/schema": "workspace:*"
   },
   "devDependencies": {

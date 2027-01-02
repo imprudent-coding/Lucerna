@@ -199,6 +199,23 @@ test("20 quick moves while another window edits leave both as the database", asy
   for (const { revision, state } of [first, second]) expect({ revision, state }).toEqual(stored);
 });
 
+test("two windows that place the same creature at once make one token", async () => {
+  const { port, database, cookie, ada } = await startWithTables();
+  const windows = [await openGm(port, cookie), await openGm(port, cookie)];
+  const place = (creatureId: string) => ({ creatureId, position: [9, 9], size: 1, hidden: true });
+  const answers = await Promise.all([
+    windows[0]?.run("place_tokens", { sceneId: "s2", tokens: [place("guard")] }),
+    windows[1]?.run("place_tokens", { sceneId: "s2", tokens: [place("boss"), place("guard")] }),
+  ]);
+  expect(answers.filter((answer) => answer?.type === "accepted")).toHaveLength(1);
+  expect(answers.find((answer) => answer?.type !== "accepted")).toMatchObject(
+    rejected("already_placed", { creatureId: "guard" }),
+  );
+  const { tokens } = loadTableState(database, ada).state;
+  const guards = tokens.filter((token) => token.sceneId === "s2" && token.creatureId === "guard");
+  expect(guards).toHaveLength(1);
+});
+
 test("a window that asks for the state receives it, and only that one", async () => {
   const { port, cookie } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
@@ -217,8 +234,11 @@ test("the largest commands fit in a message", async () => {
   const long = "龍".repeat(20_000);
   const notes = { creatureId: "hero", changes: { gmNotes: long } };
   expect(await gm.run("edit_creature", notes)).toMatchObject({ type: "accepted" });
-  const tokens = Array.from({ length: 500 }, () => ({
-    creatureId: "hero",
+  for (let group = 0; group < 5; group++) {
+    await gm.run("create_monsters_from_template", { templateId: "mt1", count: 100 });
+  }
+  const tokens = gm.state.creatures.slice(-500).map(({ id }) => ({
+    creatureId: id,
     position: [123.45678901234567, 234.56789012345678],
     size: 1.3333333333333333,
     hidden: false,
@@ -227,6 +247,8 @@ test("the largest commands fit in a message", async () => {
   expect(placed).toMatchObject({ type: "accepted" });
   const moves = gm.state.tokens.slice(-500).map(({ id }) => ({ tokenId: id, position: [1.2345678901234567, 2.345678901234567] })); // prettier-ignore
   expect(await gm.run("move_tokens", { moves })).toMatchObject({ type: "accepted" });
+  const tokenIds = moves.map(({ tokenId }) => tokenId);
+  expect(await gm.run("set_tokens_hidden", { tokenIds, hidden: true })).toMatchObject({ type: "accepted" }); // prettier-ignore
 });
 
 // Failures
@@ -432,6 +454,7 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   show_scene: [bobScene, missing("scene", "bob-s1")],
   move_token: [{ tokenId: "bob-t-hero", position: [1, 1] }, missing("token", "bob-t-hero")],
   set_token_hidden: [{ tokenId: "bob-t-hero", hidden: true }, missing("token", "bob-t-hero")],
+  set_tokens_hidden: [{ tokenIds: ["t-hero", "bob-t-hero"], hidden: true }, missing("token", "bob-t-hero")], // prettier-ignore
   set_door_state: [{ ...bobScene, openingId: "door", state: "open" }, missing("scene", "bob-s1")],
   reveal_secret_door: [{ ...bobScene, openingId: "door" }, missing("scene", "bob-s1")],
   set_ambient_light: [{ ...bobScene, ambientLight: "day" }, missing("scene", "bob-s1")],
@@ -514,12 +537,16 @@ test("what the players do not see sends them nothing, and the rest one view", as
     ["duplicate_creature", { creatureId: "boss" }],
     ["create_monsters_from_template", { templateId: "mt1", count: 3 }],
     ["delete_monster_template", { templateId: "mt1" }],
+    ["remove_token", { tokenId: "t-boss" }],
     ["place_tokens", { sceneId: "s1", tokens: [{ creatureId: "boss", position: [1, 1], size: 1, hidden: true }] }], // prettier-ignore
     ["delete_scene", { sceneId: "s3" }],
   ];
   for (const [type, fields] of hidden) expect(await isSent(type, fields), type).toBe(0);
   const copy = gm.state.creatures.find(({ name }) => name === "Other 2");
   expect(await isSent("delete_creature", { creatureId: copy?.id })).toBe(0);
+  const together = { tokenIds: ["t-hero", "t-guard"] };
+  expect(await isSent("set_tokens_hidden", { ...together, hidden: true })).toBe(1);
+  expect(await isSent("set_tokens_hidden", { ...together, hidden: false })).toBe(1);
   // It was its turn, which goes to someone that the players see.
   expect(await isSent("delete_creature", { creatureId: "boss" })).toBe(1);
   expect(await isSent("move_token", { tokenId: "t-hero", position: [9, 9] })).toBe(1);

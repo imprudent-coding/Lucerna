@@ -42,6 +42,8 @@ interface Notify {
    */
   info: (text: string, topic?: string, action?: NotificationAction) => void;
   error: (error: BackendError) => void;
+  /** Takes away the one on a topic, when it is no longer true. */
+  withdraw: (topic: string) => void;
   /** Takes away all of them. */
   clear: () => void;
 }
@@ -102,6 +104,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       info: (text: string, topic?: string, action?: NotificationAction) =>
         add("info", text, topic, action),
       error: (error: BackendError) => add("error", errorText(error)),
+      withdraw: (topic: string) =>
+        setShown((current) => current.filter((other) => other.topic !== topic)),
       clear: () => setShown([]),
     }),
     [add, errorText],

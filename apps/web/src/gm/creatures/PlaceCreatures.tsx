@@ -119,7 +119,7 @@ export function PlaceCreatures({ placing: { creatureIds, isDragged } }: { placin
     <>
       <MapOverlay shapes={shapes} layer="above" />
       <div className="placing">
-        <div role="status">
+        <div role="status" className="placing-text">
           <p>
             <strong>
               {creatures.length === 1

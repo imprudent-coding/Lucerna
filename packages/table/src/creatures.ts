@@ -8,11 +8,13 @@ import {
   type MonsterTemplate,
   type Session,
   type TableState,
+  type Token,
 } from "@lucerna/schema";
 import { findImage, idMaker, type CommandContext } from "./context.ts";
 import type { CommandOf } from "./handlers.ts";
 import { nameOfCopy, nextNames } from "./names.ts";
 import { findById, findInCampaign } from "./refusal.ts";
+import { resizeToken } from "./tokens.ts";
 
 export const findCreature = (state: TableState, id: string) =>
   findInCampaign(state, state.creatures, "creature", id);
@@ -93,9 +95,12 @@ export function editCreature(
       : state.tokens.filter(
           (token) => token.creatureId === creatureId && token.size === creature.size,
         );
+  const sceneOf = ({ sceneId }: Token) => state.scenes.find(({ id }) => id === sceneId);
   return {
     creatures: [{ ...creature, ...fields, hitPoints }],
-    ...(resized.length > 0 && { tokens: resized.map((token) => ({ ...token, size })) }),
+    ...(resized.length > 0 && {
+      tokens: resized.map((token) => resizeToken(token, size, creature, sceneOf(token))),
+    }),
   };
 }
 

@@ -3,3 +3,4 @@ export { applyChanges } from "./apply-changes.ts";
 export type { CommandContext } from "./context.ts";
 export { playersFileIds, playersView } from "./players.ts";
 export { sortScenes } from "./scenes.ts";
+export { resizeToken } from "./tokens.ts";

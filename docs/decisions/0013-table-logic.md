@@ -9,8 +9,8 @@ messages, and note 0012 how the server saves what changed. What a command does w
 
 ### Where it lives
 
-`packages/table` applies a command to the state of a table. It depends on `@lucerna/schema` only, and has
-no clock, randomness, DOM or Node. `packages/schema` keeps the shape of the data and of the messages, and
+`packages/table` applies a command to the state of a table. It depends on `@lucerna/schema` and, for
+the grid, on `@lucerna/engine`. It has no clock, randomness, DOM or Node. `packages/schema` keeps the shape of the data and of the messages, and
 `toPlayersView`. It is not in `packages/engine`, which is geometry and does not bring zod with it.
 
 ### The state

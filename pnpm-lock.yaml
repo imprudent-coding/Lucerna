@@ -345,6 +345,9 @@ importers:
 
   packages/table:
     dependencies:
+      '@lucerna/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@lucerna/schema':
         specifier: workspace:*
         version: link:../schema

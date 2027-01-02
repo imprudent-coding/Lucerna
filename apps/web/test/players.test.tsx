@@ -297,8 +297,8 @@ test.each([1, 2, 3, 4])(
     const types = commandSchema.options.map(({ shape }) => shape.type.value);
     let compared = 0;
 
-    for (let step = 0; step < 200; step++) {
-      if (step === 100) {
+    for (let step = 0; step < 400; step++) {
+      if (step === 200) {
         page.unmount();
         page = await open(backend);
       }

@@ -113,7 +113,7 @@ function GmScreen({
     [table, notify],
   );
   const { pending, moveTokens } = useTokenMoves(send);
-  const removeToken = useTokenRemoval(state.tokens, send);
+  const removeToken = useTokenRemoval(state, send);
 
   const scene =
     state.scenes.find(({ id }) => id === chosenSceneId) ??

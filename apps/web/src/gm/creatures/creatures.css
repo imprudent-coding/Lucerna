@@ -251,6 +251,12 @@
   margin: 0;
 }
 
+/* A long name must not push the button out. */
+.placing-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .placing-note {
   color: var(--muted);
   font-size: 0.875rem;
