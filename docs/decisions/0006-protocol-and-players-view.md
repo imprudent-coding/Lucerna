@@ -127,8 +127,8 @@ The server must:
 
 Known limits:
 
-- Tokens that are not hidden are sent even where the party does not see them, like the map image. The
-  browser covers them. Both must be reviewed when players use their own devices.
+- The map image is sent whole, and the browser covers it. It must be reviewed when players use their own devices.
+  Since note 0027, tokens are sent only where the vision mode shows them.
 - In some cases a secret door remains a separate piece of wall, exactly as a wall drawn there. It is not
   marked in any way, but a short piece as long as a door can raise a suspicion:
   - off any wall, or standing out of the end of one at an angle;
