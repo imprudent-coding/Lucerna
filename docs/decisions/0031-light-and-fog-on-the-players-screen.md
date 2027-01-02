@@ -29,6 +29,7 @@ says that something **can** be seen: a texture that the browser emptied shows bl
 | Explored                                           | About 0.24, almost without color and blue                               |
 | Everything else                                    | Black, as the page around the map                                       |
 
+Explored places never go below 0.15 of their own brightness, or those of a very dark map could not be told from black.
 Explored is blue because on a dark floor its brightness alone is too close to the dimmed gray of darkvision. In the mode `everything` darkness is
 the shade of the GM's map.
 
@@ -68,5 +69,5 @@ at most 5 levels of 255 where black was expected, beside a wall.
 - Without characters on the scene shown, every mode but `everything` is black.
 - `prepareObstacles` runs twice when a door changes, once for the light and once for the sight.
 - The players see the half of a wall that faces them, as in note 0008.
-- While a map loads, the old one stays with its last fog, as note 0022 says of its tokens.
+- While a map loads the screen is black (note 0022): the newest view says nothing about what was there before.
 - A view with fog takes one more texture as large as the canvas, with the memory of its smooth borders.

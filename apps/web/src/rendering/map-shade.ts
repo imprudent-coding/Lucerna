@@ -9,6 +9,8 @@ const PARTY = 0.5;
 /** Places explored that nobody sees now: almost without color, and cold. */
 const EXPLORED = [0.18, 0.24, 0.37] as const;
 const EXPLORED_COLOR = 0.25;
+/** Explored places of a dark map still have to be told from black. */
+const EXPLORED_FLOOR = 0.15;
 
 /** How a view is written in its channel of the texture of the sight: a little less than half is sight alone. */
 export const SIGHT_LEVEL = 127 / 255;
@@ -62,6 +64,6 @@ vec3 shade(vec3 image, vec2 screen) {
   vec2 views = texture(uSight, screen).rg;
   vec2 cells = cellsAt(screen);
   vec4 seen = max(see(image, light, views.r), see(image, light, views.g) * vec4(vec3(${PARTY}), 1.0));
-  vec3 explored = mix(vec3(gray(image)), image, ${EXPLORED_COLOR}) * EXPLORED * cells.x;
+  vec3 explored = mix(mix(vec3(gray(image)), image, ${EXPLORED_COLOR}), vec3(1.0), ${EXPLORED_FLOOR}) * EXPLORED * cells.x;
   return (seen.rgb + explored * (1.0 - seen.a)) * cells.y;
 }`;
