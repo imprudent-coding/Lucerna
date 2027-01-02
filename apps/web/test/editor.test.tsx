@@ -99,6 +99,12 @@ async function openEditor(walls: Point[][] = [], given: Scene["openings"] = []) 
 const keys = { shiftKey: false, altKey: false, ctrlKey: false };
 const click = (position: Point, held: Partial<typeof keys> = {}, pointerType = "mouse") =>
   act(() => options?.onClick?.({ tokenId: null, square: null, position, source: Object.assign(new MouseEvent("click", held), { pointerType }) })); // prettier-ignore
+/** A click that does not make a double click with the last one. */
+const clickLater = (position: Point) => {
+  const source = Object.assign(new MouseEvent("click"), { pointerType: "mouse" });
+  Object.defineProperty(source, "timeStamp", { value: source.timeStamp + 600 });
+  act(() => options?.onClick?.({ tokenId: null, square: null, position, source }));
+};
 const dragEvent = (phase: MapDragEvent["phase"], start: Point, position: Point, held = {}) =>
   options?.onDrag?.({ phase, start, position, pointerType: "mouse", ...keys, ...held });
 /** All at once, before React can render between the events. */
@@ -443,7 +449,11 @@ test("in play a click on a door opens it, unless a token is over it", async () =
   click([175, 76]);
   await waitFor(() => expect(openings()?.[0]).toMatchObject({ state: "open" }));
   expect(selected()).toHaveLength(1);
-  click([175, 76]);
+  // The second click of a double click, and then one that comes later.
+  click([176, 76]);
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(openings()?.[0]).toMatchObject({ state: "open" });
+  clickLater([175, 76]);
   await waitFor(() => expect(openings()?.[0]).toMatchObject({ state: "closed" }));
   expect(openings()?.[1]).toEqual(windowAt("w", 280));
 });
@@ -491,4 +501,23 @@ test("a door that the server refuses to open goes back, and the editor undoes on
   await waitFor(() => expect(openings()).toMatchObject([{ state: "open" }]));
   await user.keyboard("d{Control>}z{/Control}");
   await waitFor(() => expect(openings()).toMatchObject([{ state: "closed" }]));
+});
+
+test("undo and redo say which door changed and how it is now", async () => {
+  const { user, openings } = await openEditor([WALL], [doorAt("a", 140), secretAt("s", 280)]);
+  const status = () => document.querySelector(".editor-status [role=status]")?.textContent;
+  await user.keyboard("v");
+  click([175, 70]);
+  await waitFor(() => expect(openings()?.[0]).toMatchObject({ state: "open" }));
+  await user.keyboard("d{Control>}z{/Control}");
+  expect(status()).toMatch(/^Undone\. Now: Closed door, 1 square\. From 2 across/);
+  await user.keyboard("{Control>}y{/Control}");
+  expect(status()).toMatch(/^Done again\. Now: Open door/);
+  await user.keyboard("v");
+  click([315, 70]);
+  await user.click(screen.getByRole("menuitem", { name: "Reveal to the players" }));
+  await user.keyboard("d{Control>}z{/Control}");
+  expect(status()).toMatch(/^Undone\. Now: Secret door/);
+  await user.keyboard("k{Control>}z{/Control}");
+  expect(status()).toBe("Undone. Now: Light outdoors: Day");
 });

@@ -56,7 +56,7 @@ where a click on an empty place puts one. So what was just put can be moved, res
 - What is typed, or tried in the color chooser of the browser, is a preview. It is one step when the field is left.
 - The presets have the radii of the 2014 rules. The "magic light" is that of the cantrip.
 
-**Zones.** They are drawn corner by corner as with the pen, as a rectangle with a drag, or from the walls of a room.
+**Zones.** They are drawn corner by corner as with the pen (`use-outline.ts` is of both), as a rectangle with a drag, or from the walls of a room.
 
 - A side that crosses another is refused before it is put, and a corner that would do it goes back. What cannot be closed stays there
   to be corrected.
@@ -78,13 +78,14 @@ as losing 60 of them would be worse than one undo. So does changing tool.
 
 **In play** the walls stay visible to the GM, thin and under the tokens. `Doors.tsx` opens and closes a door with a click,
 with the selection tool only. It is hit within 12 pixels, 22 with a finger, or 0.15 squares if that is more, on its leaf too. A
-token over it wins, a drag does nothing, and Shift is left to the selection. What was selected stays so. A secret door opens a
+token over it wins, a drag does nothing, and Shift is left to the selection. What was selected stays so. The second
+click of a double click does nothing, or the players would see the room behind for a moment. A secret door opens a
 menu with "Reveal to the players". O goes through the doors, and Enter uses the chosen one until something else is selected.
 
 **Doors opened in play enter the undo list of the editor.** They are edits like the others, with `edit_scene`: shown at once,
 put back if refused, and recognized after a lost connection. Outside the list, undoing the insertion of a door opened since
 would be refused (note 0024). So undo in the editor first takes back the doors opened after the last edit, and a door opened in
-play empties what could be redone. In play there is no undo: another click does the same. If two windows use the same door
+play empties what could be redone. Undo and redo say the new state of the doors and of the light outdoors, as the players see them. In play there is no undo: another click does the same. If two windows use the same door
 at the same moment the second is refused, and the door stays as the first left it, not changed twice.
 
 **Keyboard.** The arrows move a cursor, by squares or finer with Shift. Enter is the click; on a corner, or on a wall
@@ -106,7 +107,6 @@ No message is sent during a drag. The frames take 60 to 85 ms there, spent by th
 
 ## Consequences
 
-- The tool of the zones repeats a part of the pen: where a click ends, and the corners taken back. They should share it.
 - Daylight does not enter a zone from its windows. The GM puts a light there, as the panel says.
 - Some systems use Alt with the mouse to move windows: there, N switches snapping.
 - A drag from an empty place draws a rectangle, so the map moves with the space bar, the middle button or two fingers.

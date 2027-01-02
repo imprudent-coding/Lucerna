@@ -313,3 +313,24 @@ test("lights and zones with the keyboard only", async () => {
   for (let count = 0; count < 4; count++) await undo();
   await expectScene({ lights: [], zones: [] });
 });
+
+test("a zone ends where the last click was, or on its first corner, and not near them", async () => {
+  const { user, current, expectScene } = await openEditor();
+  await user.keyboard("6");
+  // The corners are 13 pixels apart at the start, and the last one snapped away from its click.
+  const clicks: Point[] = [[100, 100], [113, 100], [200, 100], [205, 205]]; // prettier-ignore
+  for (const point of clicks) click(point);
+  click([196, 222]);
+  expect(current().zones).toEqual([]);
+  click([198, 225]);
+  await waitFor(() => expect(current().zones).toHaveLength(1));
+  expect(current().zones[0]?.polygon).toHaveLength(5);
+  for (const point of [
+    [420, 420],
+    [560, 420],
+    [560, 560],
+    [424, 423],
+  ] as Point[])
+    click(point);
+  await expectScene({ zones: [{}, { polygon: [[420, 420], [560, 420], [560, 560]] }] }); // prettier-ignore
+});

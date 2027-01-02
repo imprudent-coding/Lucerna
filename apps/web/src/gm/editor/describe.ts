@@ -1,6 +1,6 @@
 import { distance, type Point } from "@lucerna/engine";
 import type { Light, Opening, Scene, Wall, Zone } from "@lucerna/schema";
-import type { Snapped } from "@lucerna/table";
+import type { SceneEdit, Snapped } from "@lucerna/table";
 import type { TFunction } from "i18next";
 import { lengthOf } from "./find.ts";
 
@@ -90,4 +90,30 @@ export function countElements(
   ] as const;
   const parts = counts.flatMap(({ key, count }) => (count > 0 ? t(key, { count }) : []));
   return parts.length > 0 ? parts.join(", ") : t("gm.editor.select.nothing");
+}
+
+/**
+ * What an edit changes of what the players can see without any other sign: the doors that it opens, closes,
+ * reveals or hides, and the light outdoors. `scene` is as it was before. Empty if there is nothing.
+ */
+export function describeSeen(t: TFunction, { put, ambientLight }: SceneEdit, scene: Scene): string {
+  const before = new Map(scene.openings.map((opening) => [opening.id, opening]));
+  const changed = put.flatMap(({ kind, element }) => {
+    const last = kind === "opening" && before.get(element.id);
+    return last && nameOfOpening(t, last) !== nameOfOpening(t, element) ? [element] : [];
+  });
+  const counts = new Map<string, number>();
+  for (const opening of changed) {
+    const name = nameOfOpening(t, opening);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const [only] = changed;
+  const parts =
+    only && changed.length === 1
+      ? [describeOpening(t, only, scene)]
+      : [...counts].map(([name, count]) => t("gm.openings.several", { name, count }));
+  if (ambientLight) {
+    parts.push(t("gm.ambientLight.choose", { name: t(`gm.ambientLight.${ambientLight.after}`) }));
+  }
+  return parts.join(". ");
 }

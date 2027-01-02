@@ -1,6 +1,5 @@
 import { crossesItself, distance } from "@lucerna/engine";
 import type { Point, Scene } from "@lucerna/schema";
-import type { Snapped } from "@lucerna/table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../../components/buttons.tsx";
@@ -14,7 +13,6 @@ import { useMapCursor } from "../../../map-events.ts";
 import { MapOverlay } from "../../../MapOverlay.tsx";
 import { rectBetween } from "../../../selection.ts";
 import { useShortcuts } from "../../../shortcuts.ts";
-import { aim } from "../../aim.ts";
 import { describeAim, describeLength, describePoint } from "../../describe.ts";
 import { useEditor, useToolHistory } from "../../editor-context.ts";
 import { refusalSign, snapSign } from "../../elements.ts";
@@ -23,6 +21,7 @@ import { newId } from "../../new-id.ts";
 import { roomsOf } from "../../rooms.ts";
 import type { EditorTool } from "../../tools.ts";
 import { useLive } from "../../use-live.ts";
+import { useOutline } from "../../use-outline.ts";
 import { usePointer, type Aimed } from "../../use-pointer.ts";
 import { addZone, isSameOutline, outlinesOf, sideCrosses, zoneProblem } from "../../zones.ts";
 
@@ -30,21 +29,11 @@ const WAYS = ["draw", "room"] as const;
 type Way = (typeof WAYS)[number];
 type Problem = "crosses" | "flat" | "noRoom" | "alreadyZone";
 
-/** As with the pen: a click this near to the first or the last corner ends, in pixels of the page. */
-const ON_CORNER = { usual: 5, touch: 18 };
-/** In squares. */
-const MAX_ON_CORNER = 0.5;
 const SAME = 1e-6;
 const COLOR = "#ffb020";
 const EDGE = "#15120f";
 const FILL = { color: COLOR, alpha: 0.18 } as const;
 const LABEL_OFFSET = [0, -24] as const;
-
-/** A corner, and where it was clicked: the second click of a double click is there. */
-interface Corner {
-  readonly point: Point;
-  readonly clicked: Point;
-}
 
 function Zones({ scene }: { scene: Scene }) {
   const { t } = useTranslation();
@@ -53,9 +42,6 @@ function Zones({ scene }: { scene: Scene }) {
   const notify = useNotify();
   const isLightShown = useIsLightShown();
   const [way, setWay] = useState<Way>("draw");
-  const [corners, setCorners, readCorners] = useLive<readonly Corner[]>([]);
-  /** Corners taken away, the last one at the end. */
-  const [removed, setRemoved, readRemoved] = useLive<readonly Corner[]>([]);
   const [rect, setRect, readRect] = useLive<{ readonly from: Point; readonly to: Point } | null>(null); // prettier-ignore
   const findRoom = useMemo(
     () => (way === "room" ? roomsOf(scene.walls) : () => null),
@@ -66,16 +52,13 @@ function Zones({ scene }: { scene: Scene }) {
     () => ({ ...scene, walls: [...scene.walls, ...outlinesOf(scene.zones)] }),
     [scene],
   );
-  const readPoints = () => readCorners().map(({ point }) => point);
+  const outline = useOutline(scene, attracting);
+  const { corners, readPoints, aimAt, clear, removeLast } = outline;
 
   const refuse = (problem: Problem) => {
     const text = t(`gm.editor.zones.${problem}`);
     notify.info(text, "editor");
     say(text);
-  };
-  const clear = () => {
-    setCorners([]);
-    setRemoved([]);
   };
   const save = (polygon: readonly Point[]): boolean => {
     const problem = zoneProblem(polygon);
@@ -99,46 +82,14 @@ function Zones({ scene }: { scene: Scene }) {
     say(t("gm.editor.select.cancelled"));
   };
 
-  const isOn = ({ position, type }: Aimed, { point, clicked }: Corner) => {
-    // The cursor of the keyboard is where it was said to be.
-    if (type === "key") return false;
-    const reach =
-      type === "touch"
-        ? Math.max(ON_CORNER.usual, Math.min(ON_CORNER.touch, MAX_ON_CORNER * scene.grid.size * scale)) // prettier-ignore
-        : ON_CORNER.usual;
-    return [point, clicked].some((place) => distance(place, position) * scale <= reach);
-  };
-  const aimAt = (pointer: Aimed): Snapped => {
-    const corners = readCorners();
-    const ends = [corners.at(-1), corners[0]].filter((corner) => corner !== undefined);
-    const end = ends.find((corner) => isOn(pointer, corner));
-    if (end) return { point: end.point, to: "corner" };
-    const snap = (isSnapping: boolean) =>
-      aim(attracting, pointer.position, {
-        scale,
-        isSnapping,
-        isTouch: pointer.type === "touch",
-        straightFrom: pointer.isStraight ? corners.at(-1)?.point : undefined,
-      });
-    const snapped = snap(pointer.isSnapping);
-    const isOnEnd = ends.some(({ point }) => distance(point, snapped.point) < SAME);
-    return isOnEnd && pointer.type !== "key" ? snap(false) : snapped;
-  };
   const place = (pointer: Aimed) => {
     const points = readPoints();
     const target = aimAt(pointer);
-    const isOnEnd = [points[0], points.at(-1)].some((end) => end && distance(end, target.point) < SAME); // prettier-ignore
-    if (isOnEnd) {
+    if (outline.endAt(target.point)) {
       // A double click for the first corner is not the end yet.
       if (points.length > 1) finish();
-      return;
-    }
-    if (sideCrosses(points, target.point)) return refuse("crosses");
-    const [x, y] = pointer.position;
-    setCorners([...readCorners(), { point: target.point, clicked: [x, y] }]);
-    setRemoved([]);
-    const count = points.length + 1;
-    say(t("gm.editor.pen.placed", { count, place: describeAim(t, target, scene) }));
+    } else if (sideCrosses(points, target.point)) refuse("crosses");
+    else outline.add(target, pointer.position);
   };
   const roomAt = (pointer: Aimed): { room: Point[] | null; problem: Problem | null } => {
     const room = findRoom([...pointer.position]);
@@ -168,7 +119,7 @@ function Zones({ scene }: { scene: Scene }) {
       return;
     }
     if (phase === "start") {
-      if (readCorners().length > 0) return;
+      if (readPoints().length > 0) return;
       const { point } = aimAt({ ...pointer, position: start });
       return setRect({ from: point, to: point });
     }
@@ -191,26 +142,10 @@ function Zones({ scene }: { scene: Scene }) {
     if (zoneProblem(polygon)) place({ ...pointer, position: start });
     else save(polygon);
   };
-  const removeLast = () => {
-    const corners = readCorners();
-    const last = corners.at(-1);
-    if (!last) return;
-    setCorners(corners.slice(0, -1));
-    setRemoved(corners.length > 1 ? [...readRemoved(), last] : []);
-    say(t("gm.editor.pen.removed", { count: corners.length - 1 }));
-  };
-  const putBack = () => {
-    const last = readRemoved().at(-1);
-    if (!last) return;
-    setCorners([...readCorners(), last]);
-    setRemoved(readRemoved().slice(0, -1));
-    const place = describePoint(t, last.point, scene);
-    say(t("gm.editor.pen.placed", { count: readCorners().length, place }));
-  };
   const { pointer, scale } = usePointer(scene, {
     onPress: (pressed) => (way === "room" ? fillRoom(pressed) : place(pressed)),
     onEnter: () => {
-      if (readCorners().length > 0) finish();
+      if (readPoints().length > 0) finish();
     },
     enterName: t("gm.editor.zones.enter"),
     onDrag: followDrag,
@@ -239,7 +174,7 @@ function Zones({ scene }: { scene: Scene }) {
   const cancel = () => {
     if (readRect()) stopRect();
     // Many corners are not lost for a side that crosses another: it can be taken back.
-    else if (readCorners().length > 2) finish();
+    else if (readPoints().length > 2) finish();
     else leave();
   };
   useShortcuts([
@@ -251,8 +186,7 @@ function Zones({ scene }: { scene: Scene }) {
     { keys: ["Escape"], name: t("gm.editor.zones.escape"), run: cancel },
     { keys: ["Backspace", "Delete"], name: t("gm.editor.pen.removeLast"), run: removeLast },
   ]);
-  const unfinished = { undo: removeLast, redo: removed.length > 0 ? putBack : null };
-  useToolHistory(rect ? { undo: stopRect, redo: null } : isOpen ? unfinished : null);
+  useToolHistory(rect ? { undo: stopRect, redo: null } : outline.history);
 
   // Another tool, another scene and the end of the editor keep what was drawn, if it is a zone.
   const atEnd = useRef(() => {});
@@ -268,7 +202,7 @@ function Zones({ scene }: { scene: Scene }) {
   const points = corners.map(({ point }) => point);
   const last = points.at(-1);
   const shapes: MapShape[] = [];
-  const outline = (drawn: readonly Point[]) => {
+  const draw = (drawn: readonly Point[]) => {
     const line = [...drawn, ...drawn.slice(0, 1)];
     if (drawn.length > 2 && !crossesItself(drawn)) {
       shapes.push({ id: "fill", kind: "polygon", points: drawn, fill: FILL });
@@ -286,7 +220,7 @@ function Zones({ scene }: { scene: Scene }) {
   } else if (way === "draw") {
     const isCrossing = target !== null && sideCrosses(points, target.point);
     const isNew = target && points.every((point) => distance(point, target.point) > SAME);
-    if (isOpen) outline(isNew && !isCrossing ? [...points, target.point] : points);
+    if (isOpen) draw(isNew && !isCrossing ? [...points, target.point] : points);
     if (points.length > 1) {
       shapes.push(
         { id: "edge", kind: "line", points, stroke: { color: EDGE, width: 7.5 } },
@@ -308,7 +242,7 @@ function Zones({ scene }: { scene: Scene }) {
   if (way === "room" && pointer) {
     const position: Point = [...pointer.position];
     const { room, problem } = roomAt(pointer);
-    if (room && !problem) outline(room);
+    if (room && !problem) draw(room);
     else if (problem === "noRoom") shapes.push(...refusalSign(position, t("gm.editor.zones.noRoomShort"), scale)); // prettier-ignore
     if (pointer.type === "key") shapes.push(...snapSign(position, "grid", scale));
   }
