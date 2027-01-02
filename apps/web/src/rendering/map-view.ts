@@ -1,6 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { Camera, Rect, Size } from "./camera.ts";
-import type { LightDrawing } from "./map-renderer.ts";
+import type { Area, LightDrawing } from "./map-renderer.ts";
 import type { MapShape } from "./shapes.ts";
 import type { Square, SquareGrid } from "./squares.ts";
 import type { MapDragEvent, MapPointer } from "./tool-pointer.ts";
@@ -22,10 +22,43 @@ export interface MapModel {
    */
   readonly framing?: Rect | null;
   /**
-   * Shown on the image, under the grid: darkness is a shade, as the viewer sees all. Without it the
-   * image is as it is. Keep the same objects for the lights and zones that did not change.
+   * Shown on the image, under the grid. Without fog darkness is a shade, as the viewer sees all. Without light
+   * the image is as it is. Keep the same objects for the lights and zones that did not change.
    */
   readonly light?: MapLight | null;
+  /** What is not seen is black, under the tokens. Without it the whole map appears. */
+  readonly fog?: MapFog | null;
+}
+
+/** Each place is as the first of these says: covered, seen by a view, explored, black. */
+export interface MapFog {
+  /** Keep the same objects for those that did not change. */
+  readonly views: readonly FogView[];
+  /** Null if nothing is explored or covered. Keep the same object if it did not change. */
+  readonly cells: FogCells | null;
+  /**
+   * The same object as in the last fog if only the characters moved since. Then the new fog waits for their tokens
+   * to arrive. Any other change is shown at once, as what was seen before can be no longer allowed.
+   */
+  readonly basis: object;
+}
+
+/** What one character has in front of it: it sees the lit part of `sight`, and all of `darkvision`. */
+export interface FogView {
+  readonly sight: Area;
+  /** A part of `sight`. In gray where it is dark. */
+  readonly darkvision: Area;
+  /** At a lower intensity than the others. */
+  readonly isDimmed: boolean;
+}
+
+/** Masks of square cells over the image, from its top left corner. One bit each, row by row, the highest first. */
+export interface FogCells {
+  readonly cellSize: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly explored: Uint8Array;
+  readonly covered?: Uint8Array | undefined;
 }
 
 export interface MapLight extends LightDrawing {
@@ -50,6 +83,8 @@ export interface MapToken {
   readonly isFocused: boolean;
   /** Only the looks: a token that the viewer must not know about does not belong in the model. */
   readonly isHidden: boolean;
+  /** It is the turn of its creature. Marked for the players. */
+  readonly isActive?: boolean;
 }
 
 /** A place on the map or around it. */

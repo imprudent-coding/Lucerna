@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { MapLight, MapModel, MapToken, MapView } from "../src/rendering/map-view.ts";
+import type { MapFog, MapLight, MapModel, MapToken, MapView } from "../src/rendering/map-view.ts";
 import { PixiMapView } from "../src/rendering/pixi-map-view.ts";
 
 // PixiJS without a graphics card: what it would draw and keep in the graphics memory.
@@ -26,13 +26,38 @@ interface Drawn {
   position: { x: number; y: number };
   scale: { x: number };
   visible: boolean;
+  alpha: number;
 }
 
-const graphics = vi.hoisted((): { textures: Set<object>; world: unknown; lights: Target[] } => ({
+/** A tile of the image, or the grid: what its shader reads. */
+interface Shaded {
+  shader: { resources: { shading: { uniforms: { uHasFog: number } } } };
+}
+
+/** What was drawn in the textures before each frame, and what the frame then had. */
+interface Frame {
+  readonly textures: number;
+  readonly hasFog: readonly number[];
+}
+
+interface Graphics {
+  textures: Set<object>;
+  world: unknown;
+  lights: Target[];
+  frames: Frame[];
+}
+const graphics = vi.hoisted((): Graphics => ({
   textures: new Set(),
   lights: [],
   world: null,
+  frames: [],
 }));
+/** Of the tiles and the grid that are visible. */
+function fogOf(world: Drawn): number[] {
+  if (!world.visible) return [];
+  const shaded = [...(world.children[0]?.children ?? []), world.children[1]];
+  return shaded.map((mesh) => (mesh as unknown as Shaded).shader.resources.shading.uniforms.uHasFog); // prettier-ignore
+}
 vi.mock("pixi.js", async (importActual) => {
   const actual = await importActual<object>();
   class WebGLRenderer {
@@ -50,7 +75,10 @@ vi.mock("pixi.js", async (importActual) => {
     }
     render({ container, target }: { container: unknown; target?: Target }) {
       if (target) graphics.lights.push({ width: target.width, height: target.height });
-      else graphics.world = container;
+      else {
+        graphics.world = container;
+        graphics.frames.push({ textures: graphics.lights.length, hasFog: fogOf(container as Drawn) }); // prettier-ignore
+      }
     }
     destroy() {
       this.canvas.remove();
@@ -76,6 +104,7 @@ const bitmap = (width = 64, height = 64) => {
 beforeEach(() => {
   graphics.textures.clear();
   graphics.lights = [];
+  graphics.frames = [];
   bitmaps.clear();
   requests = [];
   frames = [];
@@ -362,17 +391,140 @@ test("the light is drawn again only when it or the view changes, and is freed wh
   view.dispose();
 });
 
+const makeFog = (basis: object = {}): MapFog => {
+  const area = { center: [60, 30] as const, polygon: [[0, 0], [90, 0], [90, 90]] as const }; // prettier-ignore
+  return { views: [{ sight: area, darkvision: area, isDimmed: false }], cells: null, basis };
+};
+/** The transparency of each token, in the order of arrival. */
+const alphas = () => (world().children[4]?.children ?? []).map(({ alpha }) => alpha);
+
+test("no frame has the map without its fog, whatever happens", async () => {
+  const { view } = await open();
+  const shown = () => graphics.frames.filter(({ hasFog }) => hasFog.length > 0);
+  const expectCovered = () => {
+    expect(shown().length).toBeGreaterThan(0);
+    for (const { textures, hasFog } of shown()) {
+      expect(new Set(hasFog)).toEqual(new Set([1]));
+      // What is seen was drawn first.
+      expect(textures).toBeGreaterThan(0);
+    }
+    graphics.frames = [];
+  };
+  view.update(map("a", [], { fog: makeFog() }));
+  pass(50);
+  expect(shown()).toEqual([]);
+  await answer("a");
+  pass(50);
+  expectCovered();
+
+  view.update(map("b", [], { fog: makeFog() }));
+  await answer("b");
+  pass(50);
+  expectCovered();
+
+  view.canvas.dispatchEvent(new Event("webglcontextlost"));
+  view.canvas.dispatchEvent(new Event("webglcontextrestored"));
+  graphics.lights = [];
+  pass(50);
+  expect(shown()).toEqual([]);
+  await answer("b");
+  pass(50);
+  expectCovered();
+
+  // Everything, and then the fog again: the first frame already has it.
+  view.update(map("b", [], { fog: null }));
+  pass(50);
+  expect(shown().at(-1)?.hasFog).toEqual([0, 0]);
+  graphics.frames = [];
+  view.update(map("b", [], { fog: makeFog() }));
+  pass(50);
+  expectCovered();
+  view.dispose();
+});
+
+test("the sight is drawn again only when it or the view changes", async () => {
+  const { view } = await open();
+  const model = map("a", [token("hero", null)], { fog: makeFog() });
+  const drawn = () => graphics.lights.splice(0);
+  view.update(model);
+  await answer("a");
+  pass(50);
+  expect(drawn()).toEqual([{ width: 1000, height: 500 }]);
+  view.update({ ...model, tokens: [token("hero", null, 300)] });
+  pass(500);
+  expect(drawn()).toEqual([]);
+  view.update({ ...model, fog: makeFog() });
+  pass(500);
+  expect(drawn()).toHaveLength(1);
+  view.dispose();
+});
+
+test("what a token sees from its new place is drawn when it arrives, with who is there", async () => {
+  const { view } = await open();
+  const basis = {};
+  view.update(map("a", [token("hero", null, 100)], { fog: makeFog(basis) }));
+  await answer("a");
+  expect(alphas()).toEqual([1]);
+  graphics.lights = [];
+  const arrived = [token("hero", null, 500), token("rat", null, 600)];
+  view.update(map("a", arrived, { fog: makeFog(basis) }));
+  pass(190);
+  expect(graphics.lights).toHaveLength(0);
+  expect(alphas()).toEqual([1, 0]);
+  pass(20);
+  expect(graphics.lights).toHaveLength(1);
+  pass(100);
+  expect(alphas()[1]).toBeGreaterThan(0);
+  expect(alphas()[1]).toBeLessThan(1);
+  pass(300);
+  expect(alphas()).toEqual([1, 1]);
+
+  // Out of sight it fades where it was, unless the GM changed what can be seen.
+  view.update(map("a", arrived.slice(0, 1), { fog: makeFog(basis) }));
+  pass(100);
+  expect(alphas()).toHaveLength(2);
+  expect(alphas()[1]).toBeLessThan(1);
+  pass(300);
+  expect(alphas()).toEqual([1]);
+  view.update(map("a", arrived, { fog: makeFog(basis) }));
+  pass(600);
+  view.update(map("a", arrived.slice(0, 1), { fog: makeFog() }));
+  expect(alphas()).toEqual([1]);
+  view.dispose();
+});
+
+test("with reduced motion nothing waits and nothing fades", async () => {
+  hasMotion = false;
+  const { view } = await open();
+  const basis = {};
+  view.update(map("a", [token("hero", null, 100)], { fog: makeFog(basis) }));
+  await answer("a");
+  graphics.lights = [];
+  const tokens = [token("hero", null, 500), token("rat", null, 600)];
+  view.update(map("a", tokens, { fog: makeFog(basis) }));
+  pass(16);
+  expect(graphics.lights).toHaveLength(1);
+  expect(alphas()).toEqual([1, 1]);
+  view.update(map("a", tokens.slice(0, 1), { fog: makeFog(basis) }));
+  expect(alphas()).toEqual([1]);
+  view.dispose();
+});
+
 test("2000 updates leave nothing behind", async () => {
   const { view } = await open();
   const answerAll = async () => {
     for (const request of requests.splice(0)) request.answer();
     await settle();
   };
+  const bases = [{}, {}];
   const step = (i: number) =>
     map(
       `map-${Math.floor(i / 40) % 3}`,
       Array.from({ length: 5 + (i % 4) }, (_, n) => token(`t${n}`, `look-${(i + n) % 7}`, i)),
-      { framing: i % 9 === 0 ? { x: i, y: 0, width: 300, height: 300 } : null },
+      {
+        framing: i % 9 === 0 ? { x: i, y: 0, width: 300, height: 300 } : null,
+        fog: i % 7 === 0 ? null : makeFog(bases[Math.floor(i / 10) % 2]),
+      },
     );
   const counts: number[] = [];
   for (let i = 0; i < 2000; i++) {

@@ -15,6 +15,7 @@ import {
   type Rect,
   type Size,
 } from "./camera.ts";
+import { FogQueue } from "./fog-queue.ts";
 import { MapInput } from "./map-input.ts";
 import type {
   CameraOptions,
@@ -33,7 +34,7 @@ import { PixiToken, type TokenContext } from "./pixi-token.ts";
 import { Retries } from "./retries.ts";
 import type { MapShape } from "./shapes.ts";
 import { squareAt } from "./squares.ts";
-import { easeOut, TokenBoard, type Drop } from "./token-board.ts";
+import { easeOut, GLIDE_MS, TokenBoard, type Drop } from "./token-board.ts";
 import { ToolPointer } from "./tool-pointer.ts";
 
 const ZOOM_STEP = 1.5;
@@ -45,6 +46,8 @@ const MAP_FADE_MS = 700;
 /** How long dropped tokens wait for the model to change. */
 const ANSWER_MS = 1000;
 const GHOST_ALPHA = 0.35;
+/** For a token that the players start or stop seeing. */
+const TOKEN_FADE_MS = 250;
 
 const EMPTY_MAP: MapModel = {
   image: { source: "", width: 1, height: 1 },
@@ -83,7 +86,7 @@ export class PixiMapView implements MapView {
   readonly #retries = new Retries();
   readonly #light: PixiMapLight;
   #picture: PixiPicture;
-  readonly #grid = new PixiGrid();
+  readonly #grid: PixiGrid;
   readonly #ghostLayer = new Container({ alpha: GHOST_ALPHA });
   readonly #tokenLayer = new Container();
   /** Where the shapes are, by layer. */
@@ -94,6 +97,11 @@ export class PixiMapView implements MapView {
   readonly #tokenContext: TokenContext;
   readonly #tokens = new Map<string, PixiToken>();
   readonly #ghosts = new Map<string, PixiToken>();
+  /** On the players' screen: when the tokens that fade in start to appear. */
+  readonly #arrivals = new Map<string, number>();
+  /** The same, for those that are no longer in the model. */
+  #leaving: { readonly shape: PixiToken; readonly alpha: number; readonly start: number }[] = [];
+  readonly #fogs = new FogQueue();
 
   #model = EMPTY_MAP;
   /** Only on the players' screen. */
@@ -131,6 +139,7 @@ export class PixiMapView implements MapView {
     this.#renderer = renderer;
     this.canvas = renderer.canvas;
     this.#light = new PixiMapLight(renderer);
+    this.#grid = new PixiGrid(this.#light);
     this.#picture = new PixiPicture(renderer, this.#light, this.#retries);
     this.#tokenContext = {
       renderer,
@@ -191,7 +200,7 @@ export class PixiMapView implements MapView {
     const now = performance.now();
     this.#model = model;
     this.#board.update(model, now);
-    const { image, grid, tokens, framing, light = null } = model;
+    const { image, grid, tokens, framing, light = null, fog = null } = model;
     const isOtherMap = image.source !== last.image.source;
     if (isOtherMap && this.#options.isInteractive) this.#loadPicture();
     const isResized = image.width !== last.image.width || image.height !== last.image.height;
@@ -209,7 +218,12 @@ export class PixiMapView implements MapView {
       this.#frameSubject({ animate: !isNewPlace }, FRAMING_MS);
     }
 
-    this.#light.set(light);
+    this.#light.setLight(light);
+    const isGradual = !isNewPlace && !this.#options.isInteractive && this.#hasMotion() && !document.hidden; // prettier-ignore
+    // With another basis, what was seen before can be no longer allowed.
+    const canLinger = isGradual && fog?.basis === last.fog?.basis;
+    this.#fogs.set(fog, now, isGradual ? GLIDE_MS : 0);
+    if (!canLinger) this.#clearLeaving();
     this.#grid.mesh.visible = grid.isShown;
     this.#grid.update(image, grid);
     const gone = new Set(this.#tokens.keys());
@@ -219,13 +233,21 @@ export class PixiMapView implements MapView {
         shape = new PixiToken(this.#tokenContext);
         this.#tokens.set(token.id, shape);
         this.#tokenLayer.addChild(shape.container);
+        // Not before the place where it is.
+        if (isGradual) this.#arrivals.set(token.id, this.#fogs.due ?? now);
       }
       shape.update(token, grid.size);
       gone.delete(token.id);
     }
     for (const id of gone) {
-      this.#tokens.get(id)?.destroy();
+      const shape = this.#tokens.get(id);
+      if (shape && canLinger) {
+        this.#leaving.push({ shape, alpha: this.#alphaOf(id, now), start: now });
+      } else {
+        shape?.destroy();
+      }
       this.#tokens.delete(id);
+      this.#arrivals.delete(id);
     }
     this.#followDrag();
     this.#requestFrame();
@@ -549,6 +571,7 @@ export class PixiMapView implements MapView {
     for (const drawing of this.#shapes.values()) drawing.setScale(camera.scale, resolution);
     const isMoving = this.#placeTokens(now);
     const { width, height } = this.canvas;
+    this.#light.setFog(this.#fogs.at(now));
     this.#light.prepare({
       x: x * resolution,
       y: y * resolution,
@@ -557,7 +580,7 @@ export class PixiMapView implements MapView {
       height,
     });
     this.#renderer.render({ container: this.#world });
-    if (isMoving || this.#flight) this.#requestFrame();
+    if (isMoving || this.#flight || this.#fogs.due !== null) this.#requestFrame();
     this.#reportCamera(camera);
   }
 
@@ -588,6 +611,9 @@ export class PixiMapView implements MapView {
       // The dragged tokens pass over the others.
       shape.container.zIndex = ghosts.has(id) ? index + positions.size : index;
       shape.container.position.set(...position);
+      shape.container.alpha = this.#alphaOf(id, now);
+      if (shape.container.alpha === 1) this.#arrivals.delete(id);
+      else isMoving = true;
       isMoving = shape.animate(now) || isMoving;
     }
     for (const token of this.#model.tokens) {
@@ -608,7 +634,22 @@ export class PixiMapView implements MapView {
       ghost.destroy();
       this.#ghosts.delete(id);
     }
+    for (const { shape, alpha, start } of this.#leaving) {
+      shape.container.alpha = alpha * (1 - Math.min((now - start) / TOKEN_FADE_MS, 1));
+      if (shape.container.alpha === 0) shape.destroy();
+      else isMoving = true;
+    }
+    this.#leaving = this.#leaving.filter(({ start }) => now < start + TOKEN_FADE_MS);
     return isMoving;
+  }
+
+  #alphaOf(id: string, now: number): number {
+    const start = this.#arrivals.get(id) ?? -Infinity;
+    return Math.min(Math.max((now - start) / TOKEN_FADE_MS, 0), 1);
+  }
+
+  #clearLeaving(): void {
+    for (const { shape } of this.#leaving.splice(0)) shape.destroy();
   }
 
   #loadPicture(): void {
@@ -698,6 +739,8 @@ export class PixiMapView implements MapView {
       for (const shape of shapes.values()) shape.destroy();
       shapes.clear();
     }
+    this.#arrivals.clear();
+    this.#clearLeaving();
   }
 
   /** The browser took the graphics memory away, and the bitmaps copied there are closed. */

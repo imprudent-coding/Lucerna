@@ -1,22 +1,22 @@
 import {
-  Matrix,
+  BufferImageSource,
   Mesh,
   MeshGeometry,
-  RenderTexture,
   Shader,
   UniformGroup,
   type Texture,
   type WebGLRenderer,
 } from "pixi.js";
 import type { Rect } from "./camera.ts";
-import type { MapLight } from "./map-view.ts";
+import { toCellPixels } from "./fog-cells.ts";
+import { SHADE } from "./map-shade.ts";
+import type { FogCells, MapFog, MapLight } from "./map-view.ts";
 import { PixiLightLayer } from "./pixi-light-layer.ts";
+import { ScreenTexture, type Place } from "./pixi-screen-texture.ts";
+import { PixiSightLayer } from "./pixi-sight-layer.ts";
 
-/** What darkness and dim light leave of the image. Any color of a source must keep them in order. */
-export const DARKNESS = [0.42, 0.46, 0.58] as const;
-export const DIMNESS = 0.7;
-
-const VERTEX = `
+/** Gives `vScreen`, the place on the canvas that `SHADE` asks for. */
+export const VERTEX = `#version 300 es
 in vec2 aPosition;
 in vec2 aUV;
 out vec2 vUV;
@@ -31,67 +31,68 @@ void main() {
   vScreen = vec2(0.5 + 0.5 * gl_Position.x, 0.5 - 0.5 * gl_Position.y);
 }`;
 
-/**
- * The image of the map under the light, for a GM who must always see all of it: darkness is a shade.
- * The level changes the brightness without jumps, so that the smooth borders of the texture stay so.
- */
-const FRAGMENT = `
+const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 vUV;
 in vec2 vScreen;
 out vec4 finalColor;
 uniform sampler2D uImage;
-uniform sampler2D uLight;
-uniform float uIsLit;
-const vec3 DARK = vec3(${DARKNESS.join()});
-const float DIM = ${DIMNESS};
+${SHADE}
 void main() {
   vec4 image = texture(uImage, vUV);
-  if (uIsLit > 0.5) {
-    vec4 light = texture(uLight, vScreen);
-    vec3 color = light.rgb / max(light.a, 0.5) * mix(DIM, 1.0, max(2.0 * light.a - 1.0, 0.0));
-    image.rgb *= DARK * max(1.0 - 2.0 * light.a, 0.0) + color;
-  }
-  finalColor = image;
+  // Under the fog the shape of an image with transparent parts would tell something.
+  finalColor = vec4(shade(image.rgb, vScreen), uHasFog > 0.5 ? 1.0 : image.a);
 }`;
 
-interface Place {
-  readonly x: number;
-  readonly y: number;
-  readonly scale: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 /**
- * The light on the image of the map, in a texture as large as the canvas that the tiles of the image
- * read while they are drawn. See docs/decisions/0025-light-on-the-gm-map.md.
+ * The light and the fog on the image of the map, in textures as large as the canvas that the tiles of the image
+ * read while they are drawn. So the image is never drawn without them. See docs/decisions/0025 and 0031.
  */
 export class PixiMapLight {
-  readonly #renderer: WebGLRenderer;
-  readonly #texture = RenderTexture.create({ width: 1, height: 1, antialias: true });
-  readonly #uniforms = new UniformGroup({ uIsLit: { value: 0, type: "f32" } });
+  readonly #lightTexture: ScreenTexture;
+  readonly #sightTexture: ScreenTexture;
+  readonly #cells = new BufferImageSource({
+    resource: new Uint8Array(4),
+    width: 1,
+    height: 1,
+    format: "rgba8unorm",
+    alphaMode: "no-premultiply-alpha",
+    scaleMode: "linear",
+  });
+  #cellSize = 1;
+  readonly #uniforms = new UniformGroup({
+    uIsLit: { value: 0, type: "f32" },
+    uHasFog: { value: 0, type: "f32" },
+    uCellScale: { value: new Float32Array(2), type: "vec2<f32>" },
+    uCellOffset: { value: new Float32Array(2), type: "vec2<f32>" },
+  });
+  /** What a shader with `SHADE` needs. */
+  readonly resources;
   /** Only while there is light. */
   #layer: PixiLightLayer | null = null;
   #light: MapLight | null = null;
-  #place: Place | null = null;
+  /** Only while there is fog. */
+  #sight: PixiSightLayer | null = null;
+  #fog: MapFog | null = null;
 
   constructor(renderer: WebGLRenderer) {
-    this.#renderer = renderer;
+    this.#lightTexture = new ScreenTexture(renderer);
+    this.#sightTexture = new ScreenTexture(renderer);
+    this.resources = {
+      uLight: this.#lightTexture.texture.source,
+      uSight: this.#sightTexture.texture.source,
+      uCells: this.#cells,
+      shading: this.#uniforms,
+    };
   }
 
-  /** A part of the image, which shows the light. Destroy it with `destroyTile`. */
+  /** A part of the image, which shows the light and the fog. Destroy it with `destroyTile`. */
   createTile(image: Texture, { x, y, width, height }: Rect): Mesh<MeshGeometry, Shader> {
     const tile = new Mesh({
       geometry: new MeshGeometry({}),
       shader: Shader.from({
         gl: { vertex: VERTEX, fragment: FRAGMENT },
-        resources: {
-          uImage: image.source,
-          uSampler: image.source.style,
-          uLight: this.#texture.source,
-          lighting: this.#uniforms,
-        },
+        resources: { uImage: image.source, uSampler: image.source.style, ...this.resources },
       }),
       texture: image,
     });
@@ -100,65 +101,72 @@ export class PixiMapLight {
     return tile;
   }
 
-  set(light: MapLight | null): void {
+  setLight(light: MapLight | null): void {
     if (light === this.#light) return;
     this.#light = light;
     this.#uniforms.uniforms.uIsLit = light ? 1 : 0;
-    this.#place = null;
+    this.#lightTexture.invalidate();
     if (light) {
       this.#layer ??= new PixiLightLayer();
       this.#layer.setIndoor(light.indoor);
       this.#layer.setLight(light);
     } else {
-      this.#release();
+      this.#layer?.destroy();
+      this.#layer = null;
+      this.#lightTexture.release();
     }
   }
 
-  /** Draws the texture again, if the light or the view changed. In pixels of the canvas. */
+  setFog(fog: MapFog | null): void {
+    if (fog === this.#fog) return;
+    const last = this.#fog;
+    this.#fog = fog;
+    this.#uniforms.uniforms.uHasFog = fog ? 1 : 0;
+    if (!last || fog?.cells !== last.cells) this.#setCells(fog?.cells ?? null);
+    this.#sightTexture.invalidate();
+    if (fog) {
+      this.#sight ??= new PixiSightLayer();
+      this.#sight.set(fog.views);
+    } else {
+      this.#sight?.destroy();
+      this.#sight = null;
+      this.#sightTexture.release();
+    }
+  }
+
+  /** Draws the textures again, if what they hold or the view changed. */
   prepare(place: Place): void {
-    const last = this.#place;
-    if (
-      !this.#layer ||
-      (last?.x === place.x &&
-        last.y === place.y &&
-        last.scale === place.scale &&
-        last.width === place.width &&
-        last.height === place.height)
-    ) {
-      return;
+    if (this.#layer) {
+      this.#lightTexture.draw(this.#layer.container, place, this.#layer.clearColor);
     }
-    this.#place = place;
-    const { x, y, scale, width, height } = place;
-    this.#texture.resize(width, height);
-    this.#renderer.render({
-      container: this.#layer.container,
-      target: this.#texture,
-      transform: new Matrix(scale, 0, 0, scale, x, y),
-      clear: true,
-      clearColor: this.#layer.clearColor,
-    });
+    if (!this.#sight) return;
+    this.#sightTexture.draw(this.#sight.container, place);
+    const side = place.scale * this.#cellSize;
+    const { uniforms } = this.#uniforms;
+    uniforms.uCellScale = new Float32Array([place.width / side, place.height / side]);
+    uniforms.uCellOffset = new Float32Array([-place.x / side, -place.y / side]);
   }
 
-  /** The browser took the graphics memory away, with the content of the texture. */
+  /** The browser took the graphics memory away, with the content of the textures. */
   invalidate(): void {
-    this.#place = null;
+    this.#lightTexture.invalidate();
+    this.#sightTexture.invalidate();
   }
 
   destroy(): void {
     this.#layer?.destroy();
-    this.#texture.destroy(true);
+    this.#sight?.destroy();
+    this.#lightTexture.destroy();
+    this.#sightTexture.destroy();
+    this.#cells.destroy();
   }
 
-  #release(): void {
-    const layer = this.#layer;
-    if (!layer) return;
-    this.#layer = null;
-    layer.destroy();
-    this.#texture.resize(1, 1);
-    // Only drawing gives the memory of the smooth borders back.
-    const empty = new PixiLightLayer();
-    this.#renderer.render({ container: empty.container, target: this.#texture });
-    empty.destroy();
+  #setCells(cells: FogCells | null): void {
+    const { cellSize, width, height, pixels } = toCellPixels(cells);
+    this.#cellSize = cellSize;
+    this.#cells.resource = pixels;
+    this.#cells.resize(width, height);
+    this.#cells.update();
   }
 }
 
