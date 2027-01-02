@@ -1,4 +1,4 @@
-import { distance, EPSILON } from "@lucerna/engine";
+import { distance, EPSILON, segment, segmentIntersection } from "@lucerna/engine";
 import type { Opening, Point, Wall } from "@lucerna/schema";
 import {
   clampToImage,
@@ -57,52 +57,96 @@ class Shifts {
   /** By whole pixel, because the preview looks for every point of the map at each movement. */
   readonly #columns = new Map<number, { from: Point; to: Point }[]>();
 
-  add(from: Point, to: Point): void {
+  set(from: Point, to: Point): void {
+    const known = this.#find(from);
+    if (known) {
+      known.to = to;
+      return;
+    }
     const column = this.#columns.get(Math.floor(from[0]));
     if (column) column.push({ from, to });
     else this.#columns.set(Math.floor(from[0]), [{ from, to }]);
   }
 
   find(point: Point): Point | undefined {
+    return this.#find(point)?.to;
+  }
+
+  #find(point: Point) {
     const [first, last] = [Math.floor(point[0] - EPSILON), Math.floor(point[0] + EPSILON)];
     const find = (column: number) =>
-      this.#columns.get(column)?.find(({ from }) => isSame(from, point))?.to;
+      this.#columns.get(column)?.find(({ from }) => isSame(from, point));
     return find(first) ?? (last === first ? undefined : find(last));
   }
 }
 
+/** The rectangle comes first, because most walls are far from a point. */
+const isOn = ({ a, b }: Stretch, point: Point) =>
+  point[0] >= Math.min(a[0], b[0]) - EPSILON &&
+  point[0] <= Math.max(a[0], b[0]) + EPSILON &&
+  point[1] >= Math.min(a[1], b[1]) - EPSILON &&
+  point[1] <= Math.max(a[1], b[1]) + EPSILON &&
+  distanceTo({ a, b }, point) <= EPSILON;
+
+/** Walls that end on each other in a circle settle little by little. Most maps need two or three rounds. */
+const MAX_ROUNDS = 200;
+const SETTLED = EPSILON / 100;
+
 /**
- * Adds to the shifts the points of walls that end along a piece that moves, and then those along the
- * pieces that this turns. They keep their place in proportion. A point stays if the piece still passes
- * there, or if it is also along a piece that does not move.
+ * Adds to the shifts the points of walls that end along a piece that moves, and then those along the pieces
+ * that this turns. Both ends of a piece can move in different rounds, so each place is worked out again from
+ * the original one until none changes.
  */
 function addAttached(walls: readonly Wall[], shifts: Shifts, moving: ReadonlySet<string>): void {
-  const isAlong = ({ a, b }: Stretch, point: Point) =>
-    !isSame(a, point) && !isSame(b, point) && distanceTo({ a, b }, point) <= EPSILON;
+  const points = walls.filter(({ id }) => !moving.has(id)).flatMap((wall) => wall.points);
+  if (points.length === 0) return;
   const stretches = allStretches(walls).filter(({ a, b }) => !isSame(a, b));
-  const others = walls.filter(({ id }) => !moving.has(id)).flatMap(({ points }) => points);
-  const done = new Set<Stretch>();
-  while (others.length > 0) {
-    const moved = stretches.flatMap((stretch) => {
-      if (done.has(stretch)) return [];
-      const [a, b] = [shifts.find(stretch.a), shifts.find(stretch.b)];
-      return a || b ? { stretch, to: { a: a ?? stretch.a, b: b ?? stretch.b } } : [];
-    });
-    if (moved.length === 0) break;
-    for (const { stretch } of moved) done.add(stretch);
-    for (const { stretch, to } of moved) {
-      for (const point of others) {
-        if (!isAlong(stretch, point) || shifts.find(point)) continue;
-        if (distanceTo(to, point) <= EPSILON) continue;
-        if (stretches.some((other) => !done.has(other) && isAlong(other, point))) continue;
-        const scale = distance(to.a, to.b) / distance(stretch.a, stretch.b);
-        const place = isSame(to.a, to.b)
-          ? to.a
-          : pointAt(to, project(stretch, point).along * scale);
-        shifts.add(point, place);
+  const waiting = new Set(stretches);
+  const attached: { point: Point; hosts: Stretch[] }[] = [];
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const moved = [...waiting].filter(({ a, b }) => shifts.find(a) ?? shifts.find(b));
+    for (const stretch of moved) {
+      waiting.delete(stretch);
+      for (const point of points) {
+        if (!isOn(stretch, point) || shifts.find(point)) continue;
+        const hosts = stretches.filter((other) => isOn(other, point) && !isSame(other.a, point) && !isSame(other.b, point)); // prettier-ignore
+        attached.push({ point, hosts });
+        shifts.set(point, point);
       }
     }
+    let isSettled = moved.length === 0;
+    for (const { point, hosts } of attached) {
+      const place = placeOnHosts(point, hosts, shifts);
+      if (distance(place, shifts.find(point) ?? point) <= SETTLED) continue;
+      shifts.set(point, place);
+      isSettled = false;
+    }
+    if (isSettled) return;
   }
+}
+
+/**
+ * Where a point goes with the pieces of wall it is along. It stays if all still pass there. Otherwise it keeps
+ * its place in proportion on the one that moved, or goes where they cross now. If there is no place on all
+ * of them, it stays on one that did not move.
+ */
+function placeOnHosts(point: Point, hosts: readonly Stretch[], shifts: Shifts): Point {
+  const now = hosts.map(({ a, b }) => ({ a: shifts.find(a) ?? a, b: shifts.find(b) ?? b }));
+  const isOnAll = (place: Point) => now.every((host) => isOn(host, place));
+  if (isOnAll(point)) return point;
+  const index = now.findIndex((host) => !isOn(host, point));
+  const [host, to] = [hosts[index], now[index]];
+  if (!host || !to) return point;
+  const scale = distance(to.a, to.b) / distance(host.a, host.b);
+  const place = isSame(to.a, to.b) ? to.a : pointAt(to, project(host, point).along * scale);
+  if (isOnAll(place)) return place;
+  for (const other of now) {
+    const shared = segmentIntersection(segment(to.a, to.b), segment(other.a, other.b));
+    if (shared?.kind !== "point") continue;
+    const crossing: Point = [shared.point[0], shared.point[1]];
+    if (isOnAll(crossing)) return crossing;
+  }
+  return now.some((other) => isOn(other, point)) ? point : place;
 }
 
 /**
@@ -114,7 +158,7 @@ export function moveCorner<Scene extends Geometry>(scene: Scene, from: Point, to
   const target = clampToImage(to, scene.image);
   if (isSame(from, target)) return scene;
   const shifts = new Shifts();
-  shifts.add(from, target);
+  shifts.set(from, target);
   addAttached(scene.walls, shifts, new Set());
   return movePoints(scene, (point) => shifts.find(point) ?? point);
 }
@@ -161,7 +205,7 @@ export function moveElements<Scene extends Geometry>(
   if (walls.length > 0) {
     const shifts = new Shifts();
     if (stretch) {
-      for (const corner of corners) shifts.add(corner, move(corner));
+      for (const corner of corners) shifts.set(corner, move(corner));
       addAttached(scene.walls, shifts, ids);
     }
     moved = movePoints(scene, (point, wall) =>

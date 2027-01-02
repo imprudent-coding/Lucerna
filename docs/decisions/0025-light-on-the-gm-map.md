@@ -21,7 +21,7 @@ replaces the whole scene.
 | A light                | No        | That one                                                  |
 | A wall, a door         | Yes       | Those with a segment that appeared or went in their range |
 | A zone, ambient light  | No        | None                                                      |
-| Side of the squares    | 1.8 ms    | 2.9 ms                                                    | 5.8 ms | 10.5 ms |
+| Side of the squares    | No        | All                                                       |
 | Anything else, a token | No        | None                                                      |
 
 Nothing is computed while the light is off, or by day without zones, when everything is in bright light.
