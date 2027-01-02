@@ -39,6 +39,7 @@ beforeEach(() => {
         options?.onImageShown?.();
       },
       retryImages,
+      markTokens() {},
       dispose: () => void openViews--,
     };
     return Promise.resolve(view as never);
@@ -205,7 +206,7 @@ test("the page says that another map is loading or fails, and the console stays 
   const logs = (["error", "warn", "log"] as const).map((name) => vi.spyOn(console, name));
   vi.mocked(createMapView).mockImplementationOnce((_, given) => {
     options = given;
-    return Promise.resolve({ update() {}, retryImages, dispose() {} } as never);
+    return Promise.resolve({ update() {}, markTokens() {}, retryImages, dispose() {} } as never);
   });
   await openWith({ ...connecting, connection: "connected", content: withScene });
   expect(text()).toBe("Loading the map…");

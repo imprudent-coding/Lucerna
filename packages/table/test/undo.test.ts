@@ -57,6 +57,7 @@ test("only the last step is undone, and by one window", () => {
     id: 2,
     command: "apply_damage",
     creatureIds: ["hero", "guard"],
+    amount: 1,
     expired: [],
   });
   expect(game.refuse("undo", { stepId: first })).toEqual(changed);
@@ -65,6 +66,22 @@ test("only the last step is undone, and by one window", () => {
   // The number of a step is never used again.
   game.run("apply_damage", { creatureIds: ["hero"], amount: 1 });
   expect(game.state.lastStep?.id).toBe(4);
+});
+
+test("the last step has the amount, also after an undo, and only where there is one", () => {
+  const game = new Game();
+  const creatureIds = ["hero"];
+  game.run("apply_damage", { creatureIds, amount: 3 });
+  game.run("apply_healing", { creatureIds, amount: 2 });
+  expect(game.state.lastStep).toMatchObject({ command: "apply_healing", amount: 2 });
+  game.run("set_temporary_hit_points", { creatureIds, amount: 9 });
+  expect(game.state.lastStep).toMatchObject({ amount: 9 });
+  game.run("remove_combatants", { creatureIds });
+  expect(game.state.lastStep).not.toHaveProperty("amount");
+  game.undo();
+  game.undo();
+  game.undo();
+  expect(game.state.lastStep).toMatchObject({ command: "apply_damage", amount: 3 });
 });
 
 test("what else happened to the creature stays", () => {

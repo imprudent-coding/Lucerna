@@ -1,4 +1,5 @@
 import type { Point } from "@lucerna/engine";
+import type { TokenMarks } from "../markers/seriousness.ts";
 import type { Camera, Rect, Size } from "./camera.ts";
 import type { Area, LightDrawing } from "./map-renderer.ts";
 import type { MapShape } from "./shapes.ts";
@@ -185,6 +186,11 @@ export interface MapView {
    * labels cover all. Keep the same objects for those that did not change: only the others cost.
    */
   draw(owner: string, shapes: readonly MapShape[], layer?: ShapeLayer): void;
+  /**
+   * The state of the creatures of some tokens, by the id of the token, in place of the one given before. It can
+   * come before or after the tokens.
+   */
+  markTokens(marks: ReadonlyMap<string, TokenMarks>): void;
   /** A CSS cursor for the active tool, or null for that of the map. */
   setCursor(cursor: string | null): void;
   /** Tries at once the images that failed, for example when the connection returns. */

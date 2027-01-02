@@ -90,3 +90,17 @@ test("keeps the number of a long name apart, so that it is never cut", () => {
   expect(names()[0]).toBe(name);
   expect(document.querySelector("[aria-current] b")?.textContent).toBe("2");
 });
+
+test("shows the markers of a creature, the most serious first, and who is dead", () => {
+  const view = tableOf(3, 1);
+  const [first, second, third] = view.creatures;
+  if (!first || second?.kind !== "monster" || !third) throw new Error("There is nobody");
+  const markers = (["deafened", "prone", "poisoned", "blinded", "stunned"] as const).map((condition) => ({ type: "condition", condition }) as const); // prettier-ignore
+  show({
+    ...view,
+    creatures: [{ ...first, markers }, { ...second, wounded: true }, { ...third, markers: [{ type: "dead" }] }], // prettier-ignore
+  });
+  const lists = screen.getAllByRole("list", { name: "Markers" }).map((list) => list.textContent);
+  expect(lists).toEqual(["StunnedBlindedPoisonedProne+1", "Wounded", "Dead"]);
+  expect(document.querySelector("[data-vital=dead] .turn-order-name")?.textContent).toBe("Creature 3"); // prettier-ignore
+});

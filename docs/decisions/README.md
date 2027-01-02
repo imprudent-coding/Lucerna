@@ -55,3 +55,5 @@ One note for each relevant choice: context, decision, consequences.
   looks of what is seen and explored, and when the sight follows a token.
 - [0032: Combat panel](0032-combat-panel.md): where another task adds to it, a moved turn, the news kept by the
   window, and the turn order of the players beside the map.
+- [0034: Hit points, conditions and markers](0034-conditions-and-markers.md): what is typed, the order of the icons, the
+  tokens of who is prone, down or dead.

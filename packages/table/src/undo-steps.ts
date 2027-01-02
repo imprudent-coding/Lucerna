@@ -30,8 +30,15 @@ function historyOf({ history }: CommandContext): StepHistory {
 
 /** What the windows know of a step. */
 export function summarizeStep(step: UndoStep): StepSummary {
-  const { id, command, creatureIds, concentrationChecks, expired } = step;
-  return { id, command, creatureIds, ...(concentrationChecks && { concentrationChecks }), expired };
+  const { id, command, creatureIds, amount, concentrationChecks, expired } = step;
+  return {
+    id,
+    command,
+    creatureIds,
+    ...(amount !== undefined && { amount }),
+    ...(concentrationChecks && { concentrationChecks }),
+    expired,
+  };
 }
 
 /**
@@ -60,6 +67,7 @@ export function makeStep(
     id: historyOf(context).revision + 1,
     command: type.data,
     creatureIds: listCreatures(command, changes),
+    ...("amount" in command && { amount: command.amount }),
     ...(concentrationChecks.length > 0 && { concentrationChecks }),
     expired,
     before: {

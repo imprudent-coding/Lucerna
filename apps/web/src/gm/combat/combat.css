@@ -284,11 +284,15 @@ li[data-turn="true"] .combat-name {
 }
 
 .combat-foot {
-  display: grid;
+  display: flex;
   gap: 0.5rem;
 }
 
 .combat-foot .button {
+  flex: 1;
+  padding-inline: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 

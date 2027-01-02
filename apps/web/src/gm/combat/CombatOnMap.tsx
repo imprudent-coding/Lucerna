@@ -7,6 +7,8 @@ import { useShortcuts } from "../shortcuts.ts";
 import { NEXT_KEY, PREVIOUS_KEY, useCombat } from "./combat-context.ts";
 import { CombatNews, describeNews } from "./CombatNews.tsx";
 import "./combat.css";
+import { MarkTokens } from "./markers/MarkTokens.tsx";
+import { StateOnMap } from "./markers/StateOnMap.tsx";
 import { nameOf } from "./describe.ts";
 
 const COLOR = "#ffc14d";
@@ -59,6 +61,7 @@ export function CombatOnMap() {
 
   return (
     <>
+      <MarkTokens />
       {shapes.length > 0 && <MapOverlay shapes={shapes} layer="above" />}
       <div className="combat-on-map">
         {/* Always there, as screen readers only follow regions that they already know. */}
@@ -73,6 +76,7 @@ export function CombatOnMap() {
             .join(" ")}
         </p>
         {!hasPanel && !isPlayPaused && <CombatNews />}
+        {!isPlayPaused && <StateOnMap />}
       </div>
     </>
   );

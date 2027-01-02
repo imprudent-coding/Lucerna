@@ -7,6 +7,7 @@ const summary = {
   command: "next_turn",
   creatureIds: ["k1"],
   concentrationChecks: [{ creatureId: "k1", difficulty: 14 }],
+  amount: 8,
   expired: [{ creatureId: "k1", marker: valid.character.markers[1] }],
 };
 const cells = { sceneId: "s1", cellSize: 20, columns: 5, rows: 2 };
@@ -48,9 +49,16 @@ test.each([
     "two checks of a creature",
     { concentrationChecks: Array(2).fill({ creatureId: "k1", difficulty: 10 }) },
   ],
+  ["an amount that no command gives", { amount: -1 }],
   ["a whole creature", { before: { creatures: [valid.character] } }],
 ])("refuses %s", (_, change) => {
   expect(parseEntity(undoStepSchema, { ...summary, before, ...change }).ok).toBe(false);
+});
+
+test("a step saved before the amounts is still good", () => {
+  const old: Record<string, unknown> = { ...summary, before };
+  delete old.amount;
+  expect(parseEntity(undoStepSchema, old).ok).toBe(true);
 });
 
 test("a step can change more creatures than a command names", () => {
