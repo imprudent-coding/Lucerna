@@ -19,23 +19,25 @@ export type LitScene = Pick<
 
 const OUTDOORS = { day: "bright", twilight: "dim", night: "darkness" } as const;
 
+type Source = LitArea["light"];
+
 interface Lit {
-  readonly area: LitArea;
+  readonly source: Source;
   readonly drawing: MapLight["lights"][number];
 }
 
 interface Result {
   readonly scene: LitScene;
   readonly obstacles: Obstacles;
-  /** By source. */
-  readonly lights: ReadonlyMap<LitArea["light"], Lit>;
+  /** By `keyOf`. */
+  readonly lights: ReadonlyMap<string, Lit>;
   readonly drawing: MapLight;
 }
 
 /**
  * The light of a scene as the map view draws it. It keeps the last result, and computes again only
- * the sources that changed or that a changed wall or opening can reach. So give the same objects for
- * what did not change.
+ * the sources that changed or that a changed wall or opening can reach. It compares values, because
+ * a change from the server replaces the whole scene, but the same objects are faster.
  */
 export class SceneLight {
   #last: Result | null = null;
@@ -48,25 +50,39 @@ export class SceneLight {
 
     const obstacles =
       last && hasSameWalls(last.scene, scene) ? last.obstacles : prepareObstacles(scene);
-    const kept = last ? keepLights(last, scene, obstacles) : new Map<LitArea["light"], Lit>();
-    const changed = scene.lights.filter((light) => !kept.has(light));
+    const lights = last ? keepLights(last, scene, obstacles) : new Map<string, Lit>();
+    const wanted = new Map(scene.lights.map((source) => [keyOf(source), source]));
+    for (const key of lights.keys()) if (!wanted.has(key)) lights.delete(key);
+    const changed = [...wanted].flatMap(([key, source]) => (lights.has(key) ? [] : [source]));
     for (const area of lightScene(obstacles, { ...scene, lights: changed }).lights) {
-      kept.set(area.light, { area, drawing: toDrawing(area) });
+      lights.set(keyOf(area.light), { source: area.light, drawing: toDrawing(area) });
     }
-    const lights = new Map(
-      scene.lights.flatMap((light) => {
-        const lit = kept.get(light);
-        return lit ? [[light, lit]] : [];
-      }),
-    );
-    const drawing: MapLight = {
+    const drawing = reuse(last?.drawing, {
       outdoors: OUTDOORS[scene.ambientLight],
       indoor: scene.zones.map(({ polygon }) => polygon),
-      lights: [...lights.values()].map((lit) => lit.drawing),
-    };
+      lights: [...wanted.keys()].flatMap((key) => lights.get(key)?.drawing ?? []),
+    });
     this.#last = { scene, obstacles, lights, drawing };
     return drawing;
   }
+}
+
+/** Two sources with the same key give the same light. */
+const keyOf = ({ position: [x, y], bright, dim, color }: Source) =>
+  [x, y, bright, dim, color].join();
+
+/** The objects of before in the place of equal ones, which the map view then does not draw again. */
+function reuse(last: MapLight | undefined, next: MapLight): MapLight {
+  if (!last) return next;
+  const old = new Map(last.indoor.map((polygon) => [polygon.join(), polygon]));
+  const indoor = next.indoor.map((polygon) => old.get(polygon.join()) ?? polygon);
+  const isSame = <Item>(a: readonly Item[], b: readonly Item[]) =>
+    a.length === b.length && a.every((item, i) => item === b[i]);
+  return next.outdoors === last.outdoors &&
+    isSame(indoor, last.indoor) &&
+    isSame(next.lights, last.lights)
+    ? last
+    : { ...next, indoor };
 }
 
 const isSameSize = (a: LitScene, b: LitScene) =>
@@ -83,27 +99,16 @@ const isSameLight = (a: LitScene, b: LitScene) =>
   a.grid.size === b.grid.size;
 
 /** Those of before that no change reaches. */
-function keepLights(
-  last: Result,
-  scene: LitScene,
-  obstacles: Obstacles,
-): Map<LitArea["light"], Lit> {
+function keepLights(last: Result, scene: LitScene, obstacles: Obstacles): Map<string, Lit> {
   if (scene.grid.size !== last.scene.grid.size || !isSameSize(scene, last.scene)) return new Map();
   if (obstacles === last.obstacles) return new Map(last.lights);
   const changes = difference(last.obstacles.segments, obstacles.segments);
   return new Map(
-    [...last.lights].filter(
-      ([
-        {
-          position: [x, y],
-          bright,
-          dim,
-        },
-      ]) => {
-        const radius = (bright + dim) * scene.grid.size + 2 * EPSILON;
-        return changes.every((segment) => pointSegmentDistance(x, y, segment) > radius);
-      },
-    ),
+    [...last.lights].filter(([, { source }]) => {
+      const [x, y] = source.position;
+      const radius = (source.bright + source.dim) * scene.grid.size + 2 * EPSILON;
+      return changes.every((segment) => pointSegmentDistance(x, y, segment) > radius);
+    }),
   );
 }
 

@@ -80,6 +80,25 @@ test("only what changed is computed again", () => {
   expect(computed()).toBe(10);
 });
 
+test("a scene that arrives again from the server keeps what is equal", () => {
+  const light = new SceneLight();
+  const scene = map(30);
+  const first = light.update(scene);
+  computed();
+  const copy = structuredClone(scene);
+  expect(light.update(copy)).toBe(first);
+  expect(computed()).toBe(0);
+
+  const opened = structuredClone(copy);
+  const door = opened.openings.find(({ type }) => type === "door");
+  if (door?.type !== "door") throw new Error("There is no door");
+  door.state = door.state === "open" ? "closed" : "open";
+  const second = light.update(opened);
+  expect(computed()).toBeLessThan(30);
+  expect(second?.indoor[0]).toBe(first?.indoor[0]);
+  expect(second).toEqual(new SceneLight().update(opened));
+});
+
 test("any change gives the same light as computing everything again", () => {
   const start = map(30);
   const kept = new SceneLight();

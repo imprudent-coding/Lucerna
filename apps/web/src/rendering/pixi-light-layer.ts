@@ -7,8 +7,11 @@ import type { LightDrawing } from "./map-renderer.ts";
 /** How light is written in the alpha channel of its texture. The shaders read it back. */
 const LEVEL_ALPHA = { darkness: 0, dim: 0.5, bright: 1 } as const;
 const AMBIENT_COLOR = { darkness: "#ffffff", dim: "#b9c6e6", bright: "#ffffff" } as const;
-/** How much of the color of a source stays: a pure color would hide that of the map. */
-const LIGHT_SATURATION = 0.6;
+/**
+ * How much of the color of a source stays. With more, the dim light of a pure red or blue would be
+ * darker than darkness, and bright light would darken the map.
+ */
+const LIGHT_SATURATION = 0.2;
 
 /** Triangles filled with one color, in one draw call. */
 export class PixiTriangles {
@@ -124,7 +127,7 @@ function ambientColor(level: LightLevel): [number, number, number, number] {
   return [red * alpha, green * alpha, blue * alpha, alpha];
 }
 
-function paleColor(color: string): string {
+export function paleColor(color: string): string {
   const { red, green, blue } = new Color(color);
   const pale = (channel: number) => 1 - LIGHT_SATURATION * (1 - channel);
   return new Color([pale(red), pale(green), pale(blue)]).toHex();

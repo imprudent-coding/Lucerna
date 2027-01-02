@@ -12,6 +12,10 @@ import type { Rect } from "./camera.ts";
 import type { MapLight } from "./map-view.ts";
 import { PixiLightLayer } from "./pixi-light-layer.ts";
 
+/** What darkness and dim light leave of the image. Any color of a source must keep them in order. */
+export const DARKNESS = [0.42, 0.46, 0.58] as const;
+export const DIMNESS = 0.7;
+
 const VERTEX = `
 in vec2 aPosition;
 in vec2 aUV;
@@ -39,8 +43,8 @@ out vec4 finalColor;
 uniform sampler2D uImage;
 uniform sampler2D uLight;
 uniform float uIsLit;
-const vec3 DARK = vec3(0.42, 0.46, 0.58);
-const float DIM = 0.74;
+const vec3 DARK = vec3(${DARKNESS.join()});
+const float DIM = ${DIMNESS};
 void main() {
   vec4 image = texture(uImage, vUV);
   if (uIsLit > 0.5) {
