@@ -4,9 +4,15 @@ import type { CommandType } from "./commands.ts";
 import { hitPointsSchema } from "./creature.ts";
 import { customIssue } from "./errors.ts";
 import { explorationSchema } from "./exploration.ts";
-import { MAX_COMBATANTS, MAX_MARKERS, MAX_QUICK_CARDS, MAX_USES } from "./limits.ts";
+import {
+  MAX_COMBATANTS,
+  MAX_MARKERS,
+  MAX_QUICK_CARDS,
+  MAX_STEP_CREATURES,
+  MAX_USES,
+} from "./limits.ts";
 import { initiativeSchema, turnSchema } from "./session.ts";
-import { statusMarkerSchema, statusMarkersSchema } from "./status-marker.ts";
+import { RULE_MARKERS, statusMarkerSchema, statusMarkersSchema } from "./status-marker.ts";
 
 /**
  * The commands that `undo` takes back: all those that change the initiative, the turn, hit points, markers,
@@ -56,7 +62,7 @@ const summaryFields = {
   /** The markers that this command took away because their time was over. */
   expired: z
     .array(z.strictObject({ creatureId: idSchema, marker: statusMarkerSchema }))
-    .max(MAX_COMBATANTS * MAX_MARKERS, { abort: true }),
+    .max(MAX_STEP_CREATURES * (MAX_MARKERS + RULE_MARKERS), { abort: true }),
 };
 
 /** The last thing done that can be undone, for the GM only. The interface makes the sentence. */
@@ -109,7 +115,7 @@ export const undoStepSchema = z.strictObject({
           "cardId",
         ).exactOptional(),
       }),
-      MAX_COMBATANTS,
+      MAX_STEP_CREATURES,
       ({ creatureId }) => creatureId,
       "creatureId",
     ).exactOptional(),

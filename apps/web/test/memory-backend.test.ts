@@ -254,3 +254,36 @@ test("an upload can be cancelled or refused", async () => {
   const other = createMemoryBackend(data, () => Promise.reject(new Error("not an image")));
   expect(codeOf(await other.requests.uploadImage("sample", "map", file))).toBe("unsupported_image");
 });
+
+test("what happens in play can be undone once, from any window", async () => {
+  const { backend } = await setUp();
+  const [first, second] = [backend.openGmTable("sample"), backend.openGmTable("sample")];
+  await open(first);
+  await open(second);
+  const contentOf = (table: typeof first) => table.getSnapshot().content;
+  const before = contentOf(first);
+  const creatureIds = before?.creatures.slice(0, 2).map(({ id }) => id) ?? [];
+  valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 2 }));
+  valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 1 }));
+  for (const expected of [1, 0]) {
+    const stepId = contentOf(second)?.lastStep?.id ?? 0;
+    valueOf(await second.send({ type: "undo", stepId }));
+    expect(codeOf(await first.send({ type: "undo", stepId }))).toBe("not_applicable");
+    expect(contentOf(first)?.lastStep === undefined).toBe(expected === 0);
+  }
+  expect(contentOf(first)).toEqual(before);
+});
+
+test("a general tip is in the other campaigns too, until its campaign is deleted", async () => {
+  const { backend, requests } = await setUp();
+  const { id } = valueOf(await requests.createCampaign({ name: "Second" }));
+  const sample = backend.openGmTable("sample");
+  const second = backend.openGmTable(id);
+  await open(sample);
+  await open(second);
+  const before = sample.getSnapshot().content?.otherGeneralTips ?? [];
+  valueOf(await second.send({ type: "add_tip", tip: { scope: "general", text: "Share." } }));
+  expect(sample.getSnapshot().content?.otherGeneralTips).toMatchObject([...before, { text: "Share." }]); // prettier-ignore
+  valueOf(await requests.deleteCampaign(id));
+  expect(sample.getSnapshot().content?.otherGeneralTips).toEqual(before);
+});

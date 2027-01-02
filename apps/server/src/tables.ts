@@ -17,6 +17,7 @@ import { log } from "./log.ts";
 import {
   findImage,
   loadTableState,
+  readLastSteps,
   saveChanges,
   StorageError,
   type CampaignRef,
@@ -168,14 +169,16 @@ export class Tables {
       const result = applyCommand(state, command, {
         newId: randomUUID,
         findImage: (id) => findImage(this.#database, ref, id),
+        history: { revision, readLast: (count) => readLastSteps(this.#database, ref, count) },
       });
       if (!result.ok) return result;
       if (result.state === state) return { ok: true, createdIds: [] };
       const saved = withoutWaiting(this.#database, () =>
-        saveChanges(this.#database, ref, revision, result.changes),
+        saveChanges(this.#database, ref, revision, result.changes, result.history),
       );
       // From what was stored, so that the memory cannot differ from it.
-      changes = toChanges(saved.changes);
+      const { lastStep } = result.changes;
+      changes = { ...toChanges(saved.changes), ...(lastStep !== undefined && { lastStep }) };
       table.state = applyChanges(state, changes);
       table.revision = saved.revision;
       createdIds = result.createdIds;

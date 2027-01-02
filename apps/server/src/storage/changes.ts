@@ -1,4 +1,5 @@
 import type { Campaign, ChangeCampaignRequest, Scene, Session } from "@lucerna/schema";
+import type { HistoryChange } from "@lucerna/table";
 import type { Database } from "../database.ts";
 import {
   inCampaign,
@@ -28,6 +29,7 @@ import {
   removeFromSession,
   type Gone,
 } from "./references.ts";
+import { changeHistory } from "./undo-steps.ts";
 
 type Lists = { [Kind in EntityKind]: CampaignEntities[Kind][] };
 type Ids = { [Kind in EntityKind]: string[] };
@@ -59,6 +61,8 @@ export interface SavedChanges extends Lists {
  * Changing the general tips also changes the other campaigns of the owner, which are returned in
  * `otherCampaigns`.
  *
+ * `history` is the step that `undo` can take back, or the one that it took back.
+ *
  * Deleting a scene or a creature also deletes its tokens and explored areas, and removes it from
  * the session, the tips and the effects.
  */
@@ -67,6 +71,7 @@ export function saveChanges(
   ref: CampaignRef,
   baseRevision: number,
   changes: Changes,
+  history?: HistoryChange,
 ): { revision: number; changes: SavedChanges; otherCampaigns: OtherCampaign[] } {
   const { campaignId } = ref;
   return inCampaign(database, ref, "write", (current) => {
@@ -104,6 +109,7 @@ export function saveChanges(
 
     const revision = current + 1;
     database.prepare("UPDATE campaigns SET revision = ? WHERE id = ?").run(revision, campaignId);
+    if (history) changeHistory(database, campaignId, revision, history);
     const otherCampaigns = generalTips ? updateOthers(database, ref, generalTips) : [];
     return { revision, changes: saved, otherCampaigns };
   });

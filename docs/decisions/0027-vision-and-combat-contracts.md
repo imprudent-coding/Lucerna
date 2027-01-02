@@ -49,17 +49,22 @@ not count as ended, so the markers counted on it do not go down then. Without an
 
 ### Duration of a marker
 
-`roundsLeft` goes down by one **at the end of each turn of one creature**, and at 0 the marker goes away. The creature is the one
+`roundsLeft` goes down by one, unless the marker says otherwise, **at the end of each turn of one creature**, and at 0 the marker goes away. The creature is the one
 with the marker, or `turnOf`. So "until the end of its next turn" and "until the end of the caster's next turn", the usual
 durations of the 2014 rules, are both one round.
 
 - The end of a turn that was already going on when the marker was added does not count. The server writes it as `addedInTurn`, and removes it
-  when that turn ends.
+  when that turn ends. Note 0013 has the two other cases in which it is written.
+- With `countsAt: "start"` the **start** of each turn counts instead, for "until the start of your next turn". The turn in which the marker was
+  added has already started, so one round is enough here too.
 - If that creature is not in the order, or was deleted, its turn ends with the round. `turnOf` is not a checked reference.
 - Outside combat nothing goes down.
 
 What expired is in `lastStep.expired`, as markers and not as a sentence. It reaches every window of the GM with the change,
 is still there after a reload, and goes away with an undo or with the next step.
+
+`fromFall` tells that a creature is unconscious because it fell to 0 hit points, so healing takes away only that. A command
+cannot give it.
 
 ### Undo in play
 

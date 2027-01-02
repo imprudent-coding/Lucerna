@@ -11,11 +11,16 @@ import {
   type Command,
   type ProtocolError,
   type TableState,
+  type UndoStep,
 } from "@lucerna/schema";
 import { applyChanges } from "./apply-changes.ts";
 import type { CommandContext } from "./context.ts";
-import { HANDLERS } from "./handlers.ts";
+import { HANDLERS, type Outcome } from "./handlers.ts";
 import { Refusal } from "./refusal.ts";
+import { isSame } from "./same.ts";
+import { makeStep, summarizeStep } from "./undo-steps.ts";
+
+export type HistoryChange = { added: UndoStep } | { undoneId: number };
 
 export type ApplyResult =
   | {
@@ -26,6 +31,8 @@ export type ApplyResult =
       changes: Changes;
       /** Ids of the entities in `changes` that are new, in the order of the command. */
       createdIds: string[];
+      /** What to do with the history of the steps, together with the changes. */
+      history?: HistoryChange;
     }
   | { ok: false; error: ProtocolError };
 
@@ -39,14 +46,28 @@ export function applyCommand(
   context: CommandContext,
 ): ApplyResult {
   try {
-    const handler = HANDLERS[command.type] as (...args: unknown[]) => Changes;
-    const changes = findDifferences(state, handler(state, command, context));
+    const handler = HANDLERS[command.type] as (...args: unknown[]) => Outcome;
+    const {
+      expired = [],
+      concentrationChecks = [],
+      lastStep,
+      ...outcome
+    } = handler(state, command, context);
+    const differences = findDifferences(state, outcome);
+    const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
+    const changes: Changes = {
+      ...differences,
+      ...(lastStep !== undefined && { lastStep }),
+      ...(step && { lastStep: summarizeStep(step) }),
+    };
     if (Object.keys(changes).length === 0) return { ok: true, state, changes, createdIds: [] };
     return {
       ok: true,
       state: applyChanges(state, changes),
       changes,
       createdIds: listCreated(state, changes),
+      ...(step && { history: { added: step } }),
+      ...(command.type === "undo" && { history: { undoneId: command.stepId } }),
     };
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, error: error.error };
@@ -96,7 +117,7 @@ function checkChanged<Entity extends object>(
   return after.filter((entity): entity is Entity => {
     if (!entity) return false;
     const previous = old.get(idOf(entity));
-    if (previous && JSON.stringify(previous) === JSON.stringify(entity)) return false;
+    if (previous && isSame(previous, entity)) return false;
     const result = parseEntity(schema, entity);
     if (result.ok) return true;
     const { errors, truncated } = result;

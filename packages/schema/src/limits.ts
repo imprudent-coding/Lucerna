@@ -66,12 +66,15 @@ export const MAX_TIPS = 1_000;
 export const MAX_SCENES = 1_000;
 export const MAX_APPEARANCES = 100;
 export const MAX_QUICK_CARDS = 200;
+/** Custom markers of a creature. The others are limited by their kind, so that the rules can always add theirs. */
 export const MAX_MARKERS = 100;
 export const MAX_EFFECTS = 500;
 export const MAX_CONTROLLERS = 100;
 export const MAX_COMBATANTS = 500;
 /** Monsters made from a template by one command. */
 export const MAX_COPIES = 100;
+/** Creatures that one step can change: a round that ends counts down the markers of any of them. */
+export const MAX_STEP_CREATURES = 5_000;
 /** What `undo` can take back in one campaign: older steps are forgotten. */
 export const MAX_UNDO_STEPS = 100;
 /** Characters of JSON of all those steps together, as the masks of the fog can be large. The last one always stays. */

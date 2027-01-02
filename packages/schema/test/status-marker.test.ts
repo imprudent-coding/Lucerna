@@ -4,6 +4,7 @@ import {
   contributesToPartyView,
   creatureSchema,
   isIncapacitated,
+  parseCommand,
   parseEntity,
   type Condition,
   type StatusMarker,
@@ -145,4 +146,33 @@ test("derives who is incapacitated and who does not see for the party", () => {
   const vital = (type: "stable" | "dead"): StatusMarker => ({ type, visibility });
   expect(contributesToPartyView([condition("prone"), vital("dead")])).toBe(false);
   expect(contributesToPartyView([vital("stable")])).toBe(true);
+});
+
+test("a command cannot say that a creature is unconscious because it fell", () => {
+  const marker = { ...condition("unconscious"), fromFall: true };
+  expect(parse(marker).ok).toBe(true);
+  expect(parse({ ...marker, fromFall: false }).ok).toBe(false);
+  const command = { type: "add_marker", requestId: "r1", creatureIds: ["k1"] };
+  expect(parseCommand({ ...command, marker: condition("unconscious") }).ok).toBe(true);
+  expect(parseCommand({ ...command, marker }).ok).toBe(false);
+});
+
+test("a duration can count at the start of a turn", () => {
+  const marker = { ...condition("prone"), roundsLeft: 1, countsAt: "start" };
+  expect(parse(marker).ok).toBe(true);
+  expect(parse({ ...condition("prone"), countsAt: "start" }).ok).toBe(false);
+  expect(parse({ ...marker, countsAt: "middle" }).ok).toBe(false);
+});
+
+test("the limit is on the custom markers, and all the others fit too", () => {
+  const customs = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ ...custom, id: `m${index}` }));
+  const others = [
+    ...conditionSchema.options.map(condition),
+    { type: "exhaustion", level: 1, visibility },
+    { type: "concentration", visibility },
+    down(0, 0),
+  ];
+  expect(parse(...customs(100), ...others).ok).toBe(true);
+  expect(parse(...customs(101)).ok).toBe(false);
 });
