@@ -47,7 +47,8 @@ export function toGmMapModel(
     selectedId,
     hasFocus,
     isMovable,
-  }: { selectedId: string | null; hasFocus: boolean; isMovable: boolean },
+    hasGrid,
+  }: { selectedId: string | null; hasFocus: boolean; isMovable: boolean; hasGrid: boolean },
 ): MapModel | null {
   return toModel(
     scene,
@@ -68,6 +69,7 @@ export function toGmMapModel(
       isFocused: id === selectedId && hasFocus,
       isHidden,
     })),
+    hasGrid,
   );
 }
 
@@ -107,9 +109,10 @@ function toModel(
   { image, grid }: { image: { fileId: string; width: number; height: number }; grid: Grid },
   findImage: FindImage,
   tokens: MapToken[],
+  hasGrid = true,
 ): MapModel | null {
   const source = findImage(image.fileId);
   if (source === undefined) return null;
   const { width, height } = image;
-  return { image: { source, width, height }, grid: { ...grid, isShown: true }, tokens };
+  return { image: { source, width, height }, grid: { ...grid, isShown: hasGrid }, tokens };
 }

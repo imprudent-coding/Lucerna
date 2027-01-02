@@ -23,11 +23,12 @@ interface Notification {
   id: number;
   kind: "info" | "error";
   text: string;
+  topic?: string | undefined;
 }
 
 interface Notify {
-  /** The text is already translated. */
-  info: (text: string) => void;
+  /** The text is already translated. It takes the place of the last one on the same topic. */
+  info: (text: string, topic?: string) => void;
   error: (error: BackendError) => void;
   /** Takes away all of them. */
   clear: () => void;
@@ -68,11 +69,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [hosts, setHosts] = useState<Hosts>([]);
   const [shown, setShown] = useState<readonly Notification[]>([]);
 
-  const add = useCallback((kind: Notification["kind"], text: string) => {
+  const add = useCallback((kind: Notification["kind"], text: string, topic?: string) => {
     setShown((current) => [
       // The same message again is announced again, without a copy.
-      ...current.filter((other) => other.text !== text).slice(1 - MAX_SHOWN),
-      { id: ++lastId, kind, text },
+      ...current
+        .filter((other) => other.text !== text && (!topic || other.topic !== topic))
+        .slice(1 - MAX_SHOWN),
+      { id: ++lastId, kind, text, topic },
     ]);
   }, []);
   const close = useCallback(
@@ -81,7 +84,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   );
   const notify = useMemo(
     () => ({
-      info: (text: string) => add("info", text),
+      info: (text: string, topic?: string) => add("info", text, topic),
       error: (error: BackendError) => add("error", errorText(error)),
       clear: () => setShown([]),
     }),

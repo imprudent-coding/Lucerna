@@ -41,6 +41,7 @@ export function Menu({
     const menu = element.current;
     if (!menu || x === undefined || y === undefined) return;
     menu.style.position = "fixed";
+    menu.style.right = "auto";
     menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth))}px`;
     menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight))}px`;
   }, [x, y]);
@@ -123,9 +124,12 @@ export function MenuButton({
   label,
   items,
   isBusy = false,
+  isFloating = false,
   children,
 }: {
   label: string;
+  /** Over everything, for a button in something that scrolls and would cut the menu. */
+  isFloating?: boolean;
   /** What was chosen is still running. */
   isBusy?: boolean;
   items: readonly MenuItem[];
@@ -133,9 +137,12 @@ export function MenuButton({
 }) {
   const id = useId();
   const [isOpen, setIsOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const [place, setPlace] = useState<readonly [x: number, y: number]>();
   return (
     <div className="menu-button">
       <button
+        ref={button}
         type="button"
         className="button button-secondary"
         aria-label={label}
@@ -149,12 +156,17 @@ export function MenuButton({
           if (isOpen) event.nativeEvent.stopPropagation();
         }}
         onClick={() => {
-          if (!isBusy) setIsOpen(!isOpen);
+          if (isBusy) return;
+          const { right = 0, bottom = 0 } = button.current?.getBoundingClientRect() ?? {};
+          if (isFloating) setPlace([right, bottom]);
+          setIsOpen(!isOpen);
         }}
       >
         {children}
       </button>
-      {isOpen && <Menu id={id} label={label} items={items} onClose={() => setIsOpen(false)} />}
+      {isOpen && (
+        <Menu id={id} label={label} items={items} at={place} onClose={() => setIsOpen(false)} />
+      )}
     </div>
   );
 }

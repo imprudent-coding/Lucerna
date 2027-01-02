@@ -10,6 +10,18 @@ export interface Gm {
   readonly state: TableState;
   /** The one on the map. */
   readonly scene: Scene | undefined;
+  /** Puts another scene on the map, for this window only. The players go on seeing theirs. */
+  readonly openScene: (sceneId: string) => void;
+  /** Starts a scene from an image, or gives another image to one, in a dialog. */
+  readonly importMap: (file: File | null, sceneId?: string) => void;
+  /** How the image of a scene was called, until the grid is confirmed, if it came from this window. */
+  readonly fileNameOf: (scene: Scene) => string | undefined;
+  /** From now on the grid of the scene is the saved one, whatever the name of the file says. */
+  readonly confirmGrid: (sceneId: string) => void;
+  /** The active tool draws the grid in its own way. */
+  readonly hideGrid: (isHidden: boolean) => void;
+  /** Where a `ToolPanel` goes. */
+  readonly toolPanel: HTMLElement | null;
   /** Those of the scene, where the GM last put them. */
   readonly tokens: readonly SceneToken[];
   readonly selectedId: string | null;

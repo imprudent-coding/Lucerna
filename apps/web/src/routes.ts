@@ -9,7 +9,8 @@ export type Route =
   | { page: "campaigns" }
   | { page: "users" }
   | { page: "settings" }
-  | { page: "table"; campaignId: string }
+  /** `sceneId` is the scene that the GM prepares, if it is not the one of the players. */
+  | { page: "table"; campaignId: string; sceneId?: string }
   /** The key of the players' screen is a secret. */
   | { page: "players"; key: string }
   | { page: "not_found" };
@@ -17,10 +18,17 @@ export type Route =
 /** Never an address outside the interface, whatever the text is. */
 export function parseRoute(hash: string): Route {
   const [path = "", query] = hash.replace(/^#/, "").split("?", 2);
-  const [first = "", second, ...others] = path.replace(/^\/|\/$/g, "").split("/");
+  const [first = "", second, third, sceneId, ...others] = path.replace(/^\/|\/$/g, "").split("/");
   if (others.length > 0) return { page: "not_found" };
+  const isId = (text: string | undefined) => idSchema.safeParse(text).success;
+  if (third !== undefined) {
+    const isScene = first === "campaigns" && third === "scenes" && isId(second) && isId(sceneId);
+    return isScene && second !== undefined && sceneId !== undefined
+      ? { page: "table", campaignId: second, sceneId }
+      : { page: "not_found" };
+  }
   if (second !== undefined) {
-    if (!idSchema.safeParse(second).success) return { page: "not_found" };
+    if (!isId(second)) return { page: "not_found" };
     if (first === "campaigns") return { page: "table", campaignId: second };
     if (first === "players") return { page: "players", key: second };
     return { page: "not_found" };
@@ -64,7 +72,9 @@ export function hrefOf(route: Route): string {
     case "settings":
       return "#/settings";
     case "table":
-      return `#/campaigns/${route.campaignId}`;
+      return route.sceneId === undefined
+        ? `#/campaigns/${route.campaignId}`
+        : `#/campaigns/${route.campaignId}/scenes/${route.sceneId}`;
     case "players":
       return `#/players/${route.key}`;
     case "not_found":
