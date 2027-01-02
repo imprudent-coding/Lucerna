@@ -8,6 +8,7 @@ import { SceneMap } from "../map/SceneMap.tsx";
 import "./players.css";
 import { toShownMap } from "./players-model.ts";
 import { PlayersSight } from "./players-sight.ts";
+import { WithTurnOrder } from "./TurnOrder.tsx";
 import { useFullScreen, useLasting, usePointerAwake, useWakeLock } from "./use-screen.ts";
 
 /** A restart of the server or a short loss of the network is over sooner. */
@@ -85,9 +86,18 @@ export function Shown({
   const { t } = useTranslation();
   const [sight] = useState(() => new PlayersSight());
   const model = useMemo(() => toShownMap(view, findImage, sight), [view, findImage, sight]);
-  // While the screen is frozen, the map keeps its last image.
+  // While the screen is frozen, the map keeps its last image. A page just opened has none.
+  const [hasMap, setHasMap] = useState(model !== null);
+  if (view.stage !== "frozen" && hasMap !== (model !== null)) setHasMap(model !== null);
+  if (view.stage === "frozen" && !hasMap) {
+    return <p className="players-message">{t("players.paused")}</p>;
+  }
   if (model || view.stage === "frozen") {
-    return <SceneMap model={model} isInteractive={false} connection={connection} />;
+    return (
+      <WithTurnOrder view={view} findImage={findImage}>
+        <SceneMap model={model} isInteractive={false} connection={connection} />
+      </WithTurnOrder>
+    );
   }
   return <p className="players-message">{t("players.waiting")}</p>;
 }

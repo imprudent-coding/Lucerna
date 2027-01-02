@@ -21,12 +21,14 @@ import { hrefOf, navigate } from "../routes.ts";
 import { PANELS, TOKEN_ACTIONS, TOOLS, type TokenAction } from "./extensions.ts";
 import { AmbientLightMenu } from "./AmbientLight.tsx";
 import { Doors } from "./Doors.tsx";
+import { CombatOnMap } from "./combat/CombatOnMap.tsx";
+import { GmProvider } from "./combat/CombatProvider.tsx";
 import { CreatureDialogs } from "./creatures/CreatureDialogs.tsx";
 import { PlaceCreatures } from "./creatures/PlaceCreatures.tsx";
 import { toggle, useCreatures } from "./creatures/use-creatures.ts";
 import { SceneElements } from "./editor/SceneElements.tsx";
 import { useSceneEdits } from "./editor/use-scene-edits.ts";
-import { GmContext, type Gm } from "./gm-context.ts";
+import type { Gm } from "./gm-context.ts";
 import "./gm.css";
 import { LayerContext } from "./layers.ts";
 import { reportCamera, reportPointer, takeMapDrag, takeMapEvent } from "./map-events.ts";
@@ -394,7 +396,7 @@ function GmScreen({
   ]);
 
   return (
-    <GmContext value={gm}>
+    <GmProvider gm={gm}>
       <div className="gm">
         <header className="gm-bar">
           <a href={hrefOf({ page: "campaigns" })} className="gm-back">
@@ -481,6 +483,7 @@ function GmScreen({
               </LayerContext>
               <FramedArea />
               <FogOnMap />
+              <CombatOnMap />
               {isMovable && !creatures.placing && (
                 <>
                   <SelectionBox />
@@ -562,6 +565,6 @@ function GmScreen({
           />
         )}
       </div>
-    </GmContext>
+    </GmProvider>
   );
 }

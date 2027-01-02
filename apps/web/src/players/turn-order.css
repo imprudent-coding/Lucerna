@@ -1,0 +1,115 @@
+.with-turn-order {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+
+.beside-turn-order {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.turn-order {
+  /* All the rows fit in the height, whatever the screen. */
+  --row: min(8.5vh, 88vh / var(--rows));
+
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: clamp(9rem, 18vw, 40vh);
+  padding: 1.2vh 0.8vh;
+  background: var(--surface);
+  color: var(--text);
+  line-height: 1.1;
+}
+
+.turn-order h1 {
+  margin: 0;
+  color: var(--accent);
+  font-size: 3.6vh;
+  text-align: center;
+}
+
+.turn-order ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.turn-order li {
+  display: flex;
+  align-items: center;
+  gap: 1vh;
+  height: var(--row);
+  padding-inline: 0.8vh;
+  border-radius: 0.8vh;
+}
+
+.turn-order li[aria-current] {
+  background: var(--accent);
+  color: var(--background);
+  font-weight: 700;
+}
+
+.turn-order-picture {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  flex: none;
+  place-items: center;
+  width: calc(var(--row) * 0.84);
+  height: calc(var(--row) * 0.84);
+  border: 0.35vh solid #ef8fa9;
+  border-radius: 50%;
+  background: #3b3028;
+  color: #f4ead8;
+  font-size: calc(var(--row) * 0.32);
+  font-weight: 600;
+}
+
+li[data-kind="character"] .turn-order-picture {
+  border-color: #e9b45c;
+}
+
+.turn-order li[aria-current] .turn-order-picture {
+  border-color: var(--background);
+}
+
+.turn-order-picture img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #3b3028;
+}
+
+.turn-order-name {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  font-size: calc(var(--row) * 0.4);
+}
+
+.turn-order-name span {
+  display: -webkit-box;
+  overflow: hidden;
+  min-width: 0;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.turn-order-name b {
+  flex: none;
+  font-weight: inherit;
+}
+
+.turn-order-more {
+  margin: 0;
+  color: var(--muted);
+  font-size: 2.2vh;
+  text-align: center;
+}
