@@ -45,6 +45,8 @@ those of the network are allowed.
 **Waiting.** Always for something that can be seen, never for a time. What must be absent is checked
 after a later change has arrived. A failed test is not tried again.
 
+**The development page.** `dev.spec.ts` opens `/?sample` on the server of Vite, as `pnpm dev` does: its code is not the one of the build.
+
 **In CI** it is a job of `ci.yml`, so it also runs before the preview and a release. Only if it fails, it keeps
 screenshots, trace and server log for 7 days. They hold the setup code, the password and the link of a
 server that lived only for the test, all of them random.

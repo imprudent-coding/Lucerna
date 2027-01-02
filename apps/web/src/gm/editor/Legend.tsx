@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 import { COLORS, DIM_DASH, SECRET_MARK, ZONE_DASH } from "./elements.ts";
 import { LIGHT_COLORS } from "./lights.ts";
 
-const { edge, wall, door, secret_door: secret, window, zone, circle } = COLORS;
+// A `window` here would hide that of the browser from the code that `pnpm dev` adds to this file.
+const { edge, wall, door, secret_door: secret, window: glass, zone, circle } = COLORS;
 
 interface LineProps {
   readonly d: string;
@@ -69,7 +70,7 @@ export function Legend() {
       t("gm.openings.type.window"),
       <>
         {ends}
-        <Line d="M22 26H50" color={window} width={9} />
+        <Line d="M22 26H50" color={glass} width={9} />
         <path d="M22 26H50" stroke={edge} strokeWidth={3} />
       </>,
     ],
