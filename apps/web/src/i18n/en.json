@@ -338,7 +338,10 @@
         "shiftDrop": "Leave it there, off the grid",
         "rightClick": "Menu of the token, or of all those selected",
         "wheel": "Zoom"
-      }
+      },
+      "backspaceKey": "Backspace",
+      "pageUpKey": "Page up",
+      "pageDownKey": "Page down"
     },
     "scenes": {
       "title": "Scenes",
@@ -490,6 +493,86 @@
       "revokeSubmit": "Revoke the link",
       "language": "Language",
       "languageLabel": "Language of the players' screen"
+    },
+    "editor": {
+      "title": "Edit the map",
+      "mode": "Editing the map: {{tool}}",
+      "tools": "Editing tools",
+      "undo": "Undo",
+      "redo": "Redo",
+      "undone": "Undone.",
+      "redone": "Done again.",
+      "leave": "Back to play",
+      "snap": "Snap to corners, walls and grid",
+      "snapOn": "Snapping is on.",
+      "snapOff": "Snapping is off.",
+      "snapHelp": "Hold Alt to switch it for a moment. Two fingers, the middle button or the space bar move the map.",
+      "mapHelp": "The arrow keys move a cursor by one square, and more finely with Shift. Enter does what a click does. With the selection tool, Tab goes through the walls.",
+      "tooLarge": "This changes too much at once, so it was not done. Select fewer walls and repeat.",
+      "squares_one": "{{count, number(maximumFractionDigits: 1)}} square",
+      "squares_other": "{{count, number(maximumFractionDigits: 1)}} squares",
+      "point": "{{x, number}} across, {{y, number}} down",
+      "on": {
+        "corner": "On a corner",
+        "wall": "On a wall"
+      },
+      "wall": "Wall {{number, number}} of {{total, number}}, {{corners, number}} corners, {{length}}. From {{from}} to {{to}}",
+      "pen": {
+        "name": "Walls",
+        "help": "Click for each corner of the wall. Hold Shift for straight lines and diagonals. On a cave, snapping can be switched off (N).",
+        "helpOpen": "Click the last corner again, or press Enter, to finish. Click the first one to close the shape.",
+        "finish": "Finish the wall",
+        "removeLast": "Remove the last corner",
+        "enter": "Put a corner, or finish the wall",
+        "escape": "Finish at the last corner",
+        "done": "Wall saved.",
+        "placed": "Corner {{count, number}}: {{place}}",
+        "removed_one": "{{count, number}} corner left.",
+        "removed_other": "{{count, number}} corners left."
+      },
+      "room": {
+        "name": "Room",
+        "help": "Drag from one corner to the opposite one. Walls that are already there are shared.",
+        "enter": "Put a corner of the room",
+        "started": "First corner. Now the opposite one.",
+        "size": "{{width, number}} × {{height, number}}",
+        "done": "Room of {{width, number}} × {{height, number}} squares saved."
+      },
+      "select": {
+        "name": "Select",
+        "help": "Drag a corner to move all the walls joined there, or drag a wall. Drag from an empty place to select the walls in a rectangle. Shift adds to the selection, and a double click divides a wall.",
+        "selected_one": "{{count, number}} wall selected",
+        "selected_other": "{{count, number}} walls selected",
+        "delete": "Delete the walls",
+        "deleteSegment": "Delete the segment",
+        "split": "Divide here",
+        "join": "Join into one",
+        "stretch": "Joined walls follow",
+        "all": "Select all the walls",
+        "enter": "Select, take or leave",
+        "nextWall": "Next wall, or the one before with Shift",
+        "nextCorner": "Next corner of the wall",
+        "previousCorner": "Corner before",
+        "moved": "Moved to {{place}}.",
+        "divided": "Wall divided.",
+        "joined": "Walls joined.",
+        "segmentDeleted": "Segment deleted.",
+        "deleted_one": "{{count, number}} wall deleted.",
+        "deleted_other": "{{count, number}} walls deleted.",
+        "cannotSplit": "The wall already ends here.",
+        "cannotJoin": "The selected walls have no end in common.",
+        "cornerTaken_one": "Corner of {{count, number}} wall taken. The arrows move it, Enter leaves it.",
+        "cornerTaken_other": "Corner of {{count, number}} walls taken. The arrows move it, Enter leaves it.",
+        "wallsTaken_one": "{{count, number}} wall taken. The arrows move it, Enter leaves it.",
+        "wallsTaken_other": "{{count, number}} walls taken. The arrows move them, Enter leaves them.",
+        "cancelled": "Cancelled.",
+        "cornerOf": "Corner {{number, number}} of {{total, number}}: {{place}}"
+      },
+      "shortcuts": {
+        "redo": "Ctrl+Shift+Z"
+      },
+      "removedOpenings_one": "{{count, number}} door or window went away with its wall. Undo puts it back.",
+      "removedOpenings_other": "{{count, number}} doors or windows went away with their walls. Undo puts them back."
     }
   },
   "players": {
@@ -613,6 +696,9 @@
     "not_found": "Not found: {{of}} ({{id}}).",
     "already_placed": "A creature is already on this scene, and it can be there only once.",
     "not_applicable": "This cannot be done now.",
+    "not_applicable_changed_elsewhere": "This was not done: another window has changed the same elements in the meantime.",
+    "not_applicable_zone_crosses_itself": "This was not done: the outline of a zone cannot cross or touch itself.",
+    "not_applicable_opening_off_wall": "This was not done: a door or a window would be left without its wall.",
     "internal_error": "The server had an unexpected error.",
     "not_signed_in": "You are not signed in, or your session has ended.",
     "wrong_origin": "The server refused a request that seems to come from another site. Behind a proxy, the allowed addresses must be in its settings.",

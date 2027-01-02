@@ -13,7 +13,8 @@ export function describeError(i18n: i18n, { code, params }: TranslatableError): 
     const term = `errorTerms.${name}.${String(value)}`;
     if (i18n.exists(term)) values[name] = i18n.t(term as "errorTerms.of.value");
   }
-  const context = limitsContext(params);
+  // A reason without a text of its own has that of the error.
+  const context = limitsContext(params) ?? ("reason" in params ? params.reason : undefined);
   if (context) values.context = context;
   return i18n.t(`errors.${code}`, values);
 }

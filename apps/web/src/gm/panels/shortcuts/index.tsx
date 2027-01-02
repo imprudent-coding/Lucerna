@@ -1,13 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { GmPanel } from "../../extensions.ts";
+import { ShortcutList } from "../../ShortcutList.tsx";
 import { useActiveShortcuts } from "../../shortcuts.ts";
-
-const ARROWS: Partial<Record<string, string>> = {
-  ArrowLeft: "←",
-  ArrowRight: "→",
-  ArrowUp: "↑",
-  ArrowDown: "↓",
-};
 
 /** They are not keys alone, so they are not among the shortcuts that register themselves. */
 const WITH_POINTER = [
@@ -21,26 +15,11 @@ const WITH_POINTER = [
 
 function ShortcutsPanel() {
   const { t } = useTranslation();
-  const named: Partial<Record<string, string>> = {
-    ...ARROWS,
-    Escape: t("gm.keys.escapeKey"),
-    Delete: t("gm.keys.deleteKey"),
-    Enter: t("gm.keys.enterKey"),
-  };
   const shortcuts = useActiveShortcuts();
   return (
     <>
       <p className="gm-panel-help">{t("gm.keys.help")}</p>
-      <dl className="gm-keys">
-        {shortcuts.map(({ keys: [key = ""], name }) => (
-          <div key={key}>
-            <dt>
-              <kbd>{named[key] ?? key}</kbd>
-            </dt>
-            <dd>{name}</dd>
-          </div>
-        ))}
-      </dl>
+      <ShortcutList shortcuts={shortcuts} />
       <h2 className="gm-keys-title">{t("gm.keys.pointer")}</h2>
       <dl className="gm-keys gm-keys-pointer">
         {WITH_POINTER.map((gesture) => (

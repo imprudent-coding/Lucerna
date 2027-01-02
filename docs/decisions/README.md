@@ -43,3 +43,5 @@ One note for each relevant choice: context, decision, consequences.
   must do.
 - [0025: Light on the GM's map](0025-light-on-the-gm-map.md): how the map view draws it, what is computed
   again, and what sight will add.
+- [0026: Editor of the map](0026-map-editor.md): the editing mode, how another tool joins it, edits before their
+  answer, and the use without a mouse.

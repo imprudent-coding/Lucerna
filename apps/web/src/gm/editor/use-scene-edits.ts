@@ -1,0 +1,64 @@
+import type { Scene, TableState } from "@lucerna/schema";
+import { removedOpenings } from "@lucerna/table";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
+import type { GmTable } from "../../backend/backend.ts";
+import { useNotify } from "../../components/notifications.tsx";
+import { SceneEdits, showEdits, type CommitResult } from "./scene-edits.ts";
+
+/** The topic of the notification. */
+const REMOVED = "removed-openings";
+
+/** What the editor does with the scene on the map. */
+export interface Editing {
+  /** Saves the scene as `after`, as one step. `before` is how it was on the screen. */
+  readonly commit: (before: Scene, after: Scene) => CommitResult;
+  readonly undo: () => boolean;
+  readonly redo: () => boolean;
+  /** How many edits were refused, now or after their answer: what was said before is not true any more. */
+  readonly problems: number;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  /** Draws another scene in place of the one that is saved, as during a drag. Null for the saved one. */
+  readonly preview: (scene: Scene | null) => void;
+}
+
+/** The scene with the last edits, also before their answer, and what to draw in its place. */
+export function useSceneEdits(table: GmTable, state: TableState, saved: Scene | undefined) {
+  const { i18n } = useTranslation();
+  const notify = useNotify();
+  const [problems, setProblems] = useState(0);
+  const [edits] = useState(
+    () =>
+      new SceneEdits(table, (problem) => {
+        setProblems((count) => count + 1);
+        notify.withdraw(REMOVED);
+        notify.error(problem === "too_large" ? i18n.t("gm.editor.tooLarge") : problem);
+      }),
+  );
+  const { pending } = useSyncExternalStore(edits.subscribe, edits.getSnapshot);
+  const scene = useMemo(() => saved && showEdits(state, saved, pending), [state, saved, pending]);
+  const [drawn, setDrawn] = useState<Scene | null>(null);
+  const preview = useCallback((next: Scene | null) => setDrawn(next), []);
+  const history = scene && edits.historyOf(scene);
+  const canUndo = history !== undefined && history.done.length > 0;
+  const canRedo = history !== undefined && history.undone.length > 0;
+  const editing = useMemo<Editing>(
+    () => ({
+      commit: (before, after) => {
+        const result = edits.commit(before, after);
+        const count = result === "sent" ? removedOpenings(before, after).length : 0;
+        if (count > 0) notify.info(i18n.t("gm.editor.removedOpenings", { count }), REMOVED);
+        return result;
+      },
+      problems,
+      undo: () => scene !== undefined && edits.undo(scene),
+      redo: () => scene !== undefined && edits.redo(scene),
+      canUndo,
+      canRedo,
+      preview,
+    }),
+    [edits, scene, problems, canUndo, canRedo, preview, notify, i18n],
+  );
+  return { scene, drawnScene: drawn?.id === scene?.id ? (drawn ?? scene) : scene, editing };
+}

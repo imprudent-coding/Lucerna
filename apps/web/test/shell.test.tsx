@@ -387,7 +387,8 @@ test("what a tool draws and its cursor go away with it", async () => {
   expect(draw).toHaveBeenLastCalledWith(expect.any(String), probeShapes, "below");
   expect(setCursor).toHaveBeenLastCalledWith("crosshair");
   await user.keyboard("v");
-  expect(draw).toHaveBeenLastCalledWith(draw.mock.calls[0]?.[0], []);
+  const owner = draw.mock.calls.find(([, shapes]) => shapes === probeShapes)?.[0];
+  expect(draw).toHaveBeenLastCalledWith(owner, []);
   expect(setCursor).toHaveBeenLastCalledWith(null);
 });
 
