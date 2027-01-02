@@ -200,7 +200,12 @@
   },
   "players": {
     "unavailable": "This screen cannot be opened",
-    "waiting": "The game is about to begin"
+    "waiting": "The game is about to begin",
+    "connecting": "Connecting…",
+    "noAnswer": "Lucerna does not answer. This screen keeps trying by itself.",
+    "lost": "Connection lost",
+    "updated": "Lucerna was updated. Reload this page.",
+    "fullScreenHint": "Press F or double-click for full screen"
   },
   "demo": {
     "title": "Light and vision demo",
