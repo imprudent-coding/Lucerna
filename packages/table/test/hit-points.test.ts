@@ -1,6 +1,8 @@
 import type { Creature, HitPoints, StatusMarker, TableState } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
+import { playersView } from "../src/index.ts";
 import { find, Game, tableState } from "./fixtures.ts";
+import { makeRandom } from "./random-commands.ts";
 
 const FALLEN = ["unconscious", "prone"];
 
@@ -352,4 +354,124 @@ describe("rests", () => {
   ])("%s", (_, rest, numbers, markers, after) => {
     expect(withCards(numbers, markers)(rest)).toEqual(after);
   });
+});
+
+describe("what only the GM sees", () => {
+  const hidden = { visibility: "gm_only" } as const;
+  /** What the players see on the creature. */
+  const seenOn = (state: TableState, id: string) => {
+    const view = playersView(state);
+    if (view.stage !== "table") throw new Error("The table is not shown");
+    return view.creatures.find((creature) => creature.id === id)?.markers;
+  };
+  const hide = (...markers: StatusMarker[]) => markers.map((marker) => ({ ...marker, ...hidden }));
+
+  test.each(["down", "stable"] as const)("%s falls in secret", (type) => {
+    const { game, id, after } = gameWith([7, 10, 0]);
+    const marker = type === "down" ? down(0, 0) : plain("stable");
+    game.run("add_marker", { creatureIds: [id], marker: { ...marker, ...hidden } });
+    expect(after().markers).toHaveLength(3);
+    expect(seenOn(game.state, id)).toEqual([]);
+  });
+
+  test.each<[string, StatusMarker[], string, object]>([
+    ["a great blow", hide(down(0, 0), fall), "apply_damage", { amount: 99 }],
+    ["a blow without the state, which the GM removed", hide(fall), "apply_damage", { amount: 1 }],
+    ["a blow to who is stable", hide(plain("stable"), fall), "apply_damage", { amount: 1 }],
+    ["the sixth level", [], "add_marker", { marker: { ...exhaustion(6), ...hidden } }],
+  ])("%s has an effect in secret", (_, markers, type, fields) => {
+    const { game, id } = gameWith([0, 10, 0], markers);
+    game.run(type as "apply_damage", { creatureIds: [id], ...fields });
+    expect(game.state.lastStep).toBeDefined();
+    expect(seenOn(game.state, id)).toEqual([]);
+  });
+
+  test.each(Array.from({ length: 40 }, (_, seed) => seed))(
+    "gives nothing visible, whatever follows, seed %i",
+    (seed) => {
+      const random = makeRandom(seed);
+      const state = tableState();
+      for (const creature of state.creatures) creature.markers = [];
+      const game = new Game(state);
+      const creatureIds = ["hero", "guard"];
+      const save = () => random.pick([0, 1, 2, 3], 0);
+      for (let i = 0; i < 150; i++) {
+        const id = random.pick(creatureIds, "");
+        const { current } = find(game.state.creatures, id).hitPoints;
+        const markers = [down(save(), save()), plain("stable"), plain("dead"), exhaustion(6), exhaustion(2), condition("unconscious"), condition("prone")]; // prettier-ignore
+        const marker = {
+          ...random.pick(markers, plain("stable")),
+          ...hidden,
+          ...(random.chance(0.5) && { roundsLeft: 1 }),
+        };
+        const ref = random.pick<object>([{ type: "down" }, { type: "dead" }, { type: "exhaustion" }], {}); // prettier-ignore
+        const act = random.pick<() => unknown>(
+          [
+            () => game.run("add_marker", { creatureIds: [id], marker }),
+            () => game.run("add_marker", { creatureIds: [id], marker }),
+            () => game.run("remove_marker", { creatureIds: [id], marker: ref }),
+            // A healthy creature that falls does so in front of everybody.
+            () => current === 0 && find(game.state.creatures, id).markers.some((item) => item.fromFall || item.type === "down" || item.type === "stable") && game.run("apply_damage", { creatureIds: [id], amount: 1 + save() * 6 }), // prettier-ignore
+            () => game.run("apply_healing", { creatureIds: [id], amount: 3 }),
+            () => game.next(),
+          ],
+          () => {},
+        );
+        act();
+        for (const creatureId of creatureIds) expect(seenOn(game.state, creatureId)).toEqual([]);
+      }
+    },
+  );
+});
+
+describe("states at 0 hit points", () => {
+  test("unconscious added by hand to who fell does not stop the healing", () => {
+    const { game, id, after } = gameWith([0, 10, 0], [down(0, 0), fall]);
+    const marker = { ...condition("unconscious"), visibility: "gm_only", roundsLeft: 3 };
+    game.run("add_marker", { creatureIds: [id], marker });
+    game.run("apply_healing", { creatureIds: [id], amount: 1 });
+    expect(after().markers).toEqual([]);
+  });
+
+  test.each([down(1, 1), plain("stable"), plain("dead")])("$type has no duration", (marker) => {
+    const { game, id } = gameWith([7, 10, 0]);
+    const timed = { ...marker, roundsLeft: 1, turnOf: "boss", countsAt: "start" };
+    game.run("add_marker", { creatureIds: [id], marker: timed });
+    expect(find(game.state.creatures, id).markers).toContainEqual(marker);
+  });
+
+  test("who died of exhaustion stays dead until its level is lower", () => {
+    const { game, id, after } = gameWith([4, 10, 0], [exhaustion(6), plain("dead")]);
+    const add = (marker: StatusMarker) => game.run("add_marker", { creatureIds: [id], marker });
+    expect(add(plain("stable"))).toEqual({});
+    expect(add(down(0, 0))).toEqual({});
+    add(exhaustion(5));
+    add(plain("stable"));
+    expect(after().markers).toEqual(["exhaustion 5", "prone", "stable", "unconscious"]);
+  });
+
+  test("they fit on a creature with as many custom markers as it can have", () => {
+    const custom = Array.from({ length: 100 }, (_, index): StatusMarker => ({ type: "custom", id: `m${index}`, name: "M", color: "#00aa00", ...everyone })); // prettier-ignore
+    const { game, id } = gameWith([7, 10, 0], custom);
+    const marker = { type: "custom", name: "More", color: "#00aa00", ...everyone };
+    expect(game.refuse("add_marker", { creatureIds: [id], marker })).toMatchObject({
+      code: "invalid_message",
+      params: { errors: [{ code: "out_of_range", params: { of: "count", max: 100 } }] },
+    });
+    game.run("apply_damage", { creatureIds: [id, "guard"], amount: 7 });
+    expect(find(game.state.creatures, id).markers).toHaveLength(103);
+  });
+});
+
+test("damage asks who still concentrates for a check, with half of it or 10", () => {
+  const { game, id } = gameWith([40, 80, 30], [plain("concentration")]);
+  const checksAfter = (amount: number) => {
+    game.run("apply_damage", { creatureIds: [id, "guard"], amount });
+    return game.state.lastStep?.concentrationChecks;
+  };
+  expect(checksAfter(21)).toEqual([{ creatureId: id, difficulty: 10 }]);
+  expect(checksAfter(23)).toEqual([{ creatureId: id, difficulty: 11 }]);
+  expect(checksAfter(26)).toBeUndefined();
+  game.undo();
+  expect(game.state.lastStep?.concentrationChecks).toEqual([{ creatureId: id, difficulty: 11 }]);
 });

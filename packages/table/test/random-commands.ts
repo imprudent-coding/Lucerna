@@ -88,7 +88,11 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
   });
   const marker = () => ({
     visibility: pick(["everyone", "gm_only"], ""),
-    ...(chance(0.6) && { roundsLeft: integer(1, 3), ...(chance(0.5) && { turnOf: creatureId }) }),
+    ...(chance(0.6) && {
+      roundsLeft: integer(1, 3),
+      ...(chance(0.5) && { turnOf: creatureId }),
+      ...(chance(0.4) && { countsAt: "start" }),
+    }),
     ...pick<object>(
       [
         ...conditionSchema.options.map((condition) => ({ type: "condition", condition })),
@@ -237,7 +241,7 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     reorder_tips: () => ({
       tipIds: state.campaign.tips.map(({ id }) => id).sort(() => next() - 0.5),
     }),
-    prepare_scene: () => ({ sceneId }),
+    prepare_scene: () => ({ sceneId: chance(0.3) ? null : sceneId }),
     paint_fog: () => ({
       sceneId,
       action: "cover",

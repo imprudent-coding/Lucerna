@@ -21,8 +21,9 @@ import { undo } from "./undo-steps.ts";
 
 export type CommandOf<Type extends CommandType> = Extract<Command, { type: Type }>;
 
-/** With the markers whose time is over, which are not in the state any more. */
-export type Outcome = Changes & { expired?: StepSummary["expired"] };
+/** What the GM must know and the state does not tell. */
+export type Notices = Required<Pick<StepSummary, "expired" | "concentrationChecks">>;
+export type Outcome = Changes & Partial<Notices>;
 
 /**
  * What a command changes, without checking limits. It can list entities that stay the same.
@@ -51,6 +52,7 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   reorder_scenes: (state, { sceneIds }) => scenes.reorderScenes(state, sceneIds),
   set_grid: (state, { sceneId, grid }) => scenes.editScene(state, sceneId, { grid }),
   set_scene_image: scenes.setSceneImage,
+  prepare_scene: (state, { sceneId }) => scenes.prepareScene(state, sceneId),
   show_scene: (state, { sceneId }) => scenes.showScene(state, sceneId),
   set_framing: scenes.setFraming,
   set_ambient_light: (state, { sceneId, ambientLight }) =>
@@ -122,7 +124,6 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   reorder_tips: tips.reorderTips,
 
   set_vision_mode: notSupported,
-  prepare_scene: notSupported,
   paint_fog: notSupported,
   clear_fog: notSupported,
   clear_exploration: notSupported,

@@ -144,7 +144,7 @@ export function duplicateTemplate(state: TableState, id: string, context: Comman
 /** With its tokens, its place in the initiative and the effects that follow it. */
 export function deleteCreature(state: TableState, id: string): Changes {
   findCreature(state, id);
-  // This is not a step, so it could not tell what expired: a round that ends with it counts nothing down.
+  // This is not a step, so it cannot tell what expired: what is at 0 goes away with the next turn.
   const { session, creatures } = leaveOrder(state, new Set([id]));
   return {
     session: {

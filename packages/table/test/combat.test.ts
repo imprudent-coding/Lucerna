@@ -143,7 +143,13 @@ describe("turns", () => {
 });
 
 describe("durations", () => {
-  const add = (game: Game, holder: string, roundsLeft: number, turnOf?: string) =>
+  const add = (
+    game: Game,
+    holder: string,
+    roundsLeft: number,
+    turnOf?: string,
+    countsAt?: "start",
+  ) =>
     game.run("add_marker", {
       creatureIds: [holder],
       marker: {
@@ -152,6 +158,7 @@ describe("durations", () => {
         visibility: "gm_only",
         roundsLeft,
         ...(turnOf !== undefined && { turnOf }),
+        ...(countsAt && { countsAt }),
       },
     });
   const markerOf = (game: Game, id: string): StatusMarker | undefined =>
@@ -166,7 +173,9 @@ describe("durations", () => {
         expect(game.state.lastStep?.expired).toEqual([]);
         continue;
       }
-      expect(game.state.lastStep?.expired).toEqual([{ creatureId: id, marker }]);
+      expect(game.state.lastStep?.expired).toEqual([
+        { creatureId: id, marker: { ...marker, roundsLeft: 0 } },
+      ]);
       return turn;
     }
     return "never";
@@ -213,7 +222,9 @@ describe("durations", () => {
     add(game, "hero", 1, "gone");
     const marker = markerOf(game, "hero");
     game.run("remove_combatants", { creatureIds: ["boss"] });
-    expect(game.state.lastStep?.expired).toEqual([{ creatureId: "hero", marker }]);
+    expect(game.state.lastStep?.expired).toEqual([
+      { creatureId: "hero", marker: { ...marker, roundsLeft: 0 } },
+    ]);
     expect(markerOf(game, "hero")).toBeUndefined();
   });
 
@@ -252,5 +263,59 @@ describe("durations", () => {
     expect(markerOf(game, "guard")).toBeUndefined();
     game.run("apply_healing", { creatureIds: ["hero"], amount: 1 });
     expect(find(game.state.creatures, "hero").markers).toMatchObject([{ condition: "prone" }]);
+  });
+
+  // `endOf` names the turn that ends when the marker goes away: the next one is starting.
+  test.each<[string, number, [string, number, string?], string]>([
+    ["of the caster, added in its turn", 0, ["boss", 1, "hero"], "boss 1"],
+    ["of the target, later in the round", 0, ["boss", 1], "guard 1"],
+    ["for two rounds", 1, ["hero", 2, "guard"], "hero 3"],
+    ["of who does not exist any more", 0, ["hero", 1, "gone"], "boss 1"],
+  ])("until the start of the turn %s", (_, passed, [holder, rounds, counted], end) => {
+    const game = start();
+    for (let i = 0; i < passed; i++) game.next();
+    add(game, holder, rounds, counted, "start");
+    expect(endOf(game, holder)).toBe(end);
+  });
+
+  test("a start counts once when the GM goes back, and at the start of combat", () => {
+    const game = start();
+    add(game, "boss", 2, "guard", "start");
+    game.next();
+    const { creatures } = game.state;
+    game.run("previous_turn", { from: game.state.session.turn });
+    game.next();
+    expect(game.state.creatures).toEqual(creatures);
+
+    game.run("end_combat");
+    const combatants = [{ creatureId: "guard", result: 3 }];
+    game.run("add_combatants", { combatants });
+    game.run("start_combat");
+    expect(game.state.lastStep?.expired).toHaveLength(1);
+  });
+
+  test.each(["start", undefined] as const)(
+    "who leaves after its turn and comes back counts once a round, at its %s",
+    (countsAt) => {
+      const game = start();
+      add(game, "boss", 1, "hero", countsAt);
+      game.next();
+      game.run("remove_combatants", { creatureIds: ["hero"] });
+      game.run("add_combatants", { combatants: [{ creatureId: "hero", result: 20 }] });
+      expect(endOf(game, "boss")).toBe(countsAt ? "boss 1" : "hero 2");
+    },
+  );
+
+  test("what a deletion ends goes away with the next turn, which tells it", () => {
+    const game = start();
+    add(game, "hero", 1, "guard", "start");
+    game.run("delete_creature", { creatureId: "hero" });
+    expect(turnOf(game.state)).toBe("guard 1");
+    add(game, "boss", 1, "boss", "start");
+    game.run("delete_creature", { creatureId: "guard" });
+    expect(markerOf(game, "boss")).toMatchObject({ roundsLeft: 0 });
+    game.next();
+    expect(markerOf(game, "boss")).toBeUndefined();
+    expect(game.state.lastStep?.expired).toHaveLength(1);
   });
 });

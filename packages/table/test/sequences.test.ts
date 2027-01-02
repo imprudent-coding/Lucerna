@@ -53,9 +53,13 @@ function expectNoSecret(state: TableState): void {
   if (!data) return;
 
   const files = playersFileIds(data);
+  const { preparedSceneId } = state.session;
+  const preparedFile = state.scenes.find(({ id }) => id === preparedSceneId)?.image.fileId;
   if (state.session.curtain.lowered) {
     const { curtain } = state.session;
-    const expected = [state.scene?.image.fileId, curtain.imageId].filter((id) => id !== undefined);
+    const expected = [state.scene?.image.fileId, curtain.imageId, preparedFile].filter(
+      (id) => id !== undefined,
+    );
     expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
   }
@@ -82,6 +86,7 @@ function expectNoSecret(state: TableState): void {
       creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId ?? [],
   );
   if (state.scene) expected.push(state.scene.image.fileId);
+  if (preparedFile !== undefined) expected.push(preparedFile);
   expect([...files].sort()).toEqual([...new Set(expected)].sort());
 }
 
@@ -128,7 +133,6 @@ describe("any sequence of commands", () => {
   test("tried every command that this version supports", () => {
     expect(types.filter((type) => !accepted.has(type))).toEqual([
       "set_vision_mode",
-      "prepare_scene",
       "paint_fog",
       "clear_fog",
       "clear_exploration",

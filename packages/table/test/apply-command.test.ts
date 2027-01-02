@@ -13,7 +13,16 @@ import {
   provisionalGrid,
   sortScenes,
 } from "../src/index.ts";
-import { apply, find, IMAGES, makeCommand, makeContext, refuse, tableState } from "./fixtures.ts";
+import {
+  apply,
+  find,
+  Game,
+  IMAGES,
+  makeCommand,
+  makeContext,
+  refuse,
+  tableState,
+} from "./fixtures.ts";
 
 const notFound = (of: string, id: string) => ({ code: "not_found", params: { of, id } });
 const notApplicable = { code: "not_applicable", params: {} };
@@ -787,7 +796,6 @@ test("the settings of the table change only the session", () => {
 test("the commands of the next tasks are refused as not supported yet", () => {
   const later: [CommandType, object][] = [
     ["set_vision_mode", { visionMode: "party" }],
-    ["prepare_scene", { sceneId: "s1" }],
     ["paint_fog", { sceneId: "s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } }], // prettier-ignore
     ["clear_fog", { sceneId: "s1" }],
     ["clear_exploration", { sceneId: "s1" }],
@@ -799,4 +807,22 @@ test("the commands of the next tasks are refused as not supported yet", () => {
       params: { reason: "not_supported" },
     });
   }
+});
+
+test("the GM prepares a scene, another one in its place, or none", () => {
+  const game = new Game();
+  const prepare = (sceneId: string | null) => {
+    game.run("prepare_scene", { sceneId });
+    return game.state.session.preparedSceneId;
+  };
+  expect(prepare("s2")).toBe("s2");
+  expect(prepare("s3")).toBe("s3");
+  expect(game.run("prepare_scene", { sceneId: "s3" })).toEqual({});
+  expect(prepare(null)).toBeUndefined();
+  // The players already have the image of the scene that they see.
+  expect(prepare("s1")).toBeUndefined();
+  expect(game.refuse("prepare_scene", { sceneId: "nowhere" })).toEqual({
+    code: "not_found",
+    params: { of: "scene", id: "nowhere" },
+  });
 });

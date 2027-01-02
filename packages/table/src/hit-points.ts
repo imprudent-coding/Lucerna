@@ -1,12 +1,13 @@
 import type { Changes, Creature, HitPoints, TableState } from "@lucerna/schema";
 import { findCreature } from "./creatures.ts";
-import type { CommandOf } from "./handlers.ts";
+import type { CommandOf, Outcome } from "./handlers.ts";
 import {
   bringBack,
   findDying,
   isDead,
   kill,
   knockDown,
+  visibilityAtZero,
   wakeUp,
   withDeathSaves,
   withoutOneLevel,
@@ -22,10 +23,21 @@ const changeEach = (
   change: (creature: Creature) => Creature,
 ): Changes => ({ creatures: ids.map((id) => change(findCreature(state, id))) });
 
-export const applyDamage = (
+const MIN_DIFFICULTY = 10;
+const isConcentrating = ({ markers }: Creature) =>
+  !isDead(markers) && markers.some(({ type }) => type === "concentration");
+
+export function applyDamage(
   state: TableState,
   { creatureIds, amount }: CommandOf<"apply_damage">,
-): Changes => changeEach(state, creatureIds, (creature) => damage(creature, amount));
+): Outcome {
+  const difficulty = Math.max(MIN_DIFFICULTY, Math.floor(amount / 2));
+  const creatures = creatureIds.map((id) => damage(findCreature(state, id), amount));
+  const concentrationChecks = creatures
+    .filter(isConcentrating)
+    .map(({ id }) => ({ creatureId: id, difficulty }));
+  return { creatures, concentrationChecks };
+}
 
 function damage(creature: Creature, amount: number): Creature {
   const { kind, markers, hitPoints: before } = creature;
@@ -38,13 +50,11 @@ function damage(creature: Creature, amount: number): Creature {
 
   const dying = findDying(markers);
   const isKilled = (kind === "monster" && !dying) || rest - before.current >= before.max;
-  if (isKilled) return { ...creature, hitPoints, markers: kill(markers) };
+  const visibility = visibilityAtZero(markers);
+  if (isKilled) return { ...creature, hitPoints, markers: kill(markers, visibility) };
   const saves = dying?.type === "down" ? dying.deathSaves : { successes: 0, failures: 0 };
   const deathSaves = { ...saves, failures: saves.failures + (before.current === 0 ? 1 : 0) };
-  const down =
-    dying?.type === "down"
-      ? { ...dying, deathSaves }
-      : { type: "down" as const, visibility: dying?.visibility ?? "everyone", deathSaves };
+  const down = { type: "down", visibility, deathSaves } as const;
   return { ...creature, hitPoints, markers: withDeathSaves(markers, down) };
 }
 
@@ -69,9 +79,10 @@ export const setHitPoints = (
     const changed = { ...creature, hitPoints: { ...before, current } };
     if (current > 0) return { ...changed, markers: bringBack(markers) };
     if (before.current === 0 || isDead(markers)) return changed;
+    const visibility = visibilityAtZero(markers);
+    if (kind === "monster") return { ...changed, markers: kill(markers, visibility) };
     const deathSaves = { successes: 0, failures: 0 };
-    const down = { type: "down", visibility: "everyone", deathSaves } as const;
-    return { ...changed, markers: kind === "monster" ? kill(markers) : knockDown(markers, down) };
+    return { ...changed, markers: knockDown(markers, { type: "down", visibility, deathSaves }) };
   });
 
 export const setTemporaryHitPoints = (
