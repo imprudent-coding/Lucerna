@@ -23,8 +23,15 @@ export interface Square {
 const TOLERANCE = 1e-6;
 
 /** The squares of an axis are those with their middle on the map. */
+const firstOnAxis = (size: number, offset: number) => Math.ceil(-offset / size - 0.5 - TOLERANCE);
+
+/** The top left corner of the first square, which can be a little before the map. */
+export function firstCorner({ size, offsetX, offsetY }: SquareGrid): Point {
+  return [offsetX + firstOnAxis(size, offsetX) * size, offsetY + firstOnAxis(size, offsetY) * size];
+}
+
 function squareOnAxis(value: number, length: number, size: number, offset: number): number {
-  const first = Math.ceil(-offset / size - 0.5 - TOLERANCE);
+  const first = firstOnAxis(size, offset);
   const last = Math.max(first, Math.floor((length - offset) / size - 0.5 + TOLERANCE));
   return clamp(Math.floor((value - offset) / size), first, last) - first;
 }

@@ -23,6 +23,10 @@ const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Ho
 const PRESSED_KEYS = new Set(["Enter", " "]);
 const PRESSED = "button, a[href], summary, [role=button]";
 
+/** Where "select all" is for what is written there. */
+const TEXT_FIELDS =
+  "input:not([type=checkbox], [type=radio], [type=color]), textarea, [contenteditable]:not([contenteditable=false])";
+
 interface Entry extends Layered {
   readonly shortcuts: readonly Shortcut[];
 }
@@ -42,10 +46,14 @@ function handleKey(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return;
   if (event.altKey) return;
   if (document.querySelector("dialog[open]")) return;
-  if (event.target instanceof Element && event.target.closest(OWN_KEYS)) return;
   const name = event.key.length === 1 ? event.key.toUpperCase() : event.key;
   const hasControl = event.ctrlKey || event.metaKey;
   const key = hasControl ? `Ctrl+${event.shiftKey ? "Shift+" : ""}${name}` : name;
+  // The browser would select the text of the page, and then move it instead of drawing.
+  if (key === "Ctrl+A" && !(event.target instanceof Element && event.target.closest(TEXT_FIELDS))) {
+    event.preventDefault();
+  }
+  if (event.target instanceof Element && event.target.closest(OWN_KEYS)) return;
   if (PRESSED_KEYS.has(key) && event.target instanceof Element && event.target.closest(PRESSED)) {
     return;
   }

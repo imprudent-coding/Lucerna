@@ -41,6 +41,33 @@ test("from the middle of a token as wide as two squares, those that it covers do
   expect(count("same", ogre, [5, -2])).toEqual([4]);
 });
 
+test.each([1, 1.5, 2, 3, 4, 5])("around a token %f squares wide, the next square counts 1", (width) => {
+  // As it is snapped: an even one is on a corner.
+  const middle = Math.round(width) % 2 === 0 ? 0.5 : 0;
+  const reach = Math.floor(Math.round(width) / 2);
+  const last = middle + reach - (middle > 0 ? 0.5 : 0);
+  const token: Point = [middle, middle];
+  for (const rule of ["same", "alternating"] as const) {
+    for (const [away, x] of [[0, last], [1, last + 1], [5, last + 5]] as const) {
+      const ends = [[x, 0], [0, x], [2 * middle - x, 0]] as Point[]; // prettier-ignore
+      for (const end of ends) {
+        expect(countLegs(path(token, end), SIZE, rule, { first: width })).toEqual([away]);
+        expect(countLegs(path(end, token), SIZE, rule, { last: width })).toEqual([away]);
+      }
+    }
+  }
+  const corner: Point = [last + 2, last + 2];
+  expect(countLegs(path(token, corner), SIZE, "alternating", { first: width })).toEqual([3]);
+}); // prettier-ignore
+
+test("between two large tokens, and only at the ends of a path", () => {
+  const widths = { first: 3, last: 2 };
+  expect(countLegs(path([0, 0], [2.5, 0.5]), SIZE, "same", widths)).toEqual([1]);
+  expect(countLegs(path([0, 0], [6.5, 0.5]), SIZE, "same", widths)).toEqual([5]);
+  expect(countLegs(path([0, 0], [1, 0]), SIZE, "same", widths)).toEqual([0]);
+  expect(countLegs(path([0, 0], [4, 0], [4, 5.5]), SIZE, "same", widths)).toEqual([3, 5]);
+});
+
 test("a grid that is not of whole pixels does not change the count", () => {
   const size = 69.3217;
   const at = (x: number, y: number): Point => [13.37 + (x + 0.5) * size, 4.2 + (y + 0.5) * size];

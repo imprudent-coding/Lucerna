@@ -61,7 +61,8 @@ const inSquare = (column: number, row: number): Point => [column * SIZE + 20, ro
 async function open({
   language = "en",
   hasGrid = true,
-}: { language?: Language; hasGrid?: boolean } = {}) {
+  size: tokenSize = 2,
+}: { language?: Language; hasGrid?: boolean; size?: number } = {}) {
   const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
   const [table] = data.tables;
   const scene = table?.scenes[0];
@@ -71,7 +72,7 @@ async function open({
   const changed = { ...scene, grid: { size, offsetX: 0, offsetY: 0 } };
   const tokens = table.tokens
     .filter(({ creatureId }) => creatureId === "ogre")
-    .map((token) => ({ ...token, sceneId: scene.id, position: [6 * SIZE, 6 * SIZE] as [number, number] })); // prettier-ignore
+    .map((token) => ({ ...token, sceneId: scene.id, size: tokenSize, position: [(5 + tokenSize / 2) * SIZE, (5 + tokenSize / 2) * SIZE] as [number, number] })); // prettier-ignore
   expect(tokens).toHaveLength(1);
   data.tables = [{ ...table, scene: changed, scenes: [changed], tokens }];
   const memory = createMemoryBackend(data);
@@ -153,6 +154,37 @@ test("it starts from the middle of a token, which does not move", async () => {
   drag(inSquare(5, 5), inSquare(4, 5));
   expect(label()).toEqual(["1 square (1.5 m)"]);
   expect(send).not.toHaveBeenCalled();
+});
+
+test.each([2, 3])("a token %i squares wide counts from its nearest square, both ways", async (size) => {
+  const { label } = await open({ size });
+  const [first, last] = size === 2 ? [5, 6] : [5, 7];
+  for (const [column, row, text] of [
+    [last + 1, last, "1 square (1.5 m)"],
+    [last + 3, first, "3 squares (4.5 m)"],
+    [first - 1, first - 1, "1 square (1.5 m)"],
+  ] as const) {
+    // Also from the squares in its corners, which its circle does not fill.
+    for (const own of [inSquare(first, first), [first * SIZE + 2, last * SIZE + 68]] as Point[]) {
+      drag(own, inSquare(column, row));
+      expect(label()).toEqual([text]);
+      drag(inSquare(column, row), own);
+      expect(label()).toEqual([text]);
+    }
+  }
+  // A path that goes on turns in the square that was clicked.
+  drag(inSquare(1, first), inSquare(last, first));
+  expect(label()).toEqual(["4 squares (6 m)"]);
+  click(inSquare(last + 1, first));
+  expect(label()).toEqual(["Last leg: 1 square (1.5 m)", `Total: ${last} squares (${(last * 1.5).toString()} m)`]);
+}); // prettier-ignore
+
+test("Space presses the button of the tool, which is over the map", async () => {
+  const { user } = await open();
+  screen.getByRole("button", { name: "Diagonals as 1, 2, 1, 2" }).focus();
+  document.querySelector("canvas")?.dispatchEvent(new PointerEvent("pointermove"));
+  await user.keyboard("[Space]");
+  screen.getByText("On the diagonal, squares count as one and two in turn.");
 });
 
 test("a cancelled drag gives back the measurement before it, and Escape clears it, then leaves", async () => {

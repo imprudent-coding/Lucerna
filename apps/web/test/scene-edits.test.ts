@@ -129,6 +129,17 @@ test("an undo refused because of another window is told, and does not stop those
   expect(edits.historyOf(shown()).done).toEqual([]);
 });
 
+test("an edit of a scene deleted in another window is not sent, or its refusal is not told", async () => {
+  const { edits, shown, answer, waiting, runElsewhere, tell } = await start();
+  const scene = shown();
+  edits.commit(scene, addWall(scene, A, "a"));
+  runElsewhere({ type: "delete_scene", sceneId: scene.id });
+  await answer();
+  expect(edits.commit(scene, addWall(scene, B, "b"))).toBe("refused");
+  expect(waiting).toEqual([]);
+  expect(tell).not.toHaveBeenCalled();
+});
+
 test("without a connection nothing changes, and it is told", async () => {
   const { edits, shown, waiting, disconnect, tell } = await start();
   disconnect();

@@ -4,10 +4,12 @@ import type { MapView } from "../rendering/map-view.ts";
 /** They use the space bar too. */
 const PRESSED = "button, a[href], summary, [role=button]";
 
+/** A focused button over the map always has its key. */
 function isForMap(target: EventTarget | null, isPointing: boolean): boolean {
   if (!(target instanceof Element) || document.querySelector("dialog[open]")) return false;
-  if (target === document.body || target.closest(".scene-map")) return true;
-  return isPointing && target.closest(PRESSED) !== null;
+  const isInMap = target.closest(".scene-map") !== null;
+  if (target.closest(PRESSED)) return isPointing && !isInMap;
+  return isInMap || target === document.body;
 }
 
 /** While the space bar is held, the main button moves the map, whatever the active tool. */
