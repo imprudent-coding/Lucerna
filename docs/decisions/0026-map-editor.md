@@ -2,7 +2,7 @@
 
 ## Context
 
-The GM draws walls in this task, then openings, lights and zones in the next ones. All of them change the scene with
+The GM draws walls, openings, lights and zones. All of them change the scene with
 the steps of note 0024, and none may disturb play.
 
 ## Decision
@@ -46,6 +46,31 @@ a thick bar, an open one a gap with its leaf and a swing, a window a bar with a 
 an S, the first letter in both languages. Widths are in pixels of the page, so they are told apart also from far away. They are
 drawn after the light. The editor has a legend. The side of the leaf says nothing: the scene has no such data.
 
+**Lights.** `Selection.tsx` is the selection tool. The tool of the lights is the same component with only the lights to take,
+where a click on an empty place puts one. So what was just put can be moved, resized, copied and changed without another tool.
+
+- Only the middle of the squares attracts a light, and a light never stays on a wall: there it would reach nothing (note 0005).
+  Near a wall it goes a tenth of a square away, on the side of the pointer.
+- The circles of the selected lights are dragged from any point, but a click on them is for what is under them, as another light
+  is often put there. A circle moves alone until it meets the other.
+- What is typed, or tried in the color chooser of the browser, is a preview. It is one step when the field is left.
+- The presets have the radii of the 2014 rules. The "magic light" is that of the cantrip.
+
+**Zones.** They are drawn corner by corner as with the pen, as a rectangle with a drag, or from the walls of a room.
+
+- A side that crosses another is refused before it is put, and a corner that would do it goes back. What cannot be closed stays there
+  to be corrected.
+- `rooms.ts` finds the room: it divides the walls where they meet, leaves out those that lead nowhere, and follows the walls around
+  the point. It needs walls that meet within a hundredth of a pixel, as the light does not pass there. Doors count as walls.
+- The other zones attract as the walls do. Where a zone runs along a wall, the wall is taken, unless the zone is selected. A click
+  inside a zone selects it, a drag from there draws a rectangle.
+- Moving a wall leaves the zones where they are.
+
+In play lights and zones are not drawn, as their effect is seen.
+
+**Ambient light** is in the top bar, with K, in play too, and in the two tools that depend on it. It is an edit like the others, so the
+undo of the editor takes it back.
+
 **Pen.** A click ends the wall only if the pointer itself is on the last corner, or where that was clicked, within 5 pixels.
 The corners of the drawing do not attract, so an outline can have corners close to each other. One edit for the whole wall. Escape leaves the segment that follows the pointer and keeps the corners already put,
 as losing 60 of them would be worse than one undo. So does changing tool.
@@ -62,8 +87,8 @@ play empties what could be redone. In play there is no undo: another click does 
 at the same moment the second is refused, and the door stays as the first left it, not changed twice.
 
 **Keyboard.** The arrows move a cursor, by squares or finer with Shift. Enter is the click; on a corner, or on a wall
-already selected, it takes it and the next Enter leaves it. With the selection tool, Tab goes through the walls and then out
-of the map.
+already selected, it takes it and the next Enter leaves it. With the selection tool, Tab goes through what is drawn and then
+out of the map, and the page keys through its corners or circles.
 
 ## Measurements
 
@@ -80,6 +105,8 @@ No message is sent during a drag. The frames take 60 to 85 ms there, spent by th
 
 ## Consequences
 
+- The tool of the zones repeats a part of the pen: where a click ends, and the corners taken back. They should share it.
+- Daylight does not enter a zone from its windows. The GM puts a light there, as the panel says.
 - Some systems use Alt with the mouse to move windows: there, N switches snapping.
 - A drag from an empty place draws a rectangle, so the map moves with the space bar, the middle button or two fingers.
 - Leaving the table while the connection is lost loses the wall being drawn.

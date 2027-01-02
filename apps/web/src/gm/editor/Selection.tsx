@@ -27,7 +27,7 @@ import { useShortcuts } from "../shortcuts.ts";
 import { aim } from "./aim.ts";
 import { countElements, describeAim, describeElements, describeLength, describePoint } from "./describe.ts"; // prettier-ignore
 import { useEditor, useToolHistory } from "./editor-context.ts";
-import { circlesOf, endHandlesOf, handlesOf, refusalSign, selectedLightsAndZones, selectedShapesOf, shapesOfLights, snapSign } from "./elements.ts"; // prettier-ignore
+import { circlesOf, endHandlesOf, handlesOf, refusalSign, selectedLightsAndZones, selectedShapesOf, shapesOf, shapesOfLights, snapSign } from "./elements.ts"; // prettier-ignore
 import { countAt, findAny, findSpot, idsInside, type FoundAny, type Spot } from "./find.ts";
 import { aimLight, changeLights, circleHandle, duplicateLights, LIGHT_PRESETS, nextPreset, radiusOf, withCircle, withLook, type LightCircle, type LightLook } from "./lights.ts"; // prettier-ignore
 import { LightNote, LightSettings } from "./LightSettings.tsx";
@@ -659,6 +659,8 @@ export function Selection({ scene, placing }: Props) {
     const { below, above } = selectedLightsAndZones(shown, ids);
     return [
       ...below,
+      // The outline of a zone often runs over the doors of its walls.
+      ...(below.length > 0 ? shapesOf({ walls: [], openings: shown.openings }, "editor") : []),
       ...selectedShapesOf(shown, ids),
       ...(isForLights ? [] : handlesOf(shown)),
       ...shown.openings.filter(({ id }) => ids.has(id)).flatMap(endHandlesOf),

@@ -637,7 +637,7 @@
         "byDay": "It is day: a light is only seen in the indoor zones, or at twilight and at night.",
         "hidden": "The light is hidden on this screen. I shows it again.",
         "placed": "Light placed.",
-        "duplicate": "Duplicate the lights",
+        "duplicate": "Duplicate",
         "duplicated": "Duplicated.",
         "circleTaken": "Circle taken. The arrows make it larger or smaller, Enter leaves it.",
         "on": {

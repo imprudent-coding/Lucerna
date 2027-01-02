@@ -77,8 +77,8 @@ export function labelPlace(polygon: readonly (readonly [number, number])[]): {
   const ys = polygon.map(([, y]) => y);
   const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
   let best: { point: Point; width: number } = { point: [...(polygon[0] ?? [0, 0])], width: 0 };
-  // The middle first, as it wins when the others are as wide.
-  for (const part of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+  // Near the top if it is as wide there: a light is often in the middle.
+  for (const part of [0.18, 0.35, 0.5, 0.65, 0.82]) {
     const y = top + (bottom - top) * part;
     const crossings = polygon
       .flatMap(([bx, by], index) => {

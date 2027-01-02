@@ -444,6 +444,13 @@ kbd {
   white-space: nowrap;
 }
 
+/* The sun or the moon is enough where there is little room. */
+@media (width < 70rem) {
+  .ambient-light .button span {
+    display: none;
+  }
+}
+
 .players-bar {
   display: flex;
   align-items: center;
