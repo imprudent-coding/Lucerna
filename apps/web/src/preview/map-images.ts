@@ -1,10 +1,4 @@
-import {
-  cutOpenings,
-  lightScene,
-  prepareObstacles,
-  type Point,
-  type Segment,
-} from "@lucerna/engine";
+import { cutOpenings, type Point, type Segment } from "@lucerna/engine";
 import type { ImageSize, VttScene } from "@lucerna/schema";
 
 const GRASS = [92, 24, 21] as const;
@@ -26,7 +20,7 @@ export interface MapPart extends ImageSize {
   isUnderground: boolean;
 }
 
-/** Draws it as a picture, so that it can be used as an uploaded one. */
+/** Draws it as a picture, so that it can be used as an uploaded one. The light is not in the drawing. */
 export function drawMapPart({ scene, left, isUnderground, ...size }: MapPart): Promise<Blob> {
   const { canvas, context } = createCanvas(size);
   context.translate(-left, 0);
@@ -42,14 +36,6 @@ export function drawMapPart({ scene, left, isUnderground, ...size }: MapPart): P
     fillSlabs(context, scene, square, FLOORS[i % FLOORS.length] ?? FLOORS[0]);
     context.restore();
   });
-  const { lights } = lightScene(prepareObstacles(scene), { ...scene, ambientLight: "night" });
-  for (const { light, lit } of lights) {
-    context.save();
-    tracePath(context, lit);
-    context.clip();
-    fillGlow(context, light.position, (light.bright + light.dim) * square, light.color);
-    context.restore();
-  }
 
   const { walls, openings } = cutOpenings(scene.walls, scene.openings);
   const segmentsOf = (type: string) =>
@@ -147,14 +133,6 @@ function fillSlabs(
       context.fillRect(column * side, row * side, side, side);
     }
   }
-}
-
-function fillGlow(context: Context, [x, y]: Point, radius: number, color: string): void {
-  const glow = context.createRadialGradient(x, y, 0, x, y, radius);
-  glow.addColorStop(0, `${color}88`);
-  glow.addColorStop(1, `${color}00`);
-  context.fillStyle = glow;
-  context.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
 }
 
 function tracePath(context: Context, points: readonly Point[]): void {

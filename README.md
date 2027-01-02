@@ -16,8 +16,9 @@ players' screen on a sample campaign that stays in your browser, and the light a
 
 Early. You can already share a map: the GM creates a campaign, turns an image into a scaled map, adds
 characters and monsters, and moves, hides and shows their tokens, while the players' screen follows on
-a TV. Walls, light, vision and combat are not there yet: light and vision are only in a demo of the
-preview.
+a TV. On the map the GM draws walls, doors, secret doors, windows, lights and indoor zones, chooses day, twilight
+or night, and opens a door with a click to let the light through. Only the GM sees the light for now: light on
+the players' screen, vision and combat are not there yet. Vision is only in a demo of the preview.
 The [specification](docs/SPEC.md) describes what is planned.
 
 ## Start with Docker

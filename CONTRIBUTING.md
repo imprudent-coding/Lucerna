@@ -56,8 +56,8 @@ pnpm exec playwright test --config tests/browser --headed
 When it fails, the screenshots and the trace are in `node_modules/.browser-test`, and in CI in the
 `browser-test` artifact of the run. Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
 
-Each phase adds its own `phase-N.spec.ts` in `tests/browser`, made of the functions in `steps.ts` and
-`drawing.ts`. See [note 0023](docs/decisions/0023-browser-test.md).
+Each phase adds its own `phase-N.spec.ts` in `tests/browser`, made of the functions in `steps.ts`,
+`editor.ts` and `drawing.ts`. See [note 0023](docs/decisions/0023-browser-test.md).
 
 ## Layout
 

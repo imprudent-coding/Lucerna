@@ -38,7 +38,8 @@ rules are those of `packages/table`. It holds a Web Lock, which the browser give
 page. Reloading or closing the last one starts the sample again, as does "Start again". Nothing is written on the disk: with
 IndexedDB, maps of the visitor would stay there after a crash, and the notice would be wrong.
 
-**Images.** The maps and the pictures of the sample are drawn in the browser, so there are no images to download. An image
+**Images.** The maps and the pictures of the sample are drawn in the browser, so there are no images to download.
+Their ids have a hash of the picture: a players' screen left open keeps the images that it knows, and must get those of a new version. An image
 of the visitor is copied in memory and has the limits of the server. The picture of a token is made smaller. A map is not
 encoded again: nobody else receives it, so its metadata does no harm.
 
@@ -60,4 +61,6 @@ version back.
 - The two screens must be in the same browser, and not in a private window beside a normal one.
 - The names of the sample are written in the language of the visitor when it starts. They do not change with the language.
 - An animated image is accepted and still, while the server refuses it.
-- The scenes of the sample have no walls. They need them when the screens have light and vision.
+- The inn and the cave are parts of generated maps, with the walls, doors, windows and zones of the generator. Their lights are
+  chosen by hand, near the doors. The light is not painted in the images, or it would stay where a wall or a switch takes it away.
+  The clearing has neither a grid nor walls, to try the scale and the editor.

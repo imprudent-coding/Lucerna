@@ -6,8 +6,6 @@ import type { CommandInput, Result } from "../backend/backend.ts";
 export const CAMPAIGN_ID = "sample";
 /** In the address of the players' screen. Always the same, so that it finds the sample again. */
 export const SAMPLE_PLAYERS_KEY = "sample-screen";
-/** How the ids of the images of the sample start. Those of the visitor are random. */
-export const SAMPLE_IMAGE = "sample-";
 
 /** Held by the GM screen that has the campaign, until its page closes. */
 export const GM_LOCK = "lucerna-preview-gm";
