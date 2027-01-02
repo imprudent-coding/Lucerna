@@ -187,6 +187,23 @@ test("another map takes the place of the old one only when complete, with its ow
   expect(container.querySelectorAll("canvas")).toHaveLength(1);
 });
 
+test("in a hidden page the map changes without a copy that would never go", async () => {
+  const { view, container } = await open();
+  view.update(map("a"));
+  await answer("a");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  for (const source of ["b", "c", "d"]) {
+    view.update(map(source, [token("hero", null, 300)]));
+    await answer(source);
+    expect(shownTokens()).toEqual([300]);
+  }
+  expect(container.querySelectorAll("canvas")).toHaveLength(1);
+  hidden.mockReturnValue(false);
+  view.update(map("a"));
+  await answer("a");
+  expect(container.querySelectorAll("canvas")).toHaveLength(2);
+});
+
 test("going back while the other map loads keeps the first one and forgets the other", async () => {
   const { view, onImageShown } = await open();
   view.update(map("a", [token("hero", null, 100)]));

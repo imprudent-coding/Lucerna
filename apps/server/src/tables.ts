@@ -12,7 +12,7 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { applyChanges, applyCommand, playersView } from "@lucerna/table";
-import type { Database } from "./database.ts";
+import { isBusy, withoutWaiting, type Database } from "./database.ts";
 import { log } from "./log.ts";
 import {
   findImage,
@@ -38,7 +38,8 @@ export type CommandOutcome =
   { ok: true; createdIds: readonly string[] } | { ok: false; error: ProtocolError };
 
 export interface GmSeat {
-  run: (command: Command) => CommandOutcome;
+  /** With `busy`, another program is writing in the database: nothing was done, try again later. */
+  run: (command: Command) => CommandOutcome | "busy";
   /** Sends the whole state again, to this screen only. */
   sendState: () => void;
   leave: () => void;
@@ -155,7 +156,7 @@ export class Tables {
     }
   }
 
-  #run(table: Table, command: Command): CommandOutcome {
+  #run(table: Table, command: Command): CommandOutcome | "busy" {
     const { ref, state, revision } = table;
     let otherIds: string[];
     let createdIds: string[];
@@ -167,7 +168,9 @@ export class Tables {
       });
       if (!result.ok) return result;
       if (result.state === state) return { ok: true, createdIds: [] };
-      const saved = saveChanges(this.#database, ref, revision, result.changes);
+      const saved = withoutWaiting(this.#database, () =>
+        saveChanges(this.#database, ref, revision, result.changes),
+      );
       // From what was stored, so that the memory cannot differ from it.
       changes = toChanges(saved.changes);
       table.state = applyChanges(state, changes);
@@ -175,6 +178,7 @@ export class Tables {
       createdIds = result.createdIds;
       otherIds = saved.otherCampaigns.map(({ campaignId }) => campaignId);
     } catch (error) {
+      if (isBusy(error)) return "busy";
       log.error("A command failed", { command: command.type, cause: String(error) });
       // It is not always known if a disk that fails has saved or not.
       this.#reload(table);

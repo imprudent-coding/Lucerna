@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import BetterSqlite3 from "better-sqlite3";
 import { log } from "./log.ts";
@@ -22,10 +22,7 @@ export function openDatabase(
   try {
     // First of all, so that a database of a newer program is not touched.
     readVersion(database, migrations.length);
-    // See docs/decisions/0009-server-foundation.md for what these mean for backups.
-    database.pragma("journal_mode = WAL");
-    database.pragma("synchronous = FULL");
-    database.pragma("foreign_keys = ON");
+    setPragmas(database);
     for (const index of migrations.keys()) migrate(database, migrations, index);
     return database;
   } catch (error) {
@@ -33,6 +30,50 @@ export function openDatabase(
     throw error;
   }
 }
+
+/**
+ * For a program that works beside the server: the database must be there already and have the version
+ * of this program, because a migration would change it under the feet of the server.
+ */
+export function openExistingDatabase(dataDir: string): Database {
+  const file = path.join(dataDir, DATABASE_FILE);
+  if (!existsSync(file)) throw new Error(`There is no database in ${dataDir}`);
+  const database = new BetterSqlite3(file, { timeout: BUSY_TIMEOUT_MS, fileMustExist: true });
+  try {
+    const version = readVersion(database, MIGRATIONS.length);
+    if (version < MIGRATIONS.length) {
+      throw new Error("The database is of an older Lucerna: start this one first, to update it");
+    }
+    setPragmas(database);
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
+}
+
+/** See docs/decisions/0009-server-foundation.md for what these mean for backups. */
+function setPragmas(database: Database): void {
+  database.pragma("journal_mode = WAL");
+  database.pragma("synchronous = FULL");
+  database.pragma("foreign_keys = ON");
+}
+
+/**
+ * Runs `work`, which fails at once if another program is writing in the database: SQLite would wait by
+ * stopping the whole server. The caller tries again later if `isBusy` says so.
+ */
+export function withoutWaiting<Result>(database: Database, work: () => Result): Result {
+  database.pragma("busy_timeout = 0");
+  try {
+    return work();
+  } finally {
+    database.pragma(`busy_timeout = ${BUSY_TIMEOUT_MS}`);
+  }
+}
+
+export const isBusy = (error: unknown): boolean =>
+  error instanceof BetterSqlite3.SqliteError && error.code.startsWith("SQLITE_BUSY");
 
 /**
  * Tells at every call if the database can read its own file. The cause of a problem is only in the

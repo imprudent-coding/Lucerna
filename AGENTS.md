@@ -56,6 +56,8 @@ Lint enforces these; `tests/import-boundaries.test.ts` tests the rule.
 ## Tasks and reviews
 
 - Everything that decides what the players receive is tier A, with its own review.
+- The reviewer does not repeat the checks that CI runs on the pull request. The effort goes into trying
+  to break the program.
 - The reviewer writes its own edge cases before reading the existing tests. Tier A work is reviewed
   by Opus 5.6 `medium`; tier B work by Opus 5.6 `low`, or `medium` if it touches permissions, files
   from users or players' data.

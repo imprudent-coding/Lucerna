@@ -144,4 +144,18 @@ export const MIGRATIONS: readonly Migration[] = [
       ) STRICT;
     `,
   },
+  {
+    // See docs/decisions/0015-accounts.md. The browsers that already signed in with an account, by the
+    // hash of their token. Before, a signature with the key of the server was enough.
+    name: "devices",
+    sql: `
+      CREATE TABLE devices (
+        order_used INTEGER PRIMARY KEY AUTOINCREMENT,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE
+      ) STRICT;
+      CREATE INDEX devices_by_user ON devices (user_id);
+      DROP TABLE server_key;
+    `,
+  },
 ];
