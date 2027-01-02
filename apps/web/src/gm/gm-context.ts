@@ -27,15 +27,21 @@ export interface Gm {
   readonly toolPanel: HTMLElement | null;
   /** Those of the scene, where the GM last put them. */
   readonly tokens: readonly SceneToken[];
-  readonly selectedId: string | null;
-  readonly select: (tokenId: string | null) => void;
+  /** One or several of them. */
+  readonly selected: readonly SceneToken[];
+  /** In place of those selected before. */
+  readonly select: (tokenIds: readonly string[]) => void;
+  /** Gives the focus to the map, for a tool that uses Enter: on a button it would press it. */
+  readonly focusMap: () => void;
   /** Null while it is not ready. */
   readonly view: MapView | null;
   readonly imageSource: GmTable["imageSource"];
   /** The active tool, which a tool that has finished can change. */
   readonly modeId: string;
   readonly setMode: (id: string) => void;
-  /** At a point of the window, or beside the token. */
+  /** Chooses the scene of the players. It asks first, if the grid of the scene is not set. */
+  readonly showScene: (sceneId: string) => void;
+  /** For all those selected, if it is one of them. At a point of the window, or beside the token. */
   readonly openTokenMenu: (tokenId: string, at?: Point) => void;
   /**
    * Sends a command. An error is in the result, and is shown in a notification unless `isSilent`,
@@ -47,10 +53,10 @@ export interface Gm {
   ) => ReturnType<GmTable["send"]>;
   /** Shows the tokens there at once. The promise is rejected if the move is refused. */
   readonly moveTokens: (moves: readonly TokenMove[]) => Promise<void>;
-  /** Its creature stays. A notification offers to put it back. */
-  readonly removeToken: (token: SceneToken) => Promise<void>;
+  /** Their creatures stay. A notification offers to put them back. */
+  readonly removeTokens: (tokens: readonly SceneToken[]) => Promise<void>;
   readonly creatures: Creatures;
-  /** The selected token, by whole squares. */
+  /** The selected tokens, by whole squares. */
   readonly moveSelected: (squares: Point) => void;
 }
 

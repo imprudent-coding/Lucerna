@@ -99,7 +99,7 @@ translations.
   and can render `Active` over the map. An `action` does one thing at once.
 - `gm/panels/<id>/index.tsx` exports by default a `GmPanel`, a tab of the panel on the right.
 - `gm/token-actions/<id>/index.tsx` exports by default a `TokenAction`, an entry of the menu of a token. The
-  menu opens with the right button, the menu key or T. A double click or Enter runs the first one with `isMain`.
+  menu opens with the right button, the menu key or T. `group` is what it does for several selected tokens. A double click or Enter runs the first one with `isMain`.
 - `order` places it. Modes start from 10, actions from 110.
 
 All use `useGm()`: state, scene on the map, tokens, selection, map view, active tool, `send`, which also shows
@@ -111,8 +111,9 @@ the errors, and `moveTokens`. Inside a tool or a panel:
 - `MapOverlay` draws the shapes of note 0011, under or over the tokens. It is not SVG any more: that had to take the
   pointer from the map, which then did not zoom, and was a second way to draw.
 - `useMapCursor` chooses the cursor.
-- `useShortcuts` adds keys. It is silent while the user types, in menus and tabs, and while a dialog is open.
-  The "Shortcuts" panel lists the keys active now.
+- `useShortcuts` adds keys. It is silent while the user types, in menus, and while a dialog is open. The tabs
+  keep only the arrows, Home and End. The "Shortcuts" panel lists the keys active now, and what Shift and the space bar do
+  with the pointer.
 
 **Who comes first.** A key or an event that several parts want goes to the active tool, then to the panel, then to
 the page. `GmPage` marks each part with `LayerContext`, because the order in which React runs the effects puts
@@ -127,6 +128,23 @@ goes down. It also tries again the images that failed when its `connection` retu
 
 A moved token appears in its new place before the answer, and goes back if the move is refused.
 
+**Several tokens.** `selected` of `useGm()` has all of them. Shift with a click adds or takes away one, on the map and in the
+panel, and Shift with a drag from an empty place draws a rectangle. They stop together at the border, to keep their places.
+There is no command that hides several tokens: each one is sent alone, and if any is visible H hides them all.
+
+### The players' screen, for the GM
+
+- **What they see** is always in the top bar, which also changes it. The map has a badge and a border: solid if the players
+  see that scene, dashed if only the GM does.
+- **Who follows.** A GM who was on the scene of the players goes with them to the new one. One who was preparing another
+  stays there.
+- **A scene whose grid is not set** is shown only after a question.
+- **Framing** is a tool: a drag, or Enter for what the GM sees. It works only on the scene that the players see, where the area
+  stays drawn. What covers the whole map is sent as no framing. The TV also shows what is around the area, if its proportions
+  are different.
+- **The link** is asked when the "Players" panel opens, and again before creating one: another window can have made it, and a new one
+  would close its screens. It is copied with the old command of the browser without HTTPS, where there is no `navigator.clipboard`.
+
 ### Components and style
 
 `components/` has the shared components, without a library: dialogs are the native `<dialog>`, which keeps and
@@ -137,5 +155,4 @@ notifications at all. Colors and measures are variables in `theme.css`.
 ## Consequences
 
 - Links to a part of a page, such as `#chapter`, cannot be used.
-- The screen shows the scene of the players, or the first one. Choosing another scene to prepare is for a later
-  task, which can add it to the address.
+- Without a scene in the address, the GM screen shows that of the players, or the first one.

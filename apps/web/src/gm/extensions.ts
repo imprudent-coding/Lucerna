@@ -49,6 +49,7 @@ export interface TokenChoice {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly isChecked?: boolean;
+  readonly isDangerous?: boolean;
   readonly run: () => void;
 }
 
@@ -64,6 +65,17 @@ export interface TokenAction extends Extension {
   /** Absent for every token. */
   readonly isFor?: (token: SceneToken) => boolean;
   readonly run: (gm: Gm, token: SceneToken) => void;
+  /** For several selected tokens at once. Without it, it is only for one. */
+  readonly group?: {
+    /** Its entries in their menu. */
+    readonly choices: (
+      gm: Gm,
+      tokens: readonly SceneToken[],
+      t: TFunction,
+    ) => readonly TokenChoice[];
+    /** What its keys do. */
+    readonly run: (gm: Gm, tokens: readonly SceneToken[]) => void;
+  };
 }
 
 /** The default exports of some modules, in order. */

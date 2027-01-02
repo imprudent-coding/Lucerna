@@ -111,7 +111,8 @@
 }
 
 .gm-map-focus:focus-visible {
-  outline-offset: -3px;
+  /* Inside the border that says who sees the scene. */
+  outline-offset: -7px;
 }
 
 .map-overlay {
@@ -142,6 +143,13 @@
   background: var(--surface);
   font-size: 0.875rem;
   pointer-events: none;
+}
+
+.gm-selected span {
+  margin-inline-start: 0.5rem;
+  padding-inline-start: 0.5rem;
+  border-inline-start: 1px solid var(--border);
+  color: var(--accent);
 }
 
 .gm-selected:empty {
@@ -298,12 +306,23 @@ kbd {
 
 .gm-list .scenes-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 0.25rem;
 }
 
-.scenes-item > button {
+.scenes-item > button:first-child {
   gap: 0.5rem;
+}
+
+.gm-list .scenes-item > .icon-button {
+  justify-content: center;
+  width: var(--control);
+  padding: 0;
+}
+
+/* Without the button to show it, as the players already see it. */
+.scenes-item > button:first-child:nth-last-child(2) {
+  grid-column: span 2;
 }
 
 .scenes-name {
@@ -328,4 +347,159 @@ kbd {
   display: block;
   width: auto;
   text-align: center;
+}
+
+.gm-keys-title {
+  margin: 1.25rem 0 0.75rem;
+  font-size: 1rem;
+}
+
+.gm-keys-pointer div {
+  display: block;
+}
+
+.gm-keys-pointer dd {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* A panel that helps with the map, over it. */
+.map-task {
+  position: absolute;
+  /* Under the badge of the scene. */
+  top: 3.5rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  /* The map under it can still be reached. */
+  pointer-events: none;
+}
+
+.map-task .button {
+  pointer-events: auto;
+}
+
+.map-task p {
+  margin: 0;
+}
+
+.gm-map::after {
+  position: absolute;
+  inset: 0;
+  border: 3px dashed var(--accent);
+  content: "";
+  pointer-events: none;
+}
+
+.gm-map[data-shown="true"]::after {
+  border-color: var(--good);
+  border-style: solid;
+}
+
+.gm-map:not([data-shown])::after {
+  display: none;
+}
+
+.scene-badge {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.875rem;
+  pointer-events: none;
+}
+
+.scene-badge[data-shown="true"] {
+  border: 1px solid var(--good);
+  color: var(--good);
+}
+
+.players-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.players-bar .menu-button,
+.players-bar .menu-button > .button {
+  min-width: 0;
+}
+
+.players-bar .menu-button > .button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 22rem;
+  padding-inline: 0.75rem;
+  border-color: var(--good);
+  white-space: nowrap;
+}
+
+.players-bar[data-shown="false"] .menu-button > .button {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.players-bar .icon {
+  flex: none;
+}
+
+.players-bar-label {
+  color: var(--muted);
+}
+
+.players-bar strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.players-bar > .button {
+  white-space: nowrap;
+}
+
+.players-panel {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.players-panel h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.players-panel .gm-panel-help {
+  margin: 0.5rem 0;
+}
+
+.players-link {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.players-link .gm-panel-help {
+  margin: 0;
+}
+
+.players-panel a.button {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
 }

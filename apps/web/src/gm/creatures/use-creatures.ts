@@ -17,10 +17,10 @@ export type CreatureDialog =
 
 /** What the panel, the map and the menu of a token share about the creatures. */
 export interface Creatures {
-  /** That of the selected token, or the one chosen in the panel. */
-  readonly selectedId: string | null;
-  /** Its token on the map is selected too. */
-  readonly select: (creatureId: string | null) => void;
+  /** Those of the selected tokens, or the one chosen in the panel. */
+  readonly selectedIds: readonly string[];
+  /** Its token on the map is selected too. `isAdded` keeps the others, or takes away this one. */
+  readonly select: (creatureId: string | null, options?: { isAdded?: boolean }) => void;
   readonly placing: Placing | null;
   /** Asks where to put them on the map. */
   readonly place: (creatureIds: readonly string[], options?: { isDragged?: boolean }) => void;
@@ -30,15 +30,18 @@ export interface Creatures {
   readonly closeDialog: () => void;
 }
 
+export const toggle = (ids: readonly string[], id: string): string[] =>
+  ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
+
 export function useCreatures({
   tokens,
-  selectedTokenId,
-  selectToken,
+  selected,
+  selectTokens,
   focusMap,
 }: {
   tokens: readonly SceneToken[];
-  selectedTokenId: string | null;
-  selectToken: (tokenId: string | null) => void;
+  selected: readonly SceneToken[];
+  selectTokens: (tokenIds: readonly string[]) => void;
   focusMap: () => void;
 }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -46,19 +49,23 @@ export function useCreatures({
   const [dialog, openDialog] = useState<CreatureDialog | null>(null);
 
   const select = useCallback(
-    (creatureId: string | null) => {
-      selectToken(tokens.find(({ creature }) => creature.id === creatureId)?.id ?? null);
-      setChosenId(creatureId);
+    (creatureId: string | null, { isAdded = false } = {}) => {
+      const token = tokens.find(({ creature }) => creature.id === creatureId);
+      const others = selected.map(({ id }) => id);
+      const isGroup = isAdded && token !== undefined;
+      if (isGroup) selectTokens(toggle(others, token.id));
+      else selectTokens(token ? [token.id] : []);
+      setChosenId(isGroup ? null : creatureId);
     },
-    [tokens, selectToken],
+    [tokens, selected, selectTokens],
   );
   const place = useCallback(
     (creatureIds: readonly string[], { isDragged = false } = {}) => {
       // So that the arrow keys move the view, to look for the place.
-      selectToken(null);
+      selectTokens([]);
       setPlacing({ creatureIds, isDragged });
     },
-    [selectToken],
+    [selectTokens],
   );
   useEffect(() => {
     // On the button that was pressed, Enter would press it again. An effect, because a dialog that
@@ -70,10 +77,13 @@ export function useCreatures({
   /** The choice in the panel ends with another one on the map. */
   const forget = useCallback(() => setChosenId(null), []);
 
-  const selectedId = tokens.find(({ id }) => id === selectedTokenId)?.creature.id ?? chosenId;
+  const selectedIds = useMemo(
+    () => (selected.length > 0 ? selected.map(({ creature }) => creature.id) : chosenId === null ? [] : [chosenId]), // prettier-ignore
+    [selected, chosenId],
+  );
   const creatures = useMemo<Creatures>(
-    () => ({ selectedId, select, placing, place, stopPlacing, dialog, openDialog, closeDialog }),
-    [selectedId, select, placing, place, stopPlacing, dialog, closeDialog],
+    () => ({ selectedIds, select, placing, place, stopPlacing, dialog, openDialog, closeDialog }),
+    [selectedIds, select, placing, place, stopPlacing, dialog, closeDialog],
   );
   return { creatures, forget };
 }

@@ -1,5 +1,12 @@
 import type { Creature, MonsterTemplate } from "@lucerna/schema";
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../../components/buttons.tsx";
 import { TextField } from "../../../components/fields.tsx";
@@ -12,6 +19,7 @@ import { Thumbnail } from "../../creatures/Thumbnail.tsx";
 import type { NewKind } from "../../creatures/use-creatures.ts";
 import type { GmPanel } from "../../extensions.ts";
 import { useGm } from "../../gm-context.ts";
+import { isInside } from "../../selection.ts";
 
 /** How far the pointer goes before a press becomes a drag, in pixels. */
 const DRAG_DISTANCE = 6;
@@ -54,7 +62,13 @@ function CreaturesPanel() {
         autoComplete="off"
       />
       <p className="gm-panel-help">
-        {t(scene ? "gm.creatures.help" : "gm.creatures.helpWithoutScene")}
+        {t(
+          !scene
+            ? "gm.creatures.helpWithoutScene"
+            : state.creatures.length === 0
+              ? "gm.creatures.helpWithoutCreatures"
+              : "gm.creatures.help",
+        )}
       </p>
       {sections.map(
         ({ kind, rows, absent }) =>
@@ -117,22 +131,21 @@ function CreatureRow({ creature, token }: { creature: Creature; token: SceneToke
   const { t } = useTranslation();
   const { scene, view, send, creatures, openTokenMenu } = useGm();
   const { id, name, kind, appearances, activeAppearanceId } = creature;
-  const isSelected = creatures.selectedId === id;
+  const isSelected = creatures.selectedIds.includes(id);
+  const isOnly = isSelected && creatures.selectedIds.length === 1;
   const canPlace = scene !== undefined && !token;
   const element = useRef<HTMLLIElement>(null);
   useEffect(() => {
     // jsdom does not have it.
-    if (isSelected) element.current?.scrollIntoView?.({ block: "nearest" });
-  }, [isSelected]);
+    if (isOnly) element.current?.scrollIntoView?.({ block: "nearest" });
+  }, [isOnly]);
 
-  const choose = () => {
-    creatures.select(isSelected ? null : id);
-    if (!token || !view || isSelected) return;
-    const [x, y] = token.position;
-    const shown = view.visibleRect;
-    const isInView =
-      x >= shown.x && x <= shown.x + shown.width && y >= shown.y && y <= shown.y + shown.height;
-    if (!isInView) view.centerOn(token.position, { animate: true });
+  const choose = ({ shiftKey }: MouseEvent) => {
+    if (shiftKey) return creatures.select(id, { isAdded: true });
+    creatures.select(isOnly ? null : id);
+    if (!token || !view || isOnly) return;
+    if (!isInside(token.position, view.visibleRect))
+      view.centerOn(token.position, { animate: true });
   };
   const duplicate = async () => {
     const answer = await send({ type: "duplicate_creature", creatureId: id });

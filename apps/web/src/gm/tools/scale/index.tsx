@@ -1,5 +1,6 @@
 import { countSquares, gridFromName, suggestGrid, type Point, type SuggestedGrid } from "@lucerna/engine"; // prettier-ignore
 import type { Grid, ImageSize, Scene } from "@lucerna/schema";
+import { hasProvisionalGrid } from "@lucerna/table";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/buttons.tsx";
@@ -14,7 +15,6 @@ import { useGm } from "../../gm-context.ts";
 import { useMapCursor, useMapEvents } from "../../map-events.ts";
 import { MapOverlay } from "../../MapOverlay.tsx";
 import { useShortcuts } from "../../shortcuts.ts";
-import { hasUnknownGrid } from "../../scenes/first-grid.ts";
 import { ToolPanel } from "../../ToolPanel.tsx";
 import {
   areaBetween,
@@ -70,7 +70,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const { image } = scene;
 
   const fileName = gm.fileNameOf(scene);
-  const isUnknown = hasUnknownGrid(scene);
+  const isUnknown = hasProvisionalGrid(scene);
   const isNew = fileName !== undefined || isUnknown;
   const named = useMemo(() => gridFromName(fileName ?? "", image), [fileName, image]);
 
@@ -177,7 +177,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
 
   useEffect(() => {
     // Otherwise the arrow keys would move it.
-    select(null);
+    select([]);
     hideGrid(true);
     return () => hideGrid(false);
   }, [select, hideGrid]);

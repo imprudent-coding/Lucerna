@@ -9,12 +9,23 @@ const ARROWS: Partial<Record<string, string>> = {
   ArrowDown: "↓",
 };
 
+/** They are not keys alone, so they are not among the shortcuts that register themselves. */
+const WITH_POINTER = [
+  "space",
+  "shiftClick",
+  "shiftDrag",
+  "shiftDrop",
+  "rightClick",
+  "wheel",
+] as const;
+
 function ShortcutsPanel() {
   const { t } = useTranslation();
   const named: Partial<Record<string, string>> = {
     ...ARROWS,
     Escape: t("gm.keys.escapeKey"),
     Delete: t("gm.keys.deleteKey"),
+    Enter: t("gm.keys.enterKey"),
   };
   const shortcuts = useActiveShortcuts();
   return (
@@ -27,6 +38,15 @@ function ShortcutsPanel() {
               <kbd>{named[key] ?? key}</kbd>
             </dt>
             <dd>{name}</dd>
+          </div>
+        ))}
+      </dl>
+      <h2 className="gm-keys-title">{t("gm.keys.pointer")}</h2>
+      <dl className="gm-keys gm-keys-pointer">
+        {WITH_POINTER.map((gesture) => (
+          <div key={gesture}>
+            <dt>{t(`gm.keys.gestures.${gesture}`)}</dt>
+            <dd>{t(`gm.keys.does.${gesture}`)}</dd>
           </div>
         ))}
       </dl>

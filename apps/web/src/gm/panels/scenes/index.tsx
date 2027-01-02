@@ -1,14 +1,15 @@
 import type { Scene } from "@lucerna/schema";
-import { sortScenes } from "@lucerna/table";
+import { hasProvisionalGrid, sortScenes } from "@lucerna/table";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconButton } from "../../../components/buttons.tsx";
 import { ConfirmDialog, Dialog } from "../../../components/dialogs.tsx";
 import { TextField } from "../../../components/fields.tsx";
 import { Form, useForm } from "../../../components/form.tsx";
 import { MenuButton } from "../../../components/menu.tsx";
 import type { GmPanel } from "../../extensions.ts";
 import { useGm } from "../../gm-context.ts";
-import { hasUnknownGrid } from "../../scenes/first-grid.ts";
+import { ScreenIcon } from "../../players-screen/icons.tsx";
 import { NewSceneButton } from "../../scenes/NewSceneButton.tsx";
 
 type Open = { action: "rename" | "delete"; scene: Scene } | null;
@@ -16,7 +17,7 @@ type Open = { action: "rename" | "delete"; scene: Scene } | null;
 /** The scenes of the campaign. The one on this map and the one of the players can be different. */
 function ScenesPanel() {
   const { t } = useTranslation();
-  const { state, scene: current, openScene, importMap, send } = useGm();
+  const { state, scene: current, openScene, showScene, importMap, send } = useGm();
   const [open, setOpen] = useState<Open>(null);
   const [announcement, setAnnouncement] = useState("");
   const close = () => setOpen(null);
@@ -52,13 +53,21 @@ function ScenesPanel() {
               onClick={() => openScene(scene.id)}
             >
               <span className="scenes-name">{scene.name}</span>
-              {hasUnknownGrid(scene) && (
+              {hasProvisionalGrid(scene) && (
                 <span className="scenes-badge scenes-badge-todo">{t("gm.scenes.noGrid")}</span>
               )}
               {scene.id === shown?.id && (
                 <span className="scenes-badge">{t("gm.scenes.shown")}</span>
               )}
             </button>
+            {scene.id !== shown?.id && (
+              <IconButton
+                label={t("gm.players.showNamed", { name: scene.name })}
+                icon={<ScreenIcon />}
+                tooltipSide="bottom-left"
+                onClick={() => showScene(scene.id)}
+              />
+            )}
             <MenuButton
               label={t("common.actionsFor", { name: scene.name })}
               isFloating

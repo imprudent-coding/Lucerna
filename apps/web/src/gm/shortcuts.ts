@@ -11,7 +11,9 @@ export interface Shortcut {
 
 /** Where the keys have a meaning of their own. */
 const OWN_KEYS =
-  "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=menu], [role=tablist], dialog";
+  "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=menu], dialog";
+/** What the tabs use. The others work there too, as the focus stays on a tab after a click. */
+const TAB_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]);
 
 /** They already use these keys. */
 const PRESSED_KEYS = new Set(["Enter", " "]);
@@ -41,6 +43,7 @@ function handleKey(event: KeyboardEvent): void {
   if (PRESSED_KEYS.has(key) && event.target instanceof Element && event.target.closest(PRESSED)) {
     return;
   }
+  if (TAB_KEYS.has(key) && event.target instanceof Element && event.target.closest("[role=tablist]")) return; // prettier-ignore
   const shortcut = find(key);
   if (!shortcut) return;
   event.preventDefault();
