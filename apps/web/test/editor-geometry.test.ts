@@ -88,6 +88,21 @@ test("the name of a zone is inside it, also where its middle is not", () => {
   expect(width).toBe(300);
 });
 
+test("the name of a zone is where no wall crosses it", () => {
+  const house: Point[] = [[0, 0], [600, 0], [600, 400], [0, 400]]; // prettier-ignore
+  const outside = wall("outside", ...house, [0, 0]);
+  expect(labelPlace(house, [outside]).point).toEqual([300, 72]);
+  const upright = labelPlace(house, [outside, wall("w", [200, 0], [200, 400])]);
+  expect(upright).toEqual({ point: [400, 72], width: 400 });
+  // Along the name, a little lower than its middle.
+  const [, y] = labelPlace(house, [outside, wall("w", [0, 80], [600, 80])]).point;
+  expect(Math.abs(y - 80)).toBeGreaterThan(30);
+  // A slanted wall takes the whole width that it has behind the name.
+  const slanted = labelPlace(house, [wall("w", [250, 0], [350, 400])]);
+  expect(slanted.width).toBeLessThan(600 - 268);
+  expect(labelPlace(house, [wall("far", [900, 0], [900, 400])]).width).toBe(600);
+});
+
 test("a click finds the smallest zone around", () => {
   const square = (id: string, side: number) => ({ id, type: "indoor" as const, polygon: [[0, 0], [side, 0], [side, side], [0, side]] as Point[] }); // prettier-ignore
   const zones = [square("large", 200), square("small", 100)];
