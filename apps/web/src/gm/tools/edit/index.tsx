@@ -2,7 +2,7 @@ import { Icon } from "../../../components/icons.tsx";
 import { Editor } from "../../editor/Editor.tsx";
 import type { GmTool } from "../../extensions.ts";
 
-/** What is drawn on the scene: for now walls, doors and windows. Its own tools are in `gm/editor/tools`. */
+/** What is drawn on the scene, from the walls to the light. Its own tools are in `gm/editor/tools`. */
 export default {
   id: "edit",
   kind: "mode",

@@ -1,6 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { Scene } from "@lucerna/schema";
-import { hasProvisionalGrid } from "@lucerna/table";
+import { hasProvisionalGrid, type SceneEdit } from "@lucerna/table";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/buttons.tsx";
@@ -8,6 +8,7 @@ import { useGm } from "../gm-context.ts";
 import { ShortcutList } from "../ShortcutList.tsx";
 import { useActiveShortcuts, useShortcuts } from "../shortcuts.ts";
 import { ToolPanel } from "../ToolPanel.tsx";
+import { describeSeen } from "./describe.ts";
 import { EditorContext, type EditorState, type ToolHistory } from "./editor-context.ts";
 import "./editor.css";
 import { Legend } from "./Legend.tsx";
@@ -46,13 +47,17 @@ function EditorOf({ scene }: { scene: Scene }) {
     // The next Enter is for the map, not for the button of the tool.
     focusMap();
   };
+  const sayDone = (key: "gm.editor.undone" | "gm.editor.redone", edit: SceneEdit | null) => {
+    const seen = edit && describeSeen(t, edit, scene);
+    if (edit) say(seen ? `${t(key)} ${t("gm.editor.now", { what: seen })}` : t(key));
+  };
   const undo = () => {
     if (toolHistory) toolHistory.undo?.();
-    else if (editing.undo()) say(t("gm.editor.undone"));
+    else sayDone("gm.editor.undone", editing.undo());
   };
   const redo = () => {
     if (toolHistory) toolHistory.redo?.();
-    else if (editing.redo()) say(t("gm.editor.redone"));
+    else sayDone("gm.editor.redone", editing.redo());
   };
   const toggleSnapping = () => {
     setIsSnapping(!isSnapping);

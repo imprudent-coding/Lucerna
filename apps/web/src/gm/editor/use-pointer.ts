@@ -25,6 +25,8 @@ export interface Aimed extends Pointer {
   readonly isSnapping: boolean;
   /** Shift keeps the line to 45 degrees. With the arrows it has another use. */
   readonly isStraight: boolean;
+  /** Pixels of the page for each pixel of the image. */
+  readonly scale: number;
 }
 
 interface Handlers {
@@ -79,6 +81,7 @@ export function usePointer(scene: Scene, handlers: Handlers) {
     ...next,
     isSnapping: editor.isSnapping !== alt,
     isStraight: shift && next.type !== "key",
+    scale,
   });
   const keysOf = (event: { shiftKey: boolean; altKey: boolean }) => ({
     shift: event.shiftKey,

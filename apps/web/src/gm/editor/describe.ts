@@ -1,6 +1,6 @@
 import { distance, type Point } from "@lucerna/engine";
-import type { Opening, Scene, Wall } from "@lucerna/schema";
-import type { Snapped } from "@lucerna/table";
+import type { Light, Opening, Scene, Wall, Zone } from "@lucerna/schema";
+import type { SceneEdit, Snapped } from "@lucerna/table";
 import type { TFunction } from "i18next";
 import { lengthOf } from "./find.ts";
 
@@ -49,21 +49,71 @@ export const describeOpening = (t: TFunction, opening: Opening, scene: Scene): s
     to: describePoint(t, opening.to, scene),
   });
 
+export const describeLight = (t: TFunction, light: Light, scene: Scene): string =>
+  t("gm.editor.lights.described", {
+    bright: describeLength(t, light.bright * scene.grid.size, scene),
+    dim: round(light.dim),
+    place: describePoint(t, light.position, scene),
+  });
+
+export const describeZone = (t: TFunction, { polygon }: Zone, scene: Scene): string =>
+  t("gm.editor.zones.described", {
+    corners: polygon.length,
+    from: describePoint(t, polygon[0] ?? [0, 0], scene),
+  });
+
 /** One element in full, or how many of each. */
 export function describeElements(t: TFunction, ids: ReadonlySet<string>, scene: Scene): string {
-  const walls = scene.walls.filter(({ id }) => ids.has(id));
-  const openings = scene.openings.filter(({ id }) => ids.has(id));
-  const [wall] = walls;
-  const [opening] = openings;
-  if (walls.length + openings.length === 1) {
-    if (wall) return describeWall(t, wall, scene);
-    if (opening) return describeOpening(t, opening, scene);
-  }
-  return countElements(t, walls.length, openings.length);
+  const chosen = ({ id }: { id: string }) => ids.has(id);
+  const parts = [
+    ...scene.walls.filter(chosen).map((wall) => () => describeWall(t, wall, scene)),
+    ...scene.openings.filter(chosen).map((opening) => () => describeOpening(t, opening, scene)),
+    ...scene.lights.filter(chosen).map((light) => () => describeLight(t, light, scene)),
+    ...scene.zones.filter(chosen).map((zone) => () => describeZone(t, zone, scene)),
+  ];
+  const [first] = parts;
+  return first && parts.length === 1 ? first() : countElements(t, ids, scene);
 }
 
-export function countElements(t: TFunction, walls: number, openings: number): string {
-  if (openings === 0) return t("gm.editor.select.selected", { count: walls });
-  const others = t("gm.editor.select.selectedOpenings", { count: openings });
-  return walls === 0 ? others : `${t("gm.editor.select.selected", { count: walls })}, ${others}`;
+export function countElements(
+  t: TFunction,
+  ids: ReadonlySet<string>,
+  scene: Pick<Scene, "walls" | "openings" | "lights" | "zones">,
+): string {
+  const count = (list: readonly { id: string }[]) => list.filter(({ id }) => ids.has(id)).length;
+  const { walls, openings, lights, zones } = scene;
+  const counts = [
+    { key: "gm.editor.select.selected", count: count(walls) },
+    { key: "gm.editor.select.selectedOpenings", count: count(openings) },
+    { key: "gm.editor.select.selectedLights", count: count(lights) },
+    { key: "gm.editor.select.selectedZones", count: count(zones) },
+  ] as const;
+  const parts = counts.flatMap(({ key, count }) => (count > 0 ? t(key, { count }) : []));
+  return parts.length > 0 ? parts.join(", ") : t("gm.editor.select.nothing");
+}
+
+/**
+ * What an edit changes of what the players can see without any other sign: the doors that it opens, closes,
+ * reveals or hides, and the light outdoors. `scene` is as it was before. Empty if there is nothing.
+ */
+export function describeSeen(t: TFunction, { put, ambientLight }: SceneEdit, scene: Scene): string {
+  const before = new Map(scene.openings.map((opening) => [opening.id, opening]));
+  const changed = put.flatMap(({ kind, element }) => {
+    const last = kind === "opening" && before.get(element.id);
+    return last && nameOfOpening(t, last) !== nameOfOpening(t, element) ? [element] : [];
+  });
+  const counts = new Map<string, number>();
+  for (const opening of changed) {
+    const name = nameOfOpening(t, opening);
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const [only] = changed;
+  const parts =
+    only && changed.length === 1
+      ? [describeOpening(t, only, scene)]
+      : [...counts].map(([name, count]) => t("gm.openings.several", { name, count }));
+  if (ambientLight) {
+    parts.push(t("gm.ambientLight.choose", { name: t(`gm.ambientLight.${ambientLight.after}`) }));
+  }
+  return parts.join(". ");
 }

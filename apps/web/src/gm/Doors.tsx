@@ -1,6 +1,6 @@
 import { pointSegmentDistance, segment, type Point } from "@lucerna/engine";
 import type { Opening, Scene } from "@lucerna/schema";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { createPortal } from "react-dom";
 import { Menu } from "../components/menu.tsx";
@@ -50,6 +50,9 @@ const typeOfPointer = (source: MouseEvent): keyof typeof REACH => {
   return type === "touch" || type === "pen" ? type : "mouse";
 };
 
+/** As long as the double click of most systems, and as far as a hand moves meanwhile, in pixels of the page. */
+const PAIR = { milliseconds: 500, mouse: 6, pen: 6, touch: 20 };
+
 /** During play: a click opens or closes a door, or offers to reveal a secret one. */
 export function Doors({ scene, focusMap }: { scene: Scene; focusMap: () => void }) {
   const { t } = useTranslation();
@@ -63,6 +66,18 @@ export function Doors({ scene, focusMap }: { scene: Scene; focusMap: () => void 
   const doorOf = (id: string | undefined | null) => doors.find((door) => door.id === id);
   const focused = chosen?.selection === selection ? doorOf(chosen.id) : undefined;
 
+  /** The click that last used a door: the players must not see it open for a moment after a double click. */
+  const lastUse = useRef<MouseEvent | null>(null);
+  const isSecondClick = (source: MouseEvent) => {
+    const last = lastUse.current;
+    lastUse.current = null;
+    return (
+      last !== null &&
+      source.timeStamp - last.timeStamp < PAIR.milliseconds &&
+      Math.hypot(source.clientX - last.clientX, source.clientY - last.clientY) <=
+        PAIR[typeOfPointer(source)]
+    );
+  };
   const scale = () => view?.camera.scale ?? 1;
   const operate = (door: Opening, at: Point) => {
     if (door.type === "secret_door") setMenu({ id: door.id, at });
@@ -75,6 +90,11 @@ export function Doors({ scene, focusMap }: { scene: Scene; focusMap: () => void 
       if (tokenId !== null || !position || source.shiftKey) return false;
       const door = findDoor(scene, position, { scale: scale(), pointerType: typeOfPointer(source) }); // prettier-ignore
       if (!door) return false;
+      // The menu of a secret door is closed by the second press, and opens again.
+      if (door.type === "door") {
+        if (isSecondClick(source)) return true;
+        lastUse.current = source;
+      }
       operate(door, [source.clientX, source.clientY]);
       return true;
     },
