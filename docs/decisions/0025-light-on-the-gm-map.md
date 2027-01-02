@@ -11,16 +11,17 @@ texture of the map, one of the light and one of the sight, each as large as the 
 **Who computes.** `map/scene-light.ts` asks the engine for the areas, and the map view receives them in
 `MapModel.light`, as plain data in the form of the demo. So the rules are only in the engine. `toGmMapModel`
 puts the scene in the model as `litScene`, and `SceneMap` computes its light. An editor shows a change that is
-not saved by giving a provisional scene to `toGmMapModel`, with the same objects for what did not change.
+not saved by giving a provisional scene to `toGmMapModel`, with the same objects for what did not change, which is faster.
 
-**What is computed again.** `SceneLight` keeps the last result and compares objects.
+**What is computed again.** `SceneLight` keeps the last result and compares values, as a change from the server
+replaces the whole scene.
 
 | Change                 | Obstacles | Lights                                                    |
 | ---------------------- | --------- | --------------------------------------------------------- |
 | A light                | No        | That one                                                  |
 | A wall, a door         | Yes       | Those with a segment that appeared or went in their range |
 | A zone, ambient light  | No        | None                                                      |
-| Side of the squares    | No        | All                                                       |
+| Side of the squares    | 1.8 ms    | 2.9 ms                                                    | 5.8 ms | 10.5 ms |
 | Anything else, a token | No        | None                                                      |
 
 Nothing is computed while the light is off, or by day without zones, when everything is in bright light.
@@ -31,9 +32,10 @@ at its place on the screen while it is drawn, in one pass. Grid, shapes and toke
 their colors. The light texture is drawn again only when the light, the camera or the size changes, and only the
 areas that are new objects are passed to WebGL.
 
-**Looks.** Darkness is a cold shade at about half of the brightness, never black. Dim light is at three
-quarters, and a source gives its color. The brightness follows the level without jumps, so the texture can have
-smooth borders.
+**Looks.** Darkness is a cold shade at 0.46 of the brightness, never black. Dim light is at 0.70 and a source
+keeps a fifth of its color, here and in the demo. So for any color bright light leaves at least 0.80 of the
+brightness and dim light at least 0.56, and the levels stay in order. With more color, a dim red light was darker
+than darkness. The brightness follows the level without jumps, so the texture can have smooth borders.
 
 **Zones** are cut into bands at every vertex and crossing (`even-odd.ts`), which follows the even-odd rule of the
 engine also where a zone crosses itself.
@@ -56,15 +58,15 @@ shader with the light off, which gives the same pixels as before.
 Chromium headless, 4 virtual cores, **no graphics card**, development build, canvas of 1400 × 900 pixels, a
 generated map with exactly 500 wall segments, 200 changes for each row. From the changed scene to the end of the
 WebGL calls. What the software graphics do later is not counted, but it runs on the same processor and causes part
-of the highest values.
+of the highest values: with 30 lights single changes took up to 44 ms.
 
 | Change              | 10 lights, median | p95    | 30 lights, median | p95     |
 | ------------------- | ----------------- | ------ | ----------------- | ------- |
-| Light moved         | 0.5 ms            | 1.3 ms | 1.5 ms            | 6.1 ms  |
-| Corner moved        | 3.2 ms            | 6.8 ms | 5.3 ms            | 12.4 ms |
-| Door toggled        | 2.9 ms            | 9.6 ms | 5.9 ms            | 13.1 ms |
-| Zone changed        | 0.4 ms            | 5.3 ms | 0.5 ms            | 7.1 ms  |
-| Side of the squares | 1.8 ms            | 8.8 ms | 7.7 ms            | 21.0 ms |
+| Light moved         | 0.9 ms            | 1.8 ms | 1.6 ms            | 2.9 ms  |
+| Corner moved        | 3.7 ms            | 7.8 ms | 5.7 ms            | 10.7 ms |
+| Door toggled        | 2.7 ms            | 4.4 ms | 4.1 ms            | 10.3 ms |
+| Zone changed        | 0.5 ms            | 4.9 ms | 0.6 ms            | 3.0 ms  |
+| Side of the squares | 1.8 ms            | 2.9 ms | 5.8 ms            | 10.5 ms |
 
 About 200,000 pixels were compared with `lightLevelAt`, on 4 maps with a star-shaped zone added, every ambient
 light and two zooms, without those within 2 pixels of a border between levels. All agreed except two, in the
