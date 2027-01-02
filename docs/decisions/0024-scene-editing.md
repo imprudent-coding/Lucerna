@@ -41,8 +41,10 @@ its undo. So a new action needs only a function from scene to scene.
 
 - **A corner** is every point of a wall in the same place (`EPSILON`). Moving it moves all of them.
 - **A wall that ends along another** (a T) follows it when that one moves or turns, with a corner or, with `stretch`, as a
-  whole. It keeps its place in proportion, and so does what ends on it in turn. It stays if the other wall still passes there,
-  or if its end is also along a wall that does not move: then the two walls that move apart are left open.
+  whole. It keeps its place in proportion, and so does what ends on it in turn, also when walls end on each other in a circle.
+  It stays if the other wall still passes there. If it ends where two walls cross, it goes where they cross now; if they no
+  longer do, it stays on the one that did not move, and the two that moved apart are left open. A wall that goes past the
+  other, without a point on it, does not follow.
 - **Openings keep their width** and their place in proportion when their wall changes length. They move aside to fit, and
   when there is no more room they shrink just enough to fill the wall. Below 4 pixels, twice the tolerance, they go away: a
   narrower one could count as on a wall while it is mostly beyond its end.
@@ -85,7 +87,8 @@ nothing was added to send less.
 ### The players
 
 They receive what note 0006 says and nothing new. A secret door put on a wall changes nothing in the message: a test compares
-random scenes with and without their secret doors, and the walls are always the same.
+random scenes with and without their secret doors, and the walls are always the same. This is so by construction: a secret
+door with whole wall all along it is not used to make the walls for the players.
 
 Only moving a wall over another, or two walls that cross almost in parallel, can bring a secret door over a visible opening.
 The secret door wins, as in the GM's view, so the visible one becomes shorter. Its new end was the end of the secret door, up

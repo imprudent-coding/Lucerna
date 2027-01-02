@@ -16,9 +16,11 @@ import { createMapView, type MapDragEvent, type MapView, type MapViewOptions } f
 vi.mock("../src/rendering/map-view.ts", () => ({ createMapView: vi.fn() }));
 
 let options: MapViewOptions | undefined;
+let zoom = 1;
 const update = vi.fn<MapView["update"]>();
 
 beforeEach(() => {
+  zoom = 1;
   vi.mocked(createMapView).mockImplementation((container, given) => {
     options = given;
     const canvas = document.createElement("canvas");
@@ -34,7 +36,7 @@ beforeEach(() => {
       draw: vi.fn(),
       setCursor: vi.fn(),
       retryImages: vi.fn(),
-      camera: { center: [0, 0], scale: 1 },
+      camera: { center: [0, 0], scale: zoom },
       visibleRect: { x: 0, y: 0, width: 700, height: 700 },
       toClient: (point: Point) => point,
       dispose: vi.fn(),
@@ -95,8 +97,8 @@ async function openEditor(walls: Point[][] = [], given: Scene["openings"] = []) 
 }
 
 const keys = { shiftKey: false, altKey: false, ctrlKey: false };
-const click = (position: Point, held: Partial<typeof keys> = {}) =>
-  act(() => options?.onClick?.({ tokenId: null, square: null, position, source: new MouseEvent("click", held) })); // prettier-ignore
+const click = (position: Point, held: Partial<typeof keys> = {}, pointerType = "mouse") =>
+  act(() => options?.onClick?.({ tokenId: null, square: null, position, source: Object.assign(new MouseEvent("click", held), { pointerType }) })); // prettier-ignore
 const dragEvent = (phase: MapDragEvent["phase"], start: Point, position: Point, held = {}) =>
   options?.onDrag?.({ phase, start, position, pointerType: "mouse", ...keys, ...held });
 /** All at once, before React can render between the events. */
@@ -306,6 +308,46 @@ test("the GM is told of the doors that go away with a wall", async () => {
   expect(await screen.findByText(/^1 door or window went away/)).toBeTruthy();
   await user.keyboard("{Control>}z{/Control}");
   await waitFor(() => expect(data.tables[0]?.scenes[0]?.openings).toHaveLength(1));
+  expect(screen.queryByText(/went away/)).toBe(null);
+});
+
+// The places of the clicks against the grid change along the line, so each case meets many snaps.
+const spacings = { mouse: [13, 18, 24], touch: [20, 26, 32] };
+test.each(
+  (["mouse", "touch"] as const).flatMap((type) =>
+    [0.49, 0.66, 0.89, 1.2, 2, 4].flatMap((scale) =>
+      spacings[type].map((spacing) => ({ type, scale, spacing })),
+    ),
+  ),
+)(
+  "$type at zoom $scale: corners $spacing px apart are one wall, until a double click",
+  async ({ type, scale, spacing }) => {
+    zoom = scale;
+    const { points } = await openEditor();
+    const step = spacing / scale;
+    const line = Array.from({ length: 20 }, (_, i): Point => [
+      100 + i * step * Math.cos(0.4),
+      100 + i * step * Math.sin(0.4),
+    ]);
+    for (const point of line) click(point, {}, type);
+    expect(document.querySelector(".editor-status [role=status]")?.textContent).toMatch(
+      /^Corner 20:/,
+    );
+    expect(points()).toEqual([]);
+    const last = line.at(-1) ?? [0, 0];
+    // The second click of a hand is not exactly there.
+    click([last[0] + 3 / scale, last[1]], {}, type);
+    await waitFor(() => expect(points()?.map((wall) => wall.length)).toEqual([20]));
+  },
+);
+
+test("the next click can be on a corner that snapping took forward", async () => {
+  const { user, expectWalls } = await openEditor();
+  click([52, 140]);
+  click([129, 140]);
+  click([142, 140]);
+  await user.keyboard("{Enter}");
+  await expectWalls([[[52, 140], [140, 140], [142, 140]]]); // prettier-ignore
 });
 
 const WALL: Point[] = [[70, 70], [490, 70]]; // prettier-ignore

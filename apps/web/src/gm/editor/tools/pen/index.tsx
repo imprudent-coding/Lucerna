@@ -19,10 +19,8 @@ import type { EditorTool } from "../../tools.ts";
 import { useLive } from "../../use-live.ts";
 import { usePointer, type Aimed, type Pointer } from "../../use-pointer.ts";
 
-/** A click this near to the first or the last corner is on it, in pixels of the page. */
-const ON_CORNER = { usual: 5, touch: 18 };
-/** In squares, so that from far away a finger can still put the next corner. */
-const MAX_ON_CORNER = 0.5;
+/** A click this near to a place is on it, in pixels of the page at every zoom. */
+const SAME_PLACE = { mouse: 6, pen: 6, touch: 12 };
 const LINE = { color: "#ffb020", width: 4 };
 const EDGE = { color: "#15120f", width: 7.5 };
 const NEXT = { color: "#ffb020", width: 2.5, dash: [8, 5] } as const;
@@ -69,28 +67,29 @@ function Pen({ scene }: { scene: Scene }) {
       isTouch: pointer.type === "touch",
       straightFrom: pointer.isStraight ? readPoints().at(-1) : undefined,
     });
-  /** The pointer itself is on the corner, whatever attracts it. */
-  const isOn = ({ position, type }: Aimed, corner: Point) => {
+  const isNear = ({ position, type }: Aimed, place: Point | undefined) =>
     // The cursor of the keyboard is where it was said to be.
-    if (type === "key") return false;
-    const reach =
-      type === "touch"
-        ? Math.max(ON_CORNER.usual, Math.min(ON_CORNER.touch, MAX_ON_CORNER * scene.grid.size * scale)) // prettier-ignore
-        : ON_CORNER.usual;
-    return [corner, readClicked().get(corner) ?? corner].some(
-      (place) => distance(place, position) * scale <= reach,
-    );
+    type !== "key" && place !== undefined && distance(place, position) * scale <= SAME_PLACE[type];
+  /**
+   * A click where the last one was, as the second of a double click. Not on the corner as it is drawn:
+   * snapping can take it on the way to the next one.
+   */
+  const isOnLast = (pointer: Aimed) => {
+    const last = readPoints().at(-1);
+    return last !== undefined && isNear(pointer, readClicked().get(last));
   };
-  /** The corners where a click ends the wall. */
-  const readEnds = () => {
-    const points = readPoints();
-    return [points.at(-1), points[0]].filter((corner) => corner !== undefined);
+  /** Here the GM comes back later, and aims at what is drawn. */
+  const isOnFirst = (pointer: Aimed) => {
+    const [first, , third] = readPoints();
+    if (!first || !third) return false;
+    return isNear(pointer, first) || isNear(pointer, readClicked().get(first));
   };
   const aimAt = (pointer: Aimed): Snapped => {
-    const end = readEnds().find((corner) => isOn(pointer, corner));
-    if (end) return { point: end, to: "corner" };
+    const [first, last] = [readPoints()[0], readPoints().at(-1)];
+    if (last && isOnLast(pointer)) return { point: last, to: "corner" };
+    if (first && isOnFirst(pointer)) return { point: first, to: "corner" };
     const snapped = snapAt(pointer);
-    const isOnEnd = readEnds().some((corner) => isSame(corner, snapped.point));
+    const isOnEnd = [first, last].some((corner) => corner && isSame(corner, snapped.point));
     // A line of the grid, or a wall, would take the next corner back there.
     return isOnEnd && pointer.type !== "key" ? snapAt(pointer, false) : snapped;
   };
@@ -125,7 +124,7 @@ function Pen({ scene }: { scene: Scene }) {
     if (phase !== "end") return;
     const last = readPoints().at(-1);
     // An uncertain click: the first corner is enough.
-    const isStill = last && (isOn(pointer, last) || isSame(snapAt(pointer).point, last));
+    const isStill = last && (isOnLast(pointer) || isSame(snapAt(pointer).point, last));
     if (!(dragged.current.isFirst && isStill)) place(pointer);
   };
   const removeLast = () => {

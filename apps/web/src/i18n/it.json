@@ -543,7 +543,7 @@
       "pen": {
         "name": "Muri",
         "help": "Fai clic per ogni angolo del muro. Tieni premuto Maiusc per linee dritte e diagonali. In una grotta puoi disattivare l'aggancio (N).",
-        "helpOpen": "Fai di nuovo clic sull'ultimo angolo, o premi Invio, per finire. Fai clic sul primo per chiudere la forma.",
+        "helpOpen": "Fai doppio clic sull'ultimo angolo, o premi Invio, per finire. Fai clic sul primo per chiudere la forma.",
         "finish": "Finisci il muro",
         "removeLast": "Togli l'ultimo angolo",
         "enter": "Metti un angolo, o finisci il muro",

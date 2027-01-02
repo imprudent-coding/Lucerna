@@ -84,7 +84,7 @@ marker itself is not sent.
 
 **Secret doors.** The view has walls that are whole under the openings, as in the stored scene, and a
 list of doors and windows that the client cuts out of them. So a secret door on a wall is left out, and
-the wall is already there. Where the walls under it leave a gap, or a crack of any width, a piece of
+the wall is already there, just as if the door had never been drawn. Where the walls under it leave a gap, or a crack of any width, a piece of
 wall goes from one wall end to the other. Where the door ends with no wall, its end moves to a wall end
 within 2 pixels. If there is only the side of a wall, it moves by whole pixels until it crosses it,
 because the exact point on a slanted wall would have telling decimals.
