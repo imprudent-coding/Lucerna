@@ -2,7 +2,7 @@
 
 Requirements in addition to `docs/SPEC.md`. Issues are opened only when their
 phase starts. Phases follow one another without waiting for approval. Phase 6 is not authorized.
-At most two agents work at once, reviewers included.
+At most three agents work at once, reviewers included.
 
 ## Moving from one phase to the next
 
