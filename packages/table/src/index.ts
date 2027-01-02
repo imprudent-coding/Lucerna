@@ -4,6 +4,7 @@ export { isDone, makeStep, type SceneEdit, type Step } from "./edit-scene.ts";
 export { clampToImage, MIN_OPENING_WIDTH, type Geometry } from "./editing/geometry.ts";
 export {
   insertOpening,
+  removedOpenings,
   resizeOpening,
   slideOpening,
   type Inserted,

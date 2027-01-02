@@ -1,3 +1,4 @@
+import { distance, EPSILON } from "@lucerna/engine";
 import type { Opening, Point, Wall } from "@lucerna/schema";
 import {
   clampToImage,
@@ -5,6 +6,7 @@ import {
   closestPoint,
   distanceTo,
   isSame,
+  pointAt,
   project,
   stretchesOf,
   type Element,
@@ -50,20 +52,77 @@ function movePoints<Scene extends Geometry>(
   return { ...scene, walls, openings };
 }
 
+/** Where some places of the walls go. A point belongs to a place within the rounding error. */
+class Shifts {
+  /** By whole pixel, because the preview looks for every point of the map at each movement. */
+  readonly #columns = new Map<number, { from: Point; to: Point }[]>();
+
+  add(from: Point, to: Point): void {
+    const column = this.#columns.get(Math.floor(from[0]));
+    if (column) column.push({ from, to });
+    else this.#columns.set(Math.floor(from[0]), [{ from, to }]);
+  }
+
+  find(point: Point): Point | undefined {
+    const [first, last] = [Math.floor(point[0] - EPSILON), Math.floor(point[0] + EPSILON)];
+    const find = (column: number) =>
+      this.#columns.get(column)?.find(({ from }) => isSame(from, point))?.to;
+    return find(first) ?? (last === first ? undefined : find(last));
+  }
+}
+
 /**
- * Moves a corner with every wall that has a point there. A wall left without length goes away. While
- * dragging, always start from the scene before the drag: otherwise what shrinks does not grow back.
+ * Adds to the shifts the points of walls that end along a piece that moves, and then those along the
+ * pieces that this turns. They keep their place in proportion. A point stays if the piece still passes
+ * there, or if it is also along a piece that does not move.
+ */
+function addAttached(walls: readonly Wall[], shifts: Shifts, moving: ReadonlySet<string>): void {
+  const isAlong = ({ a, b }: Stretch, point: Point) =>
+    !isSame(a, point) && !isSame(b, point) && distanceTo({ a, b }, point) <= EPSILON;
+  const stretches = allStretches(walls).filter(({ a, b }) => !isSame(a, b));
+  const others = walls.filter(({ id }) => !moving.has(id)).flatMap(({ points }) => points);
+  const done = new Set<Stretch>();
+  while (others.length > 0) {
+    const moved = stretches.flatMap((stretch) => {
+      if (done.has(stretch)) return [];
+      const [a, b] = [shifts.find(stretch.a), shifts.find(stretch.b)];
+      return a || b ? { stretch, to: { a: a ?? stretch.a, b: b ?? stretch.b } } : [];
+    });
+    if (moved.length === 0) break;
+    for (const { stretch } of moved) done.add(stretch);
+    for (const { stretch, to } of moved) {
+      for (const point of others) {
+        if (!isAlong(stretch, point) || shifts.find(point)) continue;
+        if (distanceTo(to, point) <= EPSILON) continue;
+        if (stretches.some((other) => !done.has(other) && isAlong(other, point))) continue;
+        const scale = distance(to.a, to.b) / distance(stretch.a, stretch.b);
+        const place = isSame(to.a, to.b)
+          ? to.a
+          : pointAt(to, project(stretch, point).along * scale);
+        shifts.add(point, place);
+      }
+    }
+  }
+}
+
+/**
+ * Moves a corner with every wall that has a point there, and the ends of other walls along them. A wall
+ * left without length goes away. While dragging, always start from the scene before the drag: otherwise
+ * what shrinks does not grow back.
  */
 export function moveCorner<Scene extends Geometry>(scene: Scene, from: Point, to: Point): Scene {
   const target = clampToImage(to, scene.image);
   if (isSame(from, target)) return scene;
-  return movePoints(scene, (point) => (isSame(point, from) ? target : point));
+  const shifts = new Shifts();
+  shifts.add(from, target);
+  addAttached(scene.walls, shifts, new Set());
+  return movePoints(scene, (point) => shifts.find(point) ?? point);
 }
 
 /**
  * Moves whole elements by the same distance, as far as all of them stay inside the image. Walls take
  * their openings along; an opening chosen without its wall slides along it. With `stretch`, the other walls
- * joined to those that move follow with that corner, otherwise they come apart.
+ * joined to those that move follow with that end, otherwise they come apart.
  */
 export function moveElements<Scene extends Geometry>(
   scene: Scene,
@@ -98,11 +157,15 @@ export function moveElements<Scene extends Geometry>(
 
   // A sum can end a rounding error outside the image.
   const move = (point: Point) => clampToImage([point[0] + x, point[1] + y], scene.image);
-  const keys = new Set(stretch ? corners.map(String) : []);
   let moved = scene;
   if (walls.length > 0) {
+    const shifts = new Shifts();
+    if (stretch) {
+      for (const corner of corners) shifts.add(corner, move(corner));
+      addAttached(scene.walls, shifts, ids);
+    }
     moved = movePoints(scene, (point, wall) =>
-      ids.has(wall.id) || keys.has(String(point)) ? move(point) : point,
+      ids.has(wall.id) ? move(point) : (shifts.find(point) ?? point),
     );
   }
   moved = {

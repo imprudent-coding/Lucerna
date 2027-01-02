@@ -106,9 +106,23 @@ function cutOut(stretch: Segment, secret: Segment): Segment[] {
   const [from, to] = stretch;
   // What is no wider than the imprecision of both is not a door.
   const rest: Segment[] = [];
-  if (cut.start > 2 * WALL_TOLERANCE) rest.push([from, cut.first]);
-  if (distance(from, to) - cut.end > 2 * WALL_TOLERANCE) rest.push([cut.last, to]);
+  if (cut.start > 2 * WALL_TOLERANCE) rest.push([from, onLine(stretch, cut.first, cut.start)]);
+  if (distance(from, to) - cut.end > 2 * WALL_TOLERANCE) {
+    rest.push([onLine(stretch, cut.last, cut.end), to]);
+  }
   return rest;
+}
+
+/**
+ * The place of an end of a secret door on the opening that it shortens. The end itself can be off that
+ * line, which would tell that something else is there, and so would decimals among whole pixels.
+ */
+function onLine([from, to]: Segment, end: Point, along: number): Point {
+  if (distanceToSegment(end, [from, to]) <= TOUCHING) return end;
+  const t = along / distance(from, to);
+  const point: Point = [from[0] + t * (to[0] - from[0]), from[1] + t * (to[1] - from[1])];
+  const isWhole = [...from, ...to].every(Number.isInteger);
+  return isWhole ? [Math.round(point[0]), Math.round(point[1])] : point;
 }
 
 /**

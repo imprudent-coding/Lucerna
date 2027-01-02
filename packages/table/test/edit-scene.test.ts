@@ -7,7 +7,7 @@ import {
   type TableState,
   type Zone,
 } from "@lucerna/schema";
-import { prepareObstacles } from "@lucerna/engine";
+import { pointSegmentDistance, prepareObstacles, segment } from "@lucerna/engine";
 import { describe, expect, test } from "vitest";
 import {
   addWall,
@@ -153,6 +153,12 @@ describe("openings off the walls", () => {
     expect(errorOf(state, noWall.edit)).toEqual(refused("opening_off_wall", "d"));
     const aside = { ...drawn(), openings: [door("d", [150, 110], [200, 110])] };
     expect(errorOf(state, stepOf(drawn(), aside).edit)).toEqual(refused("opening_off_wall", "d"));
+  });
+
+  test("one a little longer than its wall does not stop a wall that starts beside it", () => {
+    const scene = { ...emptyScene(), walls: [wall("w", [0, 100], [98.5, 100])], openings: [door("d", [50, 100], [100, 100])] }; // prettier-ignore
+    const { edit } = stepOf(scene, addWall(scene, [[101.5, 100], [200, 100]], "new")); // prettier-ignore
+    expect(sceneOf(accept(withScene(scene), edit)).walls).toHaveLength(2);
   });
 
   test("an undo cannot take a wall away from the door that another window put on it", () => {
@@ -318,15 +324,23 @@ describe("what the players receive", () => {
   const viewOf = (scene: Scene) => JSON.stringify(playersView(withScene(scene)));
   const isSecret = ({ type }: Opening) => type === "secret_door";
 
+  /** The message without the ids, which are places in the lists. */
+  const shownIn = (scene: Scene) => {
+    const view = playersView(withScene(scene));
+    if (view.stage !== "table" || !view.scene) throw new Error("No scene");
+    const { openings, ...rest } = view.scene;
+    return { rest: JSON.stringify(rest), openings };
+  };
+
   test("is the same with and without the secret doors, whatever the GM draws", () => {
     let secrets = 0;
-    for (let seed = 0; seed < 40; seed++) {
+    let overlaps = 0;
+    for (let seed = 0; seed < 150; seed++) {
       const random = makeRandom(seed);
       let count = 0;
       let state = withScene(drawn());
       for (let action = 0; action < 60; action++) {
         const scene = sceneOf(state);
-        // Without revealing them.
         const after = randomEdit(scene, random, () => `SECRET ${++count}`);
         const step = makeStep(scene, after);
         if (step) state = accept(state, step.edit);
@@ -334,10 +348,42 @@ describe("what the players receive", () => {
       const scene = sceneOf(state);
       secrets += scene.openings.filter(isSecret).length;
       const openings = scene.openings.filter((opening) => !isSecret(opening));
-      expect(viewOf(scene)).toBe(viewOf({ ...scene, openings }));
       expect(viewOf(scene)).not.toMatch(/SECRET|secret/);
+      const [withSecrets, without] = [shownIn(scene), shownIn({ ...scene, openings })];
+      expect(withSecrets.rest).toBe(without.rest);
+      if (viewOf(scene) === viewOf({ ...scene, openings })) continue;
+      // A wall was moved over another: the secret door hides a part of a visible one. What is left is on
+      // the same line, as if it had been drawn shorter.
+      overlaps++;
+      for (const { from, to } of withSecrets.openings) {
+        const isPart = without.openings.some(
+          (whole) =>
+          [from, to].every(([x, y]) => pointSegmentDistance(x, y, segment(whole.from, whole.to)) <= 1e-6), // prettier-ignore
+        );
+        expect(isPart).toBe(true);
+      }
     }
-    expect(secrets).toBeGreaterThan(20);
+    expect(secrets).toBeGreaterThan(100);
+    expect(overlaps).toBeLessThan(5);
+  });
+
+  test("a new opening never shares a place with a secret door, not even one of a wall almost parallel", () => {
+    for (let seed = 0; seed < 1_000; seed++) {
+      const random = makeRandom(seed);
+      // Closer than the tolerance from end to end, the view straightens them into one line (note 0006).
+      const rise = (3 + random.next() * 27) * (random.chance(0.5) ? 1 : -1);
+      let scene: Scene = { ...emptyScene(), walls: [wall("a", [100, 300], [700, 300]), wall("b", [100, 300 - rise], [700, 300 + rise])] }; // prettier-ignore
+      for (let added = 0; added < 8; added++) {
+        const opening = random.chance(0.5)
+          ? ({ id: `o${added}`, type: "secret_door", state: "closed" } as const)
+          : ({ id: `o${added}`, type: "window" } as const);
+        const point: Point = [100 + random.next() * 600, 290 + random.next() * 20];
+        const result = insertOpening(scene, point, { opening, width: 40, reach: 40 });
+        if (result.ok) scene = result.scene;
+      }
+      const openings = scene.openings.filter((opening) => !isSecret(opening));
+      expect(viewOf(scene)).toBe(viewOf({ ...scene, openings }));
+    }
   });
 
   test("does not change when a secret door is added, moved or deleted", () => {
