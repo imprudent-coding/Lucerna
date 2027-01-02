@@ -1,7 +1,8 @@
-import { MAX_UNDO_STEPS, type Creature, type StatusMarker } from "@lucerna/schema";
+import { MAX_UNDO_LENGTH, MAX_UNDO_STEPS, type Creature, type StatusMarker } from "@lucerna/schema";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { find, SECRET } from "../../../packages/table/test/fixtures.ts";
-import { loadTableState, readLastSteps } from "../src/storage/index.ts";
+import type { Database } from "../src/database.ts";
+import { loadTableState, readLastSteps, saveChanges } from "../src/storage/index.ts";
 import { start } from "./helpers.ts";
 import { dump } from "./storage-fixtures.ts";
 import { openGm, openPlayers, startWithTables, type GmWindow } from "./table-fixtures.ts";
@@ -225,4 +226,56 @@ test("a general tip reaches the other campaigns of the same owner", async () => 
   await other.settle();
   expect(second.state.otherGeneralTips).toMatchObject([{ text: "Share the light." }]);
   expect(other.state.otherGeneralTips).toEqual([]);
+});
+
+/** Writes in the database what an older or damaged program could have left. */
+const damage = (database: Database, id: number) =>
+  database.prepare("UPDATE undo_steps SET data = json_remove(data, '$.before') WHERE id = ?").run(id); // prettier-ignore
+
+test("a step that cannot be read ends the history, and stops nothing", async () => {
+  const { port, database, cookie, ada } = await startWithTables();
+  const lines: string[] = [];
+  const write = vi.spyOn(process.stderr, "write").mockImplementation((line) => lines.push(String(line)) > 0); // prettier-ignore
+  onTestFinished(() => write.mockRestore());
+  const gm = await openGm(port, cookie);
+  const hit = () => run(gm, "apply_damage", { creatureIds: ["guard"], amount: 1 });
+  for (let i = 0; i < 3; i++) await hit();
+  const last = gm.revision;
+  const idsOf = () => database.prepare("SELECT id FROM undo_steps WHERE campaign_id = 'c1'").pluck().all(); // prettier-ignore
+
+  // In the middle: the one above is undone, then there is nothing left.
+  damage(database, last - 1);
+  await run(gm, "undo", { stepId: last });
+  expect(gm.state).not.toHaveProperty("lastStep");
+  expect(idsOf()).toEqual([]);
+
+  // The last one: the table opens without it, and a new step does not rest on it.
+  await hit();
+  await hit();
+  damage(database, gm.revision);
+  expect(loadTableState(database, ada).state).not.toHaveProperty("lastStep");
+  await hit();
+  expect(idsOf()).toEqual([gm.revision]);
+  expect(lines.join()).toContain("undo_steps");
+  expect(lines.join()).not.toContain(SECRET);
+});
+
+test("the history is also limited in length, and always keeps the last step", async () => {
+  const { database, ada } = await startWithTables();
+  const creatureIds = ["guard"];
+  const add = (length: number) => {
+    const { revision, state } = loadTableState(database, ada);
+    const id = revision + 1;
+    // Names of custom markers are the longest thing in a step.
+    const markers = Array.from({ length: Math.ceil(length / 160) }, (_, index) => ({ creatureId: `k${index}`, marker: { type: "custom" as const, id: `m${index}`, name: "x".repeat(50), color: "#00aa00", visibility: "gm_only" as const } })); // prettier-ignore
+    const before = { combat: { initiative: [] } };
+    const added = { id, command: "next_turn" as const, creatureIds, expired: markers, before };
+    saveChanges(database, ada, revision, { session: state.session }, { added });
+    return JSON.stringify(added).length;
+  };
+  const length = add(1_000_000);
+  for (let i = 0; i < 9; i++) add(1_000_000);
+  expect(readLastSteps(database, ada, 100)).toHaveLength(Math.floor(MAX_UNDO_LENGTH / length));
+  add(6_000_000);
+  expect(readLastSteps(database, ada, 100)).toHaveLength(1);
 });

@@ -56,10 +56,12 @@ function expectNoSecret(state: TableState, sight: Sight): void {
   if (!data) return;
 
   const files = playersFileIds(data);
-  const { curtain, visionMode } = state.session;
+  const { curtain, preparedSceneId, visionMode } = state.session;
+  const preparedFile = state.scenes.find(({ id }) => id === preparedSceneId)?.image.fileId;
   if (curtain.lowered) {
-    const behind = visionMode === "frozen" ? undefined : state.scene?.image.fileId;
-    const expected = [behind, curtain.imageId].filter((id) => id !== undefined);
+    // While the screen is frozen, not even what it could load in advance.
+    const toLoad = visionMode === "frozen" ? [] : [state.scene?.image.fileId, preparedFile];
+    const expected = [curtain.imageId, ...toLoad].filter((id) => id !== undefined);
     expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
   }
@@ -91,6 +93,7 @@ function expectNoSecret(state: TableState, sight: Sight): void {
       creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId ?? [],
   );
   if (state.scene) expected.push(state.scene.image.fileId);
+  if (preparedFile !== undefined) expected.push(preparedFile);
   if (visionMode === "everything") {
     expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
@@ -147,7 +150,7 @@ describe("any sequence of commands", () => {
     30_000,
   );
 
-  test("tried every command that this version supports", () => {
-    expect(types.filter((type) => !accepted.has(type))).toEqual(["prepare_scene"]);
+  test("tried every command", () => {
+    expect(types.filter((type) => !accepted.has(type))).toEqual([]);
   });
 });

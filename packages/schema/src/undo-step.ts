@@ -12,7 +12,7 @@ import {
   MAX_USES,
 } from "./limits.ts";
 import { initiativeSchema, turnSchema } from "./session.ts";
-import { statusMarkerSchema, statusMarkersSchema } from "./status-marker.ts";
+import { RULE_MARKERS, statusMarkerSchema, statusMarkersSchema } from "./status-marker.ts";
 
 /**
  * The commands that `undo` takes back: all those that change the initiative, the turn, hit points, markers,
@@ -62,7 +62,7 @@ const summaryFields = {
   /** The markers that this command took away because their time was over. */
   expired: z
     .array(z.strictObject({ creatureId: idSchema, marker: statusMarkerSchema }))
-    .max(MAX_STEP_CREATURES * MAX_MARKERS, { abort: true }),
+    .max(MAX_STEP_CREATURES * (MAX_MARKERS + RULE_MARKERS), { abort: true }),
 };
 
 /** The last thing done that can be undone, for the GM only. The interface makes the sentence. */

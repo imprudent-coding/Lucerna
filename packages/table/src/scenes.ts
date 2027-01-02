@@ -102,6 +102,15 @@ export function showScene(state: TableState, sceneId: string): Changes {
   return { session: withScene(state.session, sceneId) };
 }
 
+/** The one that the players already see needs no preparation. */
+export function prepareScene({ session, ...state }: TableState, id: string | null): Changes {
+  const changed = { ...session };
+  delete changed.preparedSceneId;
+  if (id === null) return { session: changed };
+  findScene({ session, ...state }, id);
+  return { session: id === session.sceneId ? changed : { ...changed, preparedSceneId: id } };
+}
+
 export function reorderScenes(state: TableState, ids: readonly string[]): Changes {
   const scenes = ids.map((id) => findScene(state, id));
   // The client did not know a scene that was just added.

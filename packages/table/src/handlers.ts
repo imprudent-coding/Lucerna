@@ -14,7 +14,6 @@ import * as fog from "./fog.ts";
 import * as hitPoints from "./hit-points.ts";
 import * as markers from "./markers.ts";
 import * as quickCards from "./quick-cards.ts";
-import { refuseBecause } from "./refusal.ts";
 import * as scenes from "./scenes.ts";
 import * as tips from "./tips.ts";
 import * as tokens from "./tokens.ts";
@@ -22,8 +21,9 @@ import { undo } from "./undo-steps.ts";
 
 export type CommandOf<Type extends CommandType> = Extract<Command, { type: Type }>;
 
-/** With the markers whose time is over, which are not in the state any more. */
-export type Outcome = Changes & { expired?: StepSummary["expired"] };
+/** What the GM must know and the state does not tell. */
+export type Notices = Required<Pick<StepSummary, "expired" | "concentrationChecks">>;
+export type Outcome = Changes & Partial<Notices>;
 
 /**
  * What a command changes, without checking limits. It can list entities that stay the same.
@@ -39,11 +39,6 @@ const editSession = (state: TableState, fields: Partial<Session>): Changes => ({
   session: { ...state.session, ...fields },
 });
 
-/** Of the phases to come. */
-const notSupported = (): never => {
-  throw refuseBecause("not_supported");
-};
-
 /** A command without an entry does not compile. */
 export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   create_scene: scenes.createScene,
@@ -52,6 +47,7 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   reorder_scenes: (state, { sceneIds }) => scenes.reorderScenes(state, sceneIds),
   set_grid: (state, { sceneId, grid }) => scenes.editScene(state, sceneId, { grid }),
   set_scene_image: scenes.setSceneImage,
+  prepare_scene: (state, { sceneId }) => scenes.prepareScene(state, sceneId),
   show_scene: (state, { sceneId }) => scenes.showScene(state, sceneId),
   set_framing: scenes.setFraming,
   set_ambient_light: (state, { sceneId, ambientLight }) =>
@@ -126,6 +122,4 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   paint_fog: fog.paintFog,
   clear_fog: fog.clearFog,
   clear_exploration: fog.clearExploration,
-
-  prepare_scene: notSupported,
 };

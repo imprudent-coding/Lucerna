@@ -469,7 +469,6 @@ const bobLook = { name: "Look", imageId: "bob-look-1" };
 const written = { name: "N", armorClass: 1, speed: 6, maxHitPoints: 1, appearances: [bobLook] };
 const owner = { kind: "creature", id: "bob-hero" };
 const missing = (of: string, id: string) => rejected("not_found", { of, id });
-const notYet = rejected("not_applicable", { reason: "not_supported" });
 const noReference = { type: "accepted", createdIds: [] };
 
 /**
@@ -545,14 +544,13 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   undo: [{ stepId: 1 }, rejected("not_applicable", { reason: "changed_elsewhere" })],
   // It names nothing either, and the mode is already this one.
   set_vision_mode: [{ visionMode: "active_highlighted" }, noReference],
+  prepare_scene: [bobScene, missing("scene", "bob-s1")],
   paint_fog: [
     { sceneId: "bob-s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } },
     missing("scene", "bob-s1"),
   ],
   clear_fog: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
   clear_exploration: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
-  // When it is supported, it must answer as the others.
-  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
 };
 
 test("no command reaches the campaign of another owner", async () => {

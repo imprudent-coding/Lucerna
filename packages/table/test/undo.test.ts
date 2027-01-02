@@ -126,3 +126,22 @@ test("a command that changes nothing makes no step", () => {
   expect(game.run("edit_creature", { creatureId: "hero", changes: { speed: 1 } })).not.toHaveProperty("lastStep"); // prettier-ignore
   expect(game.steps).toHaveLength(1);
 });
+
+test("the same content with the fields in another order is not a change", () => {
+  const game = new Game();
+  const marker = {
+    type: "condition",
+    condition: "poisoned",
+    visibility: "everyone",
+    roundsLeft: 2,
+  };
+  game.run("add_marker", { creatureIds: ["boss"], marker });
+  // As the storage gives it back.
+  for (const creature of game.state.creatures) {
+    creature.markers = creature.markers.map(
+      (item) => Object.fromEntries(Object.entries(item).reverse()) as typeof item,
+    );
+  }
+  expect(game.run("add_marker", { creatureIds: ["boss"], marker })).toEqual({});
+  expect(game.steps).toHaveLength(1);
+});

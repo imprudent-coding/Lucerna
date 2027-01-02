@@ -18,6 +18,7 @@ import type { CommandContext } from "./context.ts";
 import { HANDLERS, type Outcome } from "./handlers.ts";
 import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
+import { isSame } from "./same.ts";
 import { Sight } from "./sight.ts";
 import { makeStep, summarizeStep } from "./undo-steps.ts";
 
@@ -48,13 +49,18 @@ export function applyCommand(
 ): ApplyResult {
   try {
     const handler = HANDLERS[command.type] as (...args: unknown[]) => Outcome;
-    const { expired = [], lastStep, ...outcome } = handler(state, command, context);
+    const {
+      expired = [],
+      concentrationChecks = [],
+      lastStep,
+      ...outcome
+    } = handler(state, command, context);
     const differences = withObserved(
       state,
       findDifferences(state, outcome),
       context.sight ?? new Sight(),
     );
-    const step = makeStep(state, command, differences, expired, context);
+    const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
     const changes: Changes = {
       ...differences,
       ...(lastStep !== undefined && { lastStep }),
@@ -134,7 +140,7 @@ function checkChanged<Entity extends object>(
   return after.filter((entity): entity is Entity => {
     if (!entity) return false;
     const previous = old.get(idOf(entity));
-    if (previous && JSON.stringify(previous) === JSON.stringify(entity)) return false;
+    if (previous && isSame(previous, entity)) return false;
     const result = parseEntity(schema, entity);
     if (result.ok) return true;
     const { errors, truncated } = result;

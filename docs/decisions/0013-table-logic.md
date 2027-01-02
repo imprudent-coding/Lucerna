@@ -35,7 +35,7 @@ error. The command comes from `parseCommand`, and the role was checked with `can
   with the errors of note 0002, whose paths are inside the entity.
 
 Commands not supported yet are refused with `not_applicable` and `reason: "not_supported"`:
-`set_vision_mode`, `prepare_scene`, `paint_fog`, `clear_fog` and `clear_exploration`.
+`set_vision_mode`, `paint_fog`, `clear_fog` and `clear_exploration`.
 
 ### Ids and images come from the context
 
@@ -63,15 +63,19 @@ Those of the 2014 edition. Where they leave room:
 - **Falling** adds unconscious with `fromFall`, which is what healing removes. A creature already unconscious for another reason
   keeps that marker, and when its time ends at 0 hit points it becomes the one of the fall.
 - **The dead** ignore damage, healing and rests. The GM brings one back with `set_hit_points` above 0, by making it stable, or by removing
-  the marker and then healing. With exhaustion 6, the level must be lowered or the marker removed first.
+  the marker and then healing. With exhaustion 6 the first two change nothing: the level must be lowered or the marker removed first.
 - **Adding down or stable** takes the hit points to 0, because they mean that. Adding dead leaves them.
 - **Concentration** ends when a marker that ends it is added. The GM can still add it afterwards.
 - **Exhaustion** only kills at 6. What the other levels do to hit points and speed is for the GM.
 - **The dead keep their turn** until the GM removes them from the order.
 - **Each creature counts once a round.** `addedInTurn` also marks a turn that has already counted: when the GM goes back to it, and when its
-  creature leaves the order after it. Otherwise the same round would count twice.
-- **Deleting a creature** is not a step, so it could not tell what expired. If the round ends with it, nothing is counted down
-  for who is out of the order, and it is at the end of the next one.
+  creature leaves the order after it. Otherwise the same round would count twice. Who comes back before the current turn loses it.
+- **Deleting a creature** is not a step, so it cannot tell what expired. What ends with it stays at `roundsLeft` 0, and the next
+  turn takes it away and tells it.
+- **What follows from a state that only the GM sees** is for the GM only: falling because of it, dying of it, or staying unconscious.
+  A healthy creature that falls does so in front of everybody.
+- **The states at 0 hit points have no duration**: one given by the command is ignored.
+- **Unconscious added by hand to who fell** stays that of the fall, without a duration, so healing still takes it away.
 - **Removing a marker that is not there**, or a creature that is not in the order, changes nothing and is not an error.
 - **`set_initiative`** moves only who has a new result.
 - **A short rest** does nothing for the dead. A creature at 0 hit points gets its cards back.

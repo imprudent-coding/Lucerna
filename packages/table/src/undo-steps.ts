@@ -16,8 +16,9 @@ import { addMask, sameCells } from "./cells.ts";
 import { withoutCombatants } from "./combat.ts";
 import type { CommandContext, StepHistory } from "./context.ts";
 import { withFog } from "./fog.ts";
-import type { CommandOf } from "./handlers.ts";
+import type { CommandOf, Notices } from "./handlers.ts";
 import { Refusal, refuseBecause } from "./refusal.ts";
+import { isSame } from "./same.ts";
 
 type Before = UndoStep["before"];
 type CreatureBefore = NonNullable<Before["creatures"]>[number];
@@ -27,11 +28,10 @@ function historyOf({ history }: CommandContext): StepHistory {
   return history;
 }
 
-const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
 /** What the windows know of a step. */
-export function summarizeStep({ id, command, creatureIds, expired }: UndoStep): StepSummary {
-  return { id, command, creatureIds, expired };
+export function summarizeStep(step: UndoStep): StepSummary {
+  const { id, command, creatureIds, concentrationChecks, expired } = step;
+  return { id, command, creatureIds, ...(concentrationChecks && { concentrationChecks }), expired };
 }
 
 /**
@@ -42,7 +42,7 @@ export function makeStep(
   state: TableState,
   command: Command,
   changes: Changes,
-  expired: StepSummary["expired"],
+  { expired, concentrationChecks }: Notices,
   context: CommandContext,
 ): UndoStep | undefined {
   const type = stepSummarySchema.shape.command.safeParse(command.type);
@@ -60,6 +60,7 @@ export function makeStep(
     id: historyOf(context).revision + 1,
     command: type.data,
     creatureIds: listCreatures(command, changes),
+    ...(concentrationChecks.length > 0 && { concentrationChecks }),
     expired,
     before: {
       ...(creatures.length > 0 && { creatures }),

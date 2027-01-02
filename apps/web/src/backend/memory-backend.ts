@@ -1,4 +1,5 @@
 import {
+  MAX_UNDO_LENGTH,
   MAX_UNDO_STEPS,
   campaignSchema,
   canSend,
@@ -141,7 +142,7 @@ export function createMemoryBackend(
     const { revision, steps } = historyOf(campaignId);
     const next =
       change && "added" in change
-        ? [...steps, change.added].slice(-MAX_UNDO_STEPS)
+        ? trimSteps([...steps, change.added])
         : steps.filter(({ id }) => id !== change?.undoneId);
     data.histories = new Map(data.histories).set(campaignId, {
       revision: revision + 1,
@@ -522,6 +523,18 @@ class MemoryTable<Content> implements Omit<Table<Content>, "imageSource"> {
     this.#snapshot = snapshot;
     for (const listener of [...this.#listeners]) listener();
   }
+}
+
+/** As many as the server keeps, and always the last one. */
+function trimSteps(steps: readonly UndoStep[]): UndoStep[] {
+  const kept: UndoStep[] = [];
+  let length = 0;
+  for (const step of steps.slice(-MAX_UNDO_STEPS).reverse()) {
+    length += JSON.stringify(step).length;
+    if (kept.length > 0 && length > MAX_UNDO_LENGTH) break;
+    kept.unshift(step);
+  }
+  return kept;
 }
 
 /** The general tips of a campaign are also for the others of its owner. */

@@ -10,15 +10,13 @@ import {
 } from "@lucerna/schema";
 import { idMaker, type CommandContext } from "./context.ts";
 import { findCreature } from "./creatures.ts";
-import type { CommandOf } from "./handlers.ts";
+import type { CommandOf, Notices } from "./handlers.ts";
 import { notFound } from "./refusal.ts";
 
 type Markers = readonly StatusMarker[];
 type MarkerRef = Extract<Command, { type: "remove_marker" }>["marker"];
 type Down = Extract<StatusMarker, { type: "down" }>;
 type Dying = Down | Extract<StatusMarker, { type: "stable" }>;
-
-const visibility = "everyone";
 
 const isVital = ({ type }: MarkerRef) => type === "down" || type === "stable" || type === "dead";
 const isCondition = (marker: StatusMarker, condition: string) =>
@@ -48,23 +46,33 @@ function put(markers: Markers, marker: StatusMarker): StatusMarker[] {
 
 const withoutFall = (markers: Markers) => markers.filter(({ fromFall }) => !fromFall);
 
-export function kill(markers: Markers, seenBy = visibility as StatusMarker["visibility"]) {
-  return put(withoutFall(markers), { type: "dead", visibility: seenBy });
-}
+type Visibility = StatusMarker["visibility"];
 
-const FALLEN: StatusMarker = {
+/** What follows from a state that only the GM sees is for the GM only too. */
+const seenWith = (causes: Markers): Visibility =>
+  causes.some(({ visibility }) => visibility === "gm_only") ? "gm_only" : "everyone";
+
+/** Of what happens now at 0 hit points: as visible as what the creature already has from there. */
+export const visibilityAtZero = (markers: Markers): Visibility =>
+  seenWith(markers.filter((marker) => marker.fromFall || isVital(marker)));
+
+export const kill = (markers: Markers, visibility: Visibility): StatusMarker[] =>
+  put(withoutFall(markers), { type: "dead", visibility });
+
+const fallen = (visibility: Visibility): StatusMarker => ({
   type: "condition",
   condition: "unconscious",
   visibility,
   fromFall: true,
-};
+});
 
 /** A creature that was not at 0 hit points also falls unconscious and prone. */
 export function knockDown(markers: Markers, marker: Dying): StatusMarker[] {
   const changed = put(markers, marker);
   if (findDying(markers)) return changed;
+  const { visibility } = marker;
   const prone: StatusMarker = { type: "condition", condition: "prone", visibility };
-  return [FALLEN, prone].reduce(
+  return [fallen(visibility), prone].reduce(
     (all, added) =>
       all.some((marker) => slotOf(marker) === slotOf(added)) ? all : put(all, added),
     changed,
@@ -73,10 +81,10 @@ export function knockDown(markers: Markers, marker: Dying): StatusMarker[] {
 
 /** Three failures kill, and three successes make stable. */
 export function withDeathSaves(markers: Markers, marker: Down): StatusMarker[] {
-  const { deathSaves, visibility: seenBy } = marker;
-  if (deathSaves.failures >= MAX_DEATH_SAVES) return kill(markers, seenBy);
+  const { deathSaves, visibility } = marker;
+  if (deathSaves.failures >= MAX_DEATH_SAVES) return kill(markers, visibility);
   if (deathSaves.successes >= MAX_DEATH_SAVES) {
-    return knockDown(markers, { type: "stable", visibility: seenBy });
+    return knockDown(markers, { type: "stable", visibility });
   }
   return knockDown(markers, marker);
 }
@@ -108,7 +116,9 @@ export function addMarker(
       const creature = findCreature(state, id);
       const isItsTurn = turn?.creatureId === (given.turnOf ?? id);
       const added: StatusMarker =
-        given.roundsLeft !== undefined && isItsTurn ? { ...given, addedInTurn: true } : given;
+        given.roundsLeft !== undefined && given.countsAt !== "start" && isItsTurn
+          ? { ...given, addedInTurn: true }
+          : given;
       return withMarker(creature, added);
     }),
   };
@@ -136,21 +146,35 @@ function withId(
 
 function withMarker(creature: Creature, marker: StatusMarker): Creature {
   const { markers, hitPoints } = creature;
-  // Who is down or stable has no hit points. Who is dead can have some.
-  const fallen = { ...hitPoints, current: 0 };
+  const { visibility } = marker;
   switch (marker.type) {
     case "down":
-      return { ...creature, hitPoints: fallen, markers: withDeathSaves(markers, marker) };
-    case "stable":
-      return { ...creature, hitPoints: fallen, markers: knockDown(markers, marker) };
+    case "stable": {
+      if (isDead(markers) && isExhaustedToDeath(markers)) return creature;
+      // The state lasts as long as the 0 hit points, so it has no duration.
+      const after =
+        marker.type === "stable"
+          ? knockDown(markers, { type: "stable", visibility })
+          : withDeathSaves(markers, {
+              type: "down",
+              visibility,
+              deathSaves: marker.deathSaves,
+            });
+      return { ...creature, hitPoints: { ...hitPoints, current: 0 }, markers: after };
+    }
     case "dead":
-      return { ...creature, markers: put(withoutFall(markers), marker) };
+      return { ...creature, markers: kill(markers, visibility) };
     case "exhaustion": {
       const after = put(markers, marker);
-      return { ...creature, markers: isExhaustedToDeath(after) && !isDead(after) ? kill(after) : after }; // prettier-ignore
+      if (!isExhaustedToDeath(after) || isDead(after)) return { ...creature, markers: after };
+      const cause = markers.filter((other) => other.fromFall || isVital(other));
+      return { ...creature, markers: kill(after, seenWith([marker, ...cause])) };
     }
-    default:
-      return { ...creature, markers: put(markers, marker) };
+    default: {
+      // Healing still wakes up who fell.
+      const isFallen = markers.some((other) => other.fromFall && slotOf(other) === slotOf(marker));
+      return { ...creature, markers: put(markers, isFallen ? fallen(visibility) : marker) };
+    }
   }
 }
 
@@ -169,56 +193,69 @@ export function removeMarker(
   };
 }
 
-export interface Expired {
-  creatureId: string;
-  marker: StatusMarker;
-}
-
-type IsIt = (creatureId: string) => boolean;
-const isCounting = ({ roundsLeft, turnOf }: StatusMarker, holder: string, isIt: IsIt) =>
-  roundsLeft !== undefined && isIt(turnOf ?? holder);
+/** Whether this moment of a turn of this creature is the one that counts, or counted. */
+type IsIt = (creatureId: string, at: "start" | "end") => boolean;
+const isCounting = ({ roundsLeft, turnOf, countsAt }: StatusMarker, holder: string, isIt: IsIt) =>
+  roundsLeft !== undefined && isIt(turnOf ?? holder, countsAt ?? "end");
 
 /** The same object for a creature that keeps its markers. */
 function changeMarkers(
   creature: Creature,
-  isIt: IsIt,
+  isIt: (marker: StatusMarker) => boolean,
   change: (marker: StatusMarker) => StatusMarker[],
 ): Creature {
-  const { id, markers } = creature;
-  if (!markers.some((marker) => isCounting(marker, id, isIt))) return creature;
+  const { markers } = creature;
+  if (!markers.some(isIt)) return creature;
   return {
     ...creature,
-    markers: markers.flatMap((marker) => (isCounting(marker, id, isIt) ? change(marker) : marker)),
+    markers: markers.flatMap((marker) => (isIt(marker) ? change(marker) : marker)),
   };
 }
 
-/** The markers after the end of the turn of these creatures. */
-export function countDown(
-  creatures: readonly Creature[],
-  hasEnded: IsIt,
-): { creatures: Creature[]; expired: Expired[] } {
-  const expired: Expired[] = [];
+/** One less for each marker that counts one of these moments. None goes away yet. */
+export const countDown = (creatures: readonly Creature[], isNow: IsIt): Creature[] =>
+  creatures.map((creature) =>
+    changeMarkers(
+      creature,
+      (marker) => isCounting(marker, creature.id, isNow),
+      (marker) => {
+        if (marker.addedInTurn) return [withoutTurn(marker)];
+        return [{ ...marker, roundsLeft: Math.max(0, (marker.roundsLeft ?? 0) - 1) }];
+      },
+    ),
+  );
+
+/** Takes away the markers whose time is over. */
+export function expire(creatures: readonly Creature[]): {
+  creatures: Creature[];
+  expired: Notices["expired"];
+} {
+  const expired: Notices["expired"] = [];
   return {
     creatures: creatures.map((creature) =>
-      changeMarkers(creature, hasEnded, (marker) => {
-        const { addedInTurn, ...counted } = marker;
-        if (addedInTurn) return [counted];
-        const roundsLeft = (marker.roundsLeft ?? 0) - 1;
-        if (roundsLeft > 0) return [{ ...counted, roundsLeft }];
-        expired.push({ creatureId: creature.id, marker });
-        // At 0 hit points it stays unconscious, whatever else made it so.
-        const isFallen = isCondition(marker, "unconscious") && findDying(creature.markers);
-        return isFallen ? [FALLEN] : [];
-      }),
+      changeMarkers(
+        creature,
+        ({ roundsLeft }) => roundsLeft === 0,
+        (marker) => {
+          expired.push({ creatureId: creature.id, marker });
+          const dying = findDying(creature.markers);
+          // At 0 hit points it stays unconscious, whatever else made it so.
+          return dying && isCondition(marker, "unconscious") ? [fallen(seenWith([marker, dying]))] : []; // prettier-ignore
+        },
+      ),
     ),
     expired,
   };
 }
 
-/** So that the next end of their turn does not count. */
-export const skipNextEnd = (creatures: readonly Creature[], isIt: IsIt): Creature[] =>
+/** So that the next of these moments does not count. */
+export const skipNext = (creatures: readonly Creature[], hasCounted: IsIt): Creature[] =>
   creatures.map((creature) =>
-    changeMarkers(creature, isIt, (marker) => [{ ...marker, addedInTurn: true }]),
+    changeMarkers(
+      creature,
+      (marker) => isCounting(marker, creature.id, hasCounted),
+      (marker) => [{ ...marker, addedInTurn: true }],
+    ),
   );
 
 function withoutTurn(marker: StatusMarker): StatusMarker {
@@ -227,10 +264,12 @@ function withoutTurn(marker: StatusMarker): StatusMarker {
   return copy;
 }
 
-/** No turn is going on any more. */
-export const forgetTurns = (creatures: readonly Creature[]): Creature[] =>
+/** So that the next moment of these turns counts. */
+export const countNext = (creatures: readonly Creature[], isIt: IsIt): Creature[] =>
   creatures.map((creature) =>
-    creature.markers.some(({ addedInTurn }) => addedInTurn)
-      ? { ...creature, markers: creature.markers.map(withoutTurn) }
-      : creature,
+    changeMarkers(
+      creature,
+      (marker) => marker.addedInTurn === true && isCounting(marker, creature.id, isIt),
+      (marker) => [withoutTurn(marker)],
+    ),
   );

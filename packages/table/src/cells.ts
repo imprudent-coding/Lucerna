@@ -54,10 +54,6 @@ export function removeMask(mask: Uint8Array, other: Uint8Array): void {
   for (let i = 0; i < mask.length; i++) mask[i] = (mask[i] ?? 0) & ~(other[i] ?? 0);
 }
 
-export function keepMask(mask: Uint8Array, other: Uint8Array): void {
-  for (let i = 0; i < mask.length; i++) mask[i] = (mask[i] ?? 0) & (other[i] ?? 0);
-}
-
 function hasBit(mask: Uint8Array, index: number): boolean {
   return ((mask[index >> 3] ?? 0) & (0x80 >> (index & 7))) !== 0;
 }
