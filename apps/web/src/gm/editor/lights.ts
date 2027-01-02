@@ -1,5 +1,12 @@
-import { DEFAULT_TORCH, distance } from "@lucerna/engine";
-import { MAX_LIGHT_RADIUS, type Light, type Point, type Scene } from "@lucerna/schema";
+import { DEFAULT_TORCH, distance, segment, segmentIntersection } from "@lucerna/engine";
+import {
+  isInsideImage,
+  MAX_LIGHT_RADIUS,
+  type Light,
+  type Point,
+  type Scene,
+  type Wall,
+} from "@lucerna/schema";
 import { clampToImage, hasProvisionalGrid, type Snapped } from "@lucerna/table";
 import { findSpot } from "./find.ts";
 
@@ -44,12 +51,70 @@ const SNAP = { page: 14, squares: 0.3 };
 /** In squares: a torch on a wall lights the room on its side. */
 const OFF_WALL = 0.1;
 
+/** In pixels of the image: nearer to a wall than this, a light counts as on it. */
+const ON_WALL = 1;
+const TURNS = Array.from({ length: 16 }, (_, index) => (index / 16) * 2 * Math.PI);
+
+type Place = Pick<Scene, "image" | "grid" | "walls">;
+
+const marginOf = ({ grid }: Place, isSnapping: boolean) =>
+  isSnapping ? Math.max(2, OFF_WALL * grid.size) : ON_WALL;
+
+/** Whether a wall passes between two points, or touches one of them. */
+const isApart = (walls: readonly Wall[], a: Point, b: Point): boolean =>
+  walls.some(
+    ({ points }) =>
+    points.slice(1).some((end, index) => segmentIntersection(segment(a, b), segment(points[index] ?? end, end))), // prettier-ignore
+  );
+
 /**
- * Where a light goes. Only the middle of the squares attracts: the lines of the grid are often walls, and
- * a light on a wall reaches nothing. Near a wall it stays on the side where the pointer is.
+ * The place for a light nearest to a point: on the map, as far as `margin` from every wall, and on the
+ * same side of them. Every light that is put or moved goes through here, as on a wall it reaches nothing.
+ */
+function offWalls({ image, walls }: Place, from: Point, margin: number): Point {
+  const start = clampToImage(from, image);
+  const clearOf = (point: Point) => {
+    const spot = findSpot({ walls }, point, margin);
+    return spot ? distance(spot.point, point) : margin;
+  };
+  const isClear = (point: Point) => clearOf(point) >= margin * 0.999;
+  if (isClear(start)) return start;
+
+  // Straight away from the wall, and then from another one, as in a corner.
+  let pushed = start;
+  for (let turn = 0; turn < 4; turn++) {
+    const spot = findSpot({ walls }, pushed, margin * 0.999);
+    const away = spot ? distance(spot.point, pushed) : 0;
+    if (!spot || away < 1e-6) break;
+    const by = margin / away;
+    pushed = [
+      spot.point[0] + (pushed[0] - spot.point[0]) * by,
+      spot.point[1] + (pushed[1] - spot.point[1]) * by,
+    ];
+  }
+  const around = [1, 1.5, 2, 3, 5].flatMap((times) =>
+    TURNS.map((turn): Point => {
+      const r = times * margin;
+      return [start[0] + r * Math.cos(turn), start[1] + r * Math.sin(turn)];
+    }),
+  );
+  const places = [pushed, ...around].filter((point) => isInsideImage(point, image));
+  const hasSide = clearOf(start) > 1e-6;
+  const isOnSide = (point: Point) => !hasSide || !isApart(walls, start, point);
+  const good = places.filter(isClear);
+  return (
+    good.find(isOnSide) ??
+    good[0] ??
+    places.reduce((best, point) => (clearOf(point) > clearOf(best) ? point : best), start)
+  );
+}
+
+/**
+ * Where a light goes. Only the middle of the squares attracts, as the lines of the grid are often walls,
+ * and only on the side of the walls where the pointer is.
  */
 export function aimLight(
-  scene: Pick<Scene, "image" | "grid" | "walls">,
+  scene: Place,
   from: readonly [number, number],
   { scale, isSnapping }: { scale: number; isSnapping: boolean },
   moving?: ReadonlySet<string>,
@@ -57,32 +122,29 @@ export function aimLight(
   const { size, offsetX, offsetY } = scene.grid;
   const middle = (value: number, offset: number) =>
     offset + (Math.floor((value - offset) / size) + 0.5) * size;
-  let point = clampToImage([...from], scene.image);
+  const walls = moving ? scene.walls.filter(({ id }) => !moving.has(id)) : scene.walls;
+  const margin = marginOf(scene, isSnapping);
+  const point = clampToImage([...from], scene.image);
   const center: Point = [middle(point[0], offsetX), middle(point[1], offsetY)];
   const reach = Math.min(SNAP.page / scale, SNAP.squares * size);
   const isOnCenter =
-    isSnapping && !hasProvisionalGrid(scene) && distance(center, point) <= reach &&
-    distance(center, clampToImage(center, scene.image)) === 0; // prettier-ignore
-  if (isOnCenter) point = center;
+    isSnapping &&
+    !hasProvisionalGrid(scene) &&
+    distance(center, point) <= reach &&
+    isInsideImage(center, scene.image) &&
+    !findSpot({ walls }, center, margin * 0.999) &&
+    !isApart(walls, point, center);
+  if (isOnCenter) return { point: center, to: "half" };
+  return { point: offWalls({ ...scene, walls }, point, margin), to: null };
+}
 
-  const margin = isSnapping ? Math.max(2, OFF_WALL * size) : 1;
-  const walls = moving ? scene.walls.filter(({ id }) => !moving.has(id)) : scene.walls;
-  // Away from one wall it can come near another one, as in a corner.
-  for (let turn = 0; turn < 4; turn++) {
-    const spot = findSpot({ walls }, point, margin * 0.999);
-    if (!spot) break;
-    const points = walls.find(({ id }) => id === spot.wallId)?.points ?? [];
-    const [a, b] = [points[spot.index], points[spot.index + 1]];
-    if (!a || !b) break;
-    const away = distance(spot.point, point);
-    const length = distance(a, b);
-    const [x, y] =
-      away > 1e-6
-        ? [(point[0] - spot.point[0]) / away, (point[1] - spot.point[1]) / away]
-        : [(b[1] - a[1]) / length, (a[0] - b[0]) / length];
-    point = clampToImage([spot.point[0] + x * margin, spot.point[1] + y * margin], scene.image);
-  }
-  return { point, to: isOnCenter && distance(point, center) === 0 ? "half" : null };
+/** The scene with these lights off the walls, after they were moved with others or copied. */
+export function keepOffWalls(scene: Scene, ids: ReadonlySet<string>, isSnapping: boolean): Scene {
+  return changeLights(scene, ids, (light) =>
+    findSpot(scene, light.position, ON_WALL * 0.999)
+      ? { ...light, position: offWalls(scene, light.position, marginOf(scene, isSnapping)) }
+      : light,
+  );
 }
 
 /** The scene with some lights changed, or the same one. */
@@ -134,18 +196,42 @@ export function circleHandle(
   return places.find(isOnMap) ?? [x + r, y];
 }
 
-/** Copies of the lights, one square away. */
+/** Copies are not nearer than this to another light, in squares. */
+const APART = 0.5;
+/** The places around, in squares, the nearest first and to the right before the others. */
+const STEPS = Array.from({ length: 21 * 21 }, (_, index): Point => [
+  (index % 21) - 10,
+  Math.floor(index / 21) - 10,
+]) // prettier-ignore
+  .filter(([x, y]) => x !== 0 || y !== 0)
+  .sort(([ax, ay], [bx, by]) => Math.hypot(ax, ay) - Math.hypot(bx, by) || bx - ax || by - ay);
+
+/** Copies of the lights, one square away or where there is room. Together if they can, as they were. */
 export function duplicateLights(
   scene: Scene,
   ids: ReadonlySet<string>,
   newId: () => string,
 ): { scene: Scene; added: ReadonlySet<string> } {
   const { size } = scene.grid;
-  const copies = scene.lights.filter(({ id }) => ids.has(id)).map((light): Light => {
-    const [x, y] = light.position;
-    const to = x + size <= scene.image.width ? x + size : x - size;
-    return { ...light, id: newId(), position: clampToImage([to, y], scene.image) };
-  }); // prettier-ignore
+  const margin = marginOf(scene, true);
+  const copyAll = (lights: readonly Light[], others: readonly Light[]): Light[] | null => {
+    for (const [dx, dy] of STEPS) {
+      const moved = lights.map(({ position: [x, y] }): Point => [x + dx * size, y + dy * size]);
+      if (!moved.every((point) => isInsideImage(point, scene.image))) continue;
+      const places = moved.map((point) => offWalls(scene, point, margin));
+      const isFree = places.every((place) =>
+        others.every(({ position }) => distance(position, place) >= APART * size),
+      );
+      if (!isFree) continue;
+      return lights.map((light, index) => ({ ...light, id: newId(), position: places[index] ?? light.position })); // prettier-ignore
+    }
+    return null;
+  };
+  const chosen = scene.lights.filter(({ id }) => ids.has(id));
+  const copies = copyAll(chosen, scene.lights) ?? [];
+  if (copies.length === 0) {
+    for (const light of chosen) copies.push(...(copyAll([light], [...scene.lights, ...copies]) ?? [])); // prettier-ignore
+  }
   const added = new Set(copies.map(({ id }) => id));
   return { scene: { ...scene, lights: [...scene.lights, ...copies] }, added };
 }

@@ -691,6 +691,8 @@
         "finish": "Finisci la zona",
         "done": "Zona salvata.",
         "roomHere": "Invio fa di questa stanza una zona.",
+        "kept": "La zona non è ancora finita. I suoi angoli restano nello strumento per le zone al chiuso.",
+        "tooMany": "Una zona può avere al massimo {{max, number}} angoli.",
         "crosses": "Il contorno di una zona non può incrociarsi né toccarsi.",
         "flat": "Una zona ha bisogno di almeno tre angoli non allineati.",
         "noRoom": "Qui non c'è una stanza chiusa da muri. Chiudi i varchi, o disegna la zona.",

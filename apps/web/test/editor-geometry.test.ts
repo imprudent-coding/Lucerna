@@ -2,7 +2,7 @@ import { crossesItself, pointInPolygon } from "@lucerna/engine";
 import type { Light, Point, Scene, Wall } from "@lucerna/schema";
 import { expect, test } from "vitest";
 import { findAny } from "../src/gm/editor/find.ts";
-import { aimLight, circleHandle, duplicateLights, LIGHT_PRESETS, nextPreset, withCircle } from "../src/gm/editor/lights.ts"; // prettier-ignore
+import { aimLight, circleHandle, duplicateLights, keepOffWalls, LIGHT_PRESETS, nextPreset, withCircle } from "../src/gm/editor/lights.ts"; // prettier-ignore
 import { roomsOf } from "../src/gm/editor/rooms.ts";
 import { labelPlace, sideCrosses, zoneAround, zoneProblem } from "../src/gm/editor/zones.ts";
 
@@ -124,7 +124,7 @@ test("presets go round, and copies are beside the originals", () => {
   expect(nextPreset([LIGHT_PRESETS.torch, LIGHT_PRESETS.magic])).toBe("candle");
   const lights = [light, { ...light, id: "edge", position: [690, 10] as Point }];
   const copied = duplicateLights({ ...scene, lights }, new Set(["l", "edge"]), () => `${Math.random()}`); // prettier-ignore
-  expect(copied.scene.lights.slice(2).map(({ position }) => position)).toEqual([[420, 350], [620, 10]]); // prettier-ignore
+  expect(copied.scene.lights.slice(2).map(({ position }) => position)).toEqual([[350, 420], [690, 80]]); // prettier-ignore
   expect(copied.added.size).toBe(2);
 });
 
@@ -136,4 +136,56 @@ test("the line of a circle is taken by a drag of a selected light, not by a clic
   expect(find(["l"], false)).toMatchObject({ kind: "circle", circle: "bright" });
   expect(find(["l"], true)).toBe(null);
   expect(find([], false)).toBe(null);
+});
+
+test("a light is never on a wall, whatever brings it there", () => {
+  const room = wall("room", [0, 0], [700, 0], [700, 700], [0, 700], [0, 0]);
+  const walls = [room, wall("middle", [350, 0], [350, 700]), wall("slanted", [0, 0], [700, 700])];
+  const closed = { ...scene, walls };
+  const clear = ([x, y]: Point) =>
+    Math.min(x, y, 700 - x, 700 - y, Math.abs(x - 350), Math.abs(x - y) / Math.SQRT2);
+  for (const isSnapping of [true, false]) {
+    const least = isSnapping ? 6.9 : 0.9;
+    for (let x = -50; x <= 750; x += 25) {
+      for (let y = -50; y <= 750; y += 25) {
+        const { point } = aimLight(closed, [x, y], { scale: 1, isSnapping });
+        expect(clear(point), `${x} ${y}`).toBeGreaterThan(least);
+        if (Math.abs(x - 350) > 1) expect(point[0] > 350).toBe(x > 350);
+      }
+    }
+  }
+  const lights = [
+    { ...light, position: [350, 105] as Point },
+    { ...light, id: "far", position: [280, 105] as Point },
+  ];
+  const kept = keepOffWalls({ ...closed, lights }, new Set(["l", "far"]), true);
+  expect(clear(kept.lights[0]?.position ?? [0, 0])).toBeGreaterThan(6.9);
+  expect(kept.lights[1]).toBe(lights[1]);
+  const one = { ...closed, lights: lights.slice(1) };
+  const copies = duplicateLights(one, new Set(["far"]), () => "copy").scene.lights;
+  expect(clear(copies[1]?.position ?? [0, 0])).toBeGreaterThan(6.9);
+});
+
+test("the side of the pointer wins over the middle of the square", () => {
+  const walls = [wall("w", [110, 0], [110, 700])];
+  const at = (x: number) => aimLight({ ...scene, walls }, [x, 105], SNAP).point[0];
+  expect(at(117)).toBe(117);
+  expect(at(112)).toBe(117);
+  expect(at(108)).toBe(103);
+});
+
+test("a copy is never on another light", () => {
+  const at = (id: string, x: number): Light => ({ ...light, id, position: [x, 105] });
+  const lights = [at("a", 105), at("b", 175), at("c", 245)];
+  let count = 0;
+  const copied = duplicateLights({ ...scene, lights }, new Set(["a", "b"]), () => `n${count++}`);
+  expect(new Set(copied.scene.lights.map(({ position }) => position.join())).size).toBe(5);
+});
+
+test("a zone with too many corners says so", () => {
+  const round = Array.from({ length: 5001 }, (_, index): Point => {
+    const turn = (index / 5001) * 2 * Math.PI;
+    return [350 + 300 * Math.cos(turn), 350 + 300 * Math.sin(turn)];
+  });
+  expect(zoneProblem(round)).toBe("tooMany");
 });

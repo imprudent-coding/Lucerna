@@ -669,6 +669,8 @@
         "finish": "Finish the zone",
         "done": "Zone saved.",
         "roomHere": "Enter makes a zone of this room.",
+        "kept": "The zone is not finished yet. Its corners are kept in the tool for the indoor zones.",
+        "tooMany": "A zone can have at most {{max, number}} corners.",
         "crosses": "The outline of a zone cannot cross or touch itself.",
         "flat": "A zone needs at least three corners that are not in line.",
         "noRoom": "There is no room closed by walls here. Close the gaps, or draw the zone.",

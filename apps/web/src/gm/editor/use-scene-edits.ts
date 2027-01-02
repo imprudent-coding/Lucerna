@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { GmTable } from "../../backend/backend.ts";
 import { useNotify } from "../../components/notifications.tsx";
+import type { Corner } from "./use-outline.ts";
 import { SceneEdits, showEdits, type CommitResult } from "./scene-edits.ts";
 
 /** The topic of the notification. */
@@ -25,6 +26,8 @@ export interface Editing {
   readonly canRedo: boolean;
   /** Draws another scene in place of the one that is saved, as during a drag. Null for the saved one. */
   readonly preview: (scene: Scene | null) => void;
+  /** Zones that could not be finished when their tool was left, by scene. */
+  readonly unfinished: Map<string, readonly Corner[]>;
 }
 
 /** The scene with the last edits, also before their answer, and what to draw in its place. */
@@ -42,6 +45,7 @@ export function useSceneEdits(table: GmTable, state: TableState, saved: Scene | 
   );
   const { pending } = useSyncExternalStore(edits.subscribe, edits.getSnapshot);
   const scene = useMemo(() => saved && showEdits(state, saved, pending), [state, saved, pending]);
+  const [unfinished] = useState(() => new Map<string, readonly Corner[]>());
   const [drawn, setDrawn] = useState<Scene | null>(null);
   const preview = useCallback((next: Scene | null) => setDrawn(next), []);
   const history = scene && edits.historyOf(scene);
@@ -71,8 +75,9 @@ export function useSceneEdits(table: GmTable, state: TableState, saved: Scene | 
       canUndo,
       canRedo,
       preview,
+      unfinished,
     }),
-    [edits, scene, history, problems, canUndo, canRedo, preview, notify, i18n],
+    [edits, scene, history, problems, canUndo, canRedo, preview, unfinished, notify, i18n],
   );
   return { scene, drawnScene: drawn?.id === scene?.id ? (drawn ?? scene) : scene, editing };
 }

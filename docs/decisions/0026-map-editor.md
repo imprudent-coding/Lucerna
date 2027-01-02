@@ -50,7 +50,8 @@ drawn after the light. The editor has a legend. The side of the leaf says nothin
 where a click on an empty place puts one. So what was just put can be moved, resized, copied and changed without another tool.
 
 - Only the middle of the squares attracts a light, and a light never stays on a wall: there it would reach nothing (note 0005).
-  Near a wall it goes a tenth of a square away, on the side of the pointer.
+  Near a wall it goes a tenth of a square away, on the side of the pointer. `lights.ts` does it for every light that is put,
+  moved with others or copied. A copy is never on another light.
 - The circles of the selected lights are dragged from any point, but a click on them is for what is under them, as another light
   is often put there. A circle moves alone until it meets the other.
 - What is typed, or tried in the color chooser of the browser, is a preview. It is one step when the field is left.
@@ -59,7 +60,7 @@ where a click on an empty place puts one. So what was just put can be moved, res
 **Zones.** They are drawn corner by corner as with the pen (`use-outline.ts` is of both), as a rectangle with a drag, or from the walls of a room.
 
 - A side that crosses another is refused before it is put, and a corner that would do it goes back. What cannot be closed stays there
-  to be corrected.
+  to be corrected, also if the GM changes tool or goes back to play.
 - `rooms.ts` finds the room: it divides the walls where they meet, leaves out those that lead nowhere, and follows the walls around
   the point. It needs walls that meet within a hundredth of a pixel, as the light does not pass there. Doors count as walls.
 - The other zones attract as the walls do. Where a zone runs along a wall, the wall is taken, unless the zone is selected. A click
