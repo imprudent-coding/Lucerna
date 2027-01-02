@@ -70,10 +70,11 @@ border between two floor colors.
 
 - PixiJS generates code at run time, which the content security policy of the server forbids (note
   0009). So its `pixi.js/unsafe-eval` module is imported.
-- Indoor zones are triangulated by PixiJS, which does not follow the even-odd rule. A zone that
-  crosses itself is drawn wrong, until zones are drawn in another way or such zones are refused.
+- Indoor zones are drawn with the even-odd rule of the engine (note 0025), so they can cross themselves. On
+  the ground of the demo, whose color is filled by PixiJS, such a zone would still be wrong.
 - Walls are drawn as thick lines, and sight ends at their middle, so only the half on the visible side
   appears.
 - If the browser takes the graphics memory away, the textures are drawn again when it returns.
 - In production the server answers `/demo` with `index.html`.
-- Zooming can keep this scheme: the textures follow the canvas, not the map.
+- Zooming can keep this scheme: the textures follow the canvas, not the map. The map view does so for the light
+  (note 0025), without the map texture.

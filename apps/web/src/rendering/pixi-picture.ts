@@ -1,7 +1,8 @@
-import { Container, Sprite, type WebGLRenderer } from "pixi.js";
+import { Container, type Mesh, type MeshGeometry, type Shader, type WebGLRenderer } from "pixi.js";
 import { loadBitmap } from "./bitmaps.ts";
 import type { Size } from "./camera.ts";
 import type { ImageSource } from "./map-view.ts";
+import { destroyTile, type PixiMapLight } from "./pixi-map-light.ts";
 import { uploadBitmap } from "./pixi-textures.ts";
 import type { Retries } from "./retries.ts";
 import { splitIntoTiles } from "./tiles.ts";
@@ -9,14 +10,16 @@ import { splitIntoTiles } from "./tiles.ts";
 /** The map image, in tiles that every graphics card accepts. */
 export class PixiPicture {
   /** As large as the map. */
-  readonly container = new Container();
+  readonly container = new Container<Mesh<MeshGeometry, Shader>>();
   readonly #renderer: WebGLRenderer;
+  readonly #light: PixiMapLight;
   readonly #retries: Retries;
   #loading: AbortController | null = null;
   #pixels: Size | null = null;
 
-  constructor(renderer: WebGLRenderer, retries: Retries) {
+  constructor(renderer: WebGLRenderer, light: PixiMapLight, retries: Retries) {
     this.#renderer = renderer;
+    this.#light = light;
     this.#retries = retries;
   }
 
@@ -48,13 +51,12 @@ export class PixiPicture {
     this.#removeTiles();
     const image = await loadBitmap(source, signal);
     try {
-      for (const { x, y, width, height } of splitIntoTiles(image)) {
+      for (const part of splitIntoTiles(image)) {
+        const { x, y, width, height } = part;
         const tile = await createImageBitmap(image, x, y, width, height);
         if (signal.aborted) tile.close();
         signal.throwIfAborted();
-        const sprite = new Sprite({ texture: uploadBitmap(this.#renderer, tile) });
-        sprite.position.set(x, y);
-        this.container.addChild(sprite);
+        this.container.addChild(this.#light.createTile(uploadBitmap(this.#renderer, tile), part));
       }
       this.#pixels = { width: image.width, height: image.height };
     } finally {
@@ -78,8 +80,6 @@ export class PixiPicture {
   }
 
   #removeTiles(): void {
-    for (const tile of this.container.removeChildren()) {
-      tile.destroy({ texture: true, textureSource: true });
-    }
+    for (const tile of this.container.removeChildren()) destroyTile(tile);
   }
 }

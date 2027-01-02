@@ -9,16 +9,13 @@ import {
   RenderTexture,
   Shader,
   Text,
-  Texture,
   UniformGroup,
   WebGLRenderer,
-  type BLEND_MODES,
 } from "pixi.js";
 // Lets PixiJS work under a content security policy without `unsafe-eval`.
 import "pixi.js/unsafe-eval";
 import { toTriangles } from "./fans.ts";
 import type {
-  Area,
   DoorDrawing,
   LightDrawing,
   MapDrawing,
@@ -26,6 +23,7 @@ import type {
   SightDrawing,
   TokenDrawing,
 } from "./map-renderer.ts";
+import { PixiLightLayer, PixiTriangles } from "./pixi-light-layer.ts";
 
 const COLORS = {
   outdoors: "#66734f",
@@ -39,11 +37,6 @@ const COLORS = {
   selection: "#ffffff",
 } as const;
 
-/** How light is written in the alpha channel of its texture. The shader reads it back. */
-const LEVEL_ALPHA = { darkness: 0, dim: 0.5, bright: 1 } as const;
-const AMBIENT_COLOR = { darkness: "#ffffff", dim: "#b9c6e6", bright: "#ffffff" } as const;
-/** How much of the color of a source stays: a pure color would hide that of the map. */
-const LIGHT_SATURATION = 0.6;
 /** Tokens stay readable even in darkness, because one's own is always visible. */
 const TOKEN_BRIGHTNESS = { darkness: 0.45, dim: 0.7, bright: 1 } as const;
 
@@ -85,37 +78,6 @@ void main() {
   }
   finalColor = vec4(color, 1.0);
 }`;
-
-/** Areas filled with one color, in one draw call. */
-class Fans {
-  readonly mesh: Mesh<MeshGeometry>;
-
-  constructor(color: string, alpha: number, blendMode: BLEND_MODES) {
-    const geometry = new MeshGeometry({
-      positions: new Float32Array(6),
-      indices: new Uint32Array(3),
-    });
-    geometry.batchMode = "no-batch";
-    this.mesh = new Mesh({ geometry, texture: Texture.WHITE, tint: color, alpha, blendMode });
-  }
-
-  set(areas: readonly Area[]): void {
-    const { positions, indices } = toTriangles(areas);
-    this.mesh.visible = indices.length > 0;
-    if (!this.mesh.visible) return;
-    const { geometry } = this.mesh;
-    // The texture is plain white, so any coordinates in it do, but there must be enough of them.
-    if (geometry.uvs.length < positions.length) geometry.uvs = new Float32Array(positions.length);
-    geometry.positions = positions;
-    geometry.indices = indices;
-  }
-
-  destroy(): void {
-    const { geometry } = this.mesh;
-    this.mesh.destroy();
-    geometry.destroy(true);
-  }
-}
 
 class TokenShape {
   readonly container = new Container();
@@ -165,14 +127,11 @@ export class PixiMapRenderer implements MapRenderer {
   readonly #mapLayer = new Container();
   readonly #ground = new Graphics();
   readonly #doors = new Graphics();
-  readonly #ambient = new Graphics();
-  readonly #indoor = new Graphics({ blendMode: "erase" });
-  readonly #lightLayer = new Container();
-  #lightFans: Fans[] = [];
+  readonly #light = new PixiLightLayer();
   readonly #sightLayer = new Container();
   // Red and green of the same texture. A sum keeps the two apart where they overlap.
-  readonly #sightFans = new Fans("#ff0000", 1, "add");
-  readonly #darkvisionFans = new Fans("#00ff00", 1, "add");
+  readonly #sightFans = new PixiTriangles("#ff0000", 1, "add");
+  readonly #darkvisionFans = new PixiTriangles("#00ff00", 1, "add");
 
   // Of the same size as the canvas, so each of their pixels is one pixel on the screen.
   readonly #mapTexture = RenderTexture.create({ antialias: true });
@@ -204,7 +163,6 @@ export class PixiMapRenderer implements MapRenderer {
     });
     this.#stage.addChild(this.#quad, this.#tokens);
     this.#mapLayer.addChild(this.#ground, this.#doors);
-    this.#lightLayer.addChild(this.#ambient, this.#indoor);
     this.#sightLayer.addChild(this.#sightFans.mesh, this.#darkvisionFans.mesh);
     this.canvas.addEventListener("webglcontextrestored", this.#restore);
   }
@@ -226,8 +184,7 @@ export class PixiMapRenderer implements MapRenderer {
     const { width, height, gridSize } = map;
     this.#mapSize = { width, height, gridSize };
     drawGround(this.#ground.clear(), map);
-    this.#indoor.clear();
-    for (const polygon of map.indoor) this.#indoor.poly(polygon.flat()).fill("#ffffff");
+    this.#light.setIndoor(map.indoor);
     this.#invalidateAll();
   }
 
@@ -243,33 +200,15 @@ export class PixiMapRenderer implements MapRenderer {
     this.#stale.add("map");
   }
 
-  setLight({ outdoors, lights }: LightDrawing): void {
-    const { width, height } = this.#mapSize;
-    this.#ambient.clear().rect(0, 0, width, height);
-    this.#ambient.fill({ color: AMBIENT_COLOR[outdoors], alpha: LEVEL_ALPHA[outdoors] });
-
-    for (const fans of this.#lightFans) fans.destroy();
-    // Keeping the maximum of each channel makes the brightest light win, in any order.
-    this.#lightFans = lights.flatMap(({ color, lit, bright }) =>
-      (
-        [
-          ["dim", lit],
-          ["bright", bright],
-        ] as const
-      ).map(([level, area]) => {
-        const fans = new Fans(paleColor(color), LEVEL_ALPHA[level], "max");
-        fans.set([area]);
-        return fans;
-      }),
-    );
-    for (const { mesh } of this.#lightFans) this.#lightLayer.addChild(mesh);
+  setLight(light: LightDrawing): void {
+    this.#light.setLight(light);
     this.#stale.add("light");
   }
 
   setSight(sight: SightDrawing | null): void {
     this.#uniforms.uniforms.uFog = sight === null ? 0 : 1;
-    this.#sightFans.set(sight?.sight ?? []);
-    this.#darkvisionFans.set(sight?.darkvision ?? []);
+    this.#sightFans.set(toTriangles(sight?.sight ?? []));
+    this.#darkvisionFans.set(toTriangles(sight?.darkvision ?? []));
     this.#stale.add("sight");
   }
 
@@ -296,7 +235,7 @@ export class PixiMapRenderer implements MapRenderer {
     const { width, height } = this.#mapSize;
     const { canvas } = this;
     this.#redo("map", this.#mapLayer, this.#mapTexture);
-    this.#redo("light", this.#lightLayer, this.#lightTexture);
+    this.#redo("light", this.#light.container, this.#lightTexture, this.#light.clearColor);
     this.#redo("sight", this.#sightLayer, this.#sightTexture);
     this.#quad.scale.set(width, height);
     const { resolution } = this.#renderer;
@@ -307,13 +246,13 @@ export class PixiMapRenderer implements MapRenderer {
   dispose(): void {
     this.canvas.removeEventListener("webglcontextrestored", this.#restore);
     for (const shape of this.#shapes.values()) shape.destroy();
-    for (const fans of [...this.#lightFans, this.#sightFans, this.#darkvisionFans]) fans.destroy();
+    this.#light.destroy();
+    for (const fans of [this.#sightFans, this.#darkvisionFans]) fans.destroy();
     const { geometry, shader } = this.#quad;
     this.#stage.destroy({ children: true });
     geometry.destroy(true);
     shader?.destroy();
     this.#mapLayer.destroy({ children: true });
-    this.#lightLayer.destroy({ children: true });
     this.#sightLayer.destroy();
     for (const texture of [this.#mapTexture, this.#lightTexture, this.#sightTexture]) {
       texture.destroy(true);
@@ -321,11 +260,16 @@ export class PixiMapRenderer implements MapRenderer {
     this.#renderer.destroy({ removeView: true });
   }
 
-  #redo(name: string, container: Container, target: RenderTexture): void {
+  #redo(
+    name: string,
+    container: Container,
+    target: RenderTexture,
+    clearColor: [number, number, number, number] = [0, 0, 0, 0],
+  ): void {
     if (!this.#stale.delete(name)) return;
     const { width, height } = this.#mapSize;
     const transform = new Matrix().scale(target.width / width, target.height / height);
-    this.#renderer.render({ container, target, transform, clear: true, clearColor: [0, 0, 0, 0] });
+    this.#renderer.render({ container, target, transform, clear: true, clearColor });
   }
 
   #invalidateAll(): void {
@@ -372,12 +316,6 @@ function drawLines(
 /** The leaf of an open door, turned by a right angle around its first end. */
 function swingOpen({ ax, ay, bx, by }: Segment): Segment {
   return { ax, ay, bx: ax - (by - ay), by: ay + (bx - ax) };
-}
-
-function paleColor(color: string): string {
-  const { red, green, blue } = new Color(color);
-  const pale = (channel: number) => 1 - LIGHT_SATURATION * (1 - channel);
-  return new Color([pale(red), pale(green), pale(blue)]).toHex();
 }
 
 function shade(color: string, brightness: number, isGray: boolean): string {
