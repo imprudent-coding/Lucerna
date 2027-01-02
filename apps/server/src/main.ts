@@ -1,6 +1,7 @@
 import path from "node:path";
 import { readConfig, type Config } from "./config.ts";
 import { log } from "./log.ts";
+import { resetPassword } from "./reset-password.ts";
 import { startServer } from "./server.ts";
 import { loadWebFiles } from "./web-files.ts";
 
@@ -37,13 +38,32 @@ function fail(error: unknown): void {
   process.exit(1);
 }
 
+/** Returns what went wrong. */
+async function runCommand(dataDir: string, command: string, words: string[]): Promise<string[]> {
+  try {
+    if (command !== "reset-password") throw new Error(`There is no command "${command}"`);
+    await resetPassword(dataDir, words, process.stdin, process.stderr);
+    return [];
+  } catch (error) {
+    return [describe(error)];
+  }
+}
+
 function describe(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   return error.cause ? `${error.message}. Cause: ${describe(error.cause)}` : error.message;
 }
 
 const result = readConfig(process.env);
-if (result.ok) main(result.config).catch(fail);
+const [command, ...words] = process.argv.slice(2);
+if (command !== undefined) {
+  // For a person at the terminal, so without the format of the log.
+  const problems = result.ok
+    ? await runCommand(result.config.dataDir, command, words)
+    : result.problems;
+  for (const problem of problems) process.stderr.write(`${problem}\n`);
+  if (problems.length > 0) process.exitCode = 1;
+} else if (result.ok) main(result.config).catch(fail);
 else {
   for (const problem of result.problems) log.error(problem);
   process.exitCode = 1;
