@@ -301,6 +301,22 @@ test("a replaced link closes the players' screens that use it", async () => {
   await openPlayers(key).isConnected();
 });
 
+test("start again makes the link of the start page work, and keeps the newer one", async () => {
+  const gm = await openGm();
+  const { requests } = gm.backend;
+  const key = valueOf(await requests.createPlayersLink(CAMPAIGN_ID));
+  const replaced = openPlayers(key);
+  await replaced.isConnected();
+  valueOf(await gm.backend.reset("en"));
+  expect(valueOf(await requests.getPlayersLink(CAMPAIGN_ID))).toBe(SAMPLE_PLAYERS_KEY);
+  await openPlayers().isConnected();
+  expect(replaced.table.getSnapshot().connection).toBe("connected");
+  // None of the two outlives the next one.
+  const last = valueOf(await requests.createPlayersLink(CAMPAIGN_ID));
+  await vi.waitFor(() => expect(replaced.table.getSnapshot().connection).toBe("closed"));
+  await openPlayers(last).isConnected();
+});
+
 test("the browser can refuse to draw the sample", async () => {
   openTab();
   const sample = {

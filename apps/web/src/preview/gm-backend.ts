@@ -94,11 +94,11 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
       }
       case "reset": {
         const images = [...data.images].filter(([id]) => id.startsWith(SAMPLE_IMAGE));
-        const hasLink = data.playersKeys.size > 0;
         adopt({
           tables: [sample.createTable(operation.language)],
           images: new Map(images),
-          playersKeys: hasLink ? data.playersKeys : sampleKeys(),
+          // That of the start page, and a newer one that a players' screen may be using.
+          playersKeys: new Map([...sampleKeys(), ...data.playersKeys]),
         });
         return { ok: true, value: undefined };
       }
