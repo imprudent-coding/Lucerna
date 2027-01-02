@@ -693,13 +693,38 @@ const OTHER_EXPORTS = [
   "findLogin",
   "endLogin",
   "endLoginsOf",
+  "endExcessLogins",
+  "isLogin",
+  "isDeviceOf",
+  "rememberDevice",
+  "setPassword",
   "LOGIN_DURATION_MS",
-  "readServerKey",
+  "MAX_LOGINS",
+  "MAX_DEVICES",
   "listImageIds",
   "releaseUnusedImages",
   "findPlayersLink",
   "findPlayersLinkById",
 ];
+
+test("a user has a fixed number of known browsers, and the one used least recently is forgotten", () => {
+  const { database, ada, bob } = openWithTwoOwners();
+  const bobs = storage.rememberDevice(database, bob.ownerId);
+  const tokens = Array.from({ length: storage.MAX_DEVICES }, () =>
+    storage.rememberDevice(database, ada.ownerId),
+  );
+  // Used again, so it is no longer the oldest.
+  expect(storage.rememberDevice(database, ada.ownerId, tokens[0])).toBe(tokens[0]);
+  const last = storage.rememberDevice(database, ada.ownerId);
+  const isKnown = (token = "") => storage.isDeviceOf(database, ada.ownerId, token);
+  expect([tokens[0], tokens[1], tokens[2], last, bobs].map(isKnown)).toEqual([true, false, true, true, false]); // prettier-ignore
+  expect(storage.isDeviceOf(database, bob.ownerId, bobs)).toBe(true);
+  const stored = JSON.stringify(database.prepare("SELECT * FROM devices").all());
+  expect(stored).not.toContain(last);
+  storage.setPassword(database, ada.ownerId, "new");
+  expect([...tokens, last].some(isKnown)).toBe(false);
+  expect(storage.isDeviceOf(database, bob.ownerId, bobs)).toBe(true);
+});
 
 test("the ownership tests cover every function", () => {
   expect([...Object.keys(CAMPAIGN_CALLS), ...OTHER_EXPORTS].sort()).toEqual(

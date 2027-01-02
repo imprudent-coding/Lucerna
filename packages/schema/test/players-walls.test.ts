@@ -11,6 +11,9 @@ import { richState } from "./players-view-fixtures.ts";
 
 type Line = Point[];
 
+/** Only the scene changes from one test to another. */
+const TABLE = richState();
+
 const secretDoor = (from: Point, to: Point): Opening => ({
   id: "secret",
   type: "secret_door",
@@ -29,7 +32,7 @@ const window = (from: Point, to: Point): Opening => ({ id: "window", type: "wind
 
 function makeScene(lines: Line[], openings: Opening[], lights: Point[] = []): Scene {
   return sceneSchema.parse({
-    ...richState().scene,
+    ...TABLE.scene,
     image: { fileId: "map", width: 1000, height: 1000 },
     walls: lines.map((points, index) => ({ id: `w${index}`, points })),
     openings,
@@ -39,7 +42,7 @@ function makeScene(lines: Line[], openings: Opening[], lights: Point[] = []): Sc
 }
 
 function viewOf(scene: Scene) {
-  const view = toPlayersView({ ...richState(), scene });
+  const view = toPlayersView({ ...TABLE, scene });
   expect(playersViewSchema.safeParse(JSON.parse(JSON.stringify(view))).error).toBeUndefined();
   if (view.stage !== "table" || !view.scene) throw new Error("The view has no scene");
   return view.scene;
@@ -89,20 +92,24 @@ function snap(end: Point, map: Map): Point {
   return closest(pieces.flat()) ?? closest(pieces.map((piece) => closestOn(end, ...piece))) ?? end;
 }
 
-function isBlocked(map: Map, a: Point, b: Point): boolean {
+/** Answers for any sight line on this map. */
+function makeIsBlocked(map: Map): (a: Point, b: Point) => boolean {
   const passable = map.openings.filter(({ type, state }) => type === "window" || state === "open");
-  const solid = map.openings.filter((opening) => !passable.includes(opening));
-  return (
-    solid.some(({ from, to }) => crossing(a, b, snap(from, map), snap(to, map))) ||
-    piecesOf(map).some((piece) => {
+  const solid = map.openings
+    .filter((opening) => !passable.includes(opening))
+    .map(({ from, to }): [Point, Point] => [snap(from, map), snap(to, map)]);
+  const pieces = piecesOf(map);
+  return (a, b) =>
+    solid.some((door) => crossing(a, b, ...door)) ||
+    pieces.some((piece) => {
       const point = crossing(a, b, ...piece);
       // The opening takes the place of the wall within 2 pixels of it.
       return (
         point && !passable.some(({ from, to }) => apart(point, closestOn(point, from, to)) <= 2)
       );
-    })
-  );
+    });
 }
+const isBlocked = (map: Map, a: Point, b: Point) => makeIsBlocked(map)(a, b);
 
 /** The sight line and its copies up to 3 pixels to the sides. */
 function bundle(a: Point, b: Point): [Point, Point][] {
@@ -120,16 +127,18 @@ function bundle(a: Point, b: Point): [Point, Point][] {
  */
 function expectSameSight(scene: Scene, lines: [Point, Point][]): number {
   const view = viewOf(scene);
-  const isClear = (end: Point) =>
-    piecesOf(scene).every((piece) => apart(end, closestOn(end, ...piece)) > 6);
+  const [isBlockedForGm, isBlockedForPlayers] = [makeIsBlocked(scene), makeIsBlocked(view)];
+  const pieces = piecesOf(scene);
+  const isClear = (end: Point) => pieces.every((piece) => apart(end, closestOn(end, ...piece)) > 6);
   let counted = 0;
   for (const [a, b] of lines) {
     if (!isClear(a) || !isClear(b)) continue;
-    const [blocked, ...others] = bundle(a, b).map((line) => isBlocked(scene, ...line));
-    if (others.some((other) => other !== blocked)) continue;
+    const blocked = isBlockedForGm(a, b);
+    if (bundle(a, b).some((line) => isBlockedForGm(...line) !== blocked)) continue;
     counted++;
-    const message = `${JSON.stringify([a, b, scene.walls, scene.openings])} -> ${JSON.stringify(view)}`;
-    expect(isBlocked(view, a, b), message).toBe(blocked);
+    if (isBlockedForPlayers(a, b) === blocked) continue;
+    const where = JSON.stringify([a, b, scene.walls, scene.openings]);
+    expect.fail(`${where} -> ${JSON.stringify(view)}: blocked should be ${blocked}`);
   }
   return counted;
 }

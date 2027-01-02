@@ -11,7 +11,14 @@ import {
   type UsersResponse,
 } from "@lucerna/schema";
 import { hashPassword } from "../passwords.ts";
-import { createUser, endLoginsOf, listUsers, StorageError, updateUser } from "../storage/index.ts";
+import {
+  createUser,
+  endLoginsOf,
+  listUsers,
+  setPassword,
+  StorageError,
+  updateUser,
+} from "../storage/index.ts";
 import { notFound, problem, type ApiOptions, type Route } from "./route.ts";
 
 const ADMINISTRATOR: readonly Role[] = ["administrator"];
@@ -110,11 +117,7 @@ export function userRoutes({ database, endSockets, tables }: ApiOptions): Route[
         const passwordHash = await hashPassword(password, "known");
         caller();
         try {
-          change(
-            id,
-            (before) => ({ ...before, passwordHash }),
-            () => true,
-          );
+          endSockets(setPassword(database, id, passwordHash));
           return { status: 204 };
         } catch (error) {
           throw isStorageError(error, "not_found") ? notFound("user", id) : error;

@@ -19,11 +19,17 @@ export {
 } from "./users.ts";
 export {
   createLogin,
+  endExcessLogins,
   endLogin,
   endLoginsOf,
   findLogin,
+  isDeviceOf,
+  isLogin,
   LOGIN_DURATION_MS,
-  readServerKey,
+  MAX_DEVICES,
+  MAX_LOGINS,
+  rememberDevice,
+  setPassword,
   type Login,
 } from "./logins.ts";
 export {

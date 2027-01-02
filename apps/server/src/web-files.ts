@@ -20,9 +20,6 @@ const TYPES: Readonly<Record<string, string>> = {
   ".woff2": "font/woff2",
 };
 
-/** The pages of the interface, which reads the address itself. */
-const PAGES = ["/", "/demo", "/demo/"];
-
 /** What Vite writes: a hash of the content before the extension. */
 const HASHED = /^\/assets\/.+-[\w-]{8}\.\w+$/;
 
@@ -41,7 +38,7 @@ export function loadWebFiles(folder: string): ReadonlyMap<string, WebFile> {
     });
   }
   const index = files.get("/index.html");
-  if (index) for (const page of PAGES) files.set(page, index);
+  if (index) files.set("/", index);
   return files;
 }
 

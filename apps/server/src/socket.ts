@@ -22,7 +22,7 @@ import type { Database } from "./database.ts";
 import { pathOf } from "./http.ts";
 import { log } from "./log.ts";
 import type { CheckPlayersKey } from "./players-key.ts";
-import { findLogin, StorageError, type Login } from "./storage/index.ts";
+import { findLogin, isLogin, StorageError, type Login } from "./storage/index.ts";
 import {
   INTERNAL_ERROR,
   type CommandOutcome,
@@ -59,6 +59,8 @@ const LIMITS = {
   stateCost: 20,
   /** How long a client has to answer when the server closes the connection. */
   closeTimeoutMs: 1_000,
+  /** How long commands wait for another program that is writing in the database. */
+  busyTimeoutMs: 5_000,
 };
 export type SocketLimits = typeof LIMITS;
 
@@ -66,6 +68,11 @@ export type SocketLimits = typeof LIMITS;
 const GOING_AWAY = 1001;
 const POLICY_VIOLATION = 1008;
 const TRY_AGAIN_LATER = 1013;
+
+/** Between two attempts of a command on a busy database. */
+const BUSY_RETRY_MS = 50;
+/** Work on the messages of one connection before the server does something else. */
+const MAX_WORK_MS = 20;
 
 export interface Sockets {
   /**
@@ -106,6 +113,18 @@ export function attachSocket(
   const open = new Map<WebSocket, { visitor: Visitor; connection: Connection }>();
   const { tables, checkPlayersKey } = options;
   let closing = false;
+
+  /** Another program can end a session too, such as the command that sets a new password. */
+  const hasEnded = ({ login }: Visitor): boolean => {
+    if (!login) return false;
+    if (login.expiresAt <= Date.now()) return true;
+    try {
+      return !isLogin(options.database, login.id);
+    } catch (error) {
+      log.error("A session cannot be read", { cause: String(error) });
+      return false;
+    }
+  };
 
   server.on("upgrade", (request, stream, head) => {
     const path = pathOf(request);
@@ -166,7 +185,14 @@ export function attachSocket(
       limits.maxPlayersPerOwner;
     // All of this happens in one go, so a session cannot end before the socket is in the list.
     sockets.handleUpgrade(request, stream, head, (socket) => {
-      const connection = talk(socket, { visitor, limits, tables, checkPlayersKey, canOpenPlayers });
+      const connection = talk(socket, {
+        visitor,
+        hasEnded: () => hasEnded(visitor),
+        limits,
+        tables,
+        checkPlayersKey,
+        canOpenPlayers,
+      });
       open.set(socket, { visitor, connection });
       socket.on("close", () => {
         open.delete(socket);
@@ -179,9 +205,8 @@ export function attachSocket(
   };
 
   const heartbeat = setInterval(() => {
-    const now = Date.now();
     for (const [socket, { visitor, connection }] of open) {
-      if (visitor.login && visitor.login.expiresAt <= now) connection.close(SESSION_ENDED);
+      if (hasEnded(visitor)) connection.close(SESSION_ENDED);
       // On a slow line the ping can be waiting behind a large state.
       else if (socket.bufferedAmount >= (waitingForPong.get(socket) ?? Infinity)) {
         socket.terminate();
@@ -228,7 +253,7 @@ interface Connection {
 /** From the hello to the close of one connection. */
 function talk(
   socket: WebSocket,
-  { visitor, limits, tables, checkPlayersKey, canOpenPlayers }: TalkOptions,
+  { visitor, hasEnded, limits, tables, checkPlayersKey, canOpenPlayers }: TalkOptions,
 ): Connection {
   const queue: (() => unknown)[] = [];
   let isOver = false;
@@ -239,6 +264,8 @@ function talk(
   let allowance = limits.messageBurst;
   let refilledAt = performance.now();
   let waiting: NodeJS.Timeout | undefined;
+  /** Since when the database has been busy for the commands in the queue. */
+  let busySince: number | undefined;
 
   const finish = () => {
     if (isOver) return;
@@ -322,7 +349,7 @@ function talk(
     // That screen has no requests, so there is nothing to read in what it sends.
     read = () => send({ type: "error", error: { code: "forbidden", params: {} } });
   };
-  const onGmMessage = (seat: GmSeat, role: Role, input: unknown) => {
+  const onGmMessage = (seat: GmSeat, role: Role, input: unknown): Done => {
     if (stateRequestSchema.safeParse(input).success) {
       spend(limits.stateCost);
       return seat.sendState();
@@ -334,15 +361,22 @@ function talk(
       return send({ type: "rejected", requestId, error });
     }
     const { requestId, type } = parsed.command;
-    const outcome: CommandOutcome = canSend(role, type)
+    let outcome: CommandOutcome | "busy" = canSend(role, type)
       ? seat.run(parsed.command)
       : { ok: false, error: { code: "forbidden", params: {} } };
+    if (outcome === "busy") {
+      busySince ??= performance.now();
+      if (performance.now() - busySince < limits.busyTimeoutMs) return "again";
+      // Those behind it fail at once, if it is still busy: they have waited as long.
+      log.error("A command failed: the database is busy", { command: type });
+      outcome = { ok: false, error: { code: "internal_error", params: {} } };
+    } else busySince = undefined;
     if (outcome.ok) send({ type: "accepted", requestId, createdIds: [...outcome.createdIds] });
     else send({ type: "rejected", requestId, error: outcome.error });
   };
 
   /** What to do with the next message. */
-  let read: (input: unknown) => void = onHello;
+  let read: (input: unknown) => Done = onHello;
 
   const spend = (cost: number) => (allowance -= cost);
   /**
@@ -351,22 +385,30 @@ function talk(
    */
   const work = () => {
     waiting = undefined;
+    const startedAt = performance.now();
+    const workAgain = (delayMs: number) => {
+      socket.pause();
+      waiting = setTimeout(work, delayMs);
+    };
     for (;;) {
       const now = performance.now();
       const earned = ((now - refilledAt) * limits.messagesPerSecond) / 1000;
       allowance = Math.min(limits.messageBurst, allowance + earned);
       refilledAt = now;
-      if (queue.length === 0) return socket.resume();
-      if (allowance < 1) {
-        socket.pause();
-        waiting = setTimeout(work, ((1 - allowance) * 1000) / limits.messagesPerSecond + 1);
-        return;
+      const [next] = queue;
+      if (!next) {
+        busySince = undefined;
+        return socket.resume();
       }
-      spend(1);
-      const next = queue.shift();
-      if (visitor.login && visitor.login.expiresAt <= Date.now()) return close(SESSION_ENDED);
+      if (allowance < 1) {
+        return workAgain(((1 - allowance) * 1000) / limits.messagesPerSecond + 1);
+      }
+      if (now - startedAt > MAX_WORK_MS) return workAgain(0);
+      if (hasEnded()) return close(SESSION_ENDED);
       try {
-        read(next?.());
+        if (read(next()) === "again") return workAgain(BUSY_RETRY_MS);
+        queue.shift();
+        spend(1);
       } catch (error) {
         log.error("A message failed", { cause: String(error) });
         refuse({ code: "internal_error", params: {} }, INTERNAL_ERROR);
@@ -395,8 +437,13 @@ function talk(
   };
 }
 
+/** `again` if the message could not be done now, and must be read again later. */
+type Done = "again" | void;
+
 interface TalkOptions {
   visitor: Visitor;
+  /** Its session has ended. */
+  hasEnded: () => boolean;
   limits: SocketLimits;
   tables: Tables;
   checkPlayersKey: CheckPlayersKey;

@@ -660,7 +660,8 @@ export class PixiMapView implements MapView {
 
   /** Covers the canvas with what it shows now, which fades. The map itself can then go at once. */
   #fadeOutCopy(): void {
-    if (this.#model === EMPTY_MAP || this.#isLost || !this.#hasMotion()) return;
+    // In a hidden page the animation would not end, and each copy would stay in memory.
+    if (this.#model === EMPTY_MAP || this.#isLost || !this.#hasMotion() || document.hidden) return;
     const { canvas } = this;
     const copy = document.createElement("canvas");
     copy.width = canvas.width;
