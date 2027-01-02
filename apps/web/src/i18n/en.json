@@ -521,7 +521,7 @@
       "pen": {
         "name": "Walls",
         "help": "Click for each corner of the wall. Hold Shift for straight lines and diagonals. On a cave, snapping can be switched off (N).",
-        "helpOpen": "Click the last corner again, or press Enter, to finish. Click the first one to close the shape.",
+        "helpOpen": "Double click the last corner, or press Enter, to finish. Click the first one to close the shape.",
         "finish": "Finish the wall",
         "removeLast": "Remove the last corner",
         "enter": "Put a corner, or finish the wall",
