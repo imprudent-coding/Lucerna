@@ -2,13 +2,13 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/buttons.tsx";
 import { CloseIcon } from "../../components/icons.tsx";
+import { markName } from "../../markers/names.ts";
 import { useCombat } from "./combat-context.ts";
-import { describeMarker } from "./describe.ts";
 import type { NewsItem } from "./news.ts";
 
 export const describeNews = (t: TFunction, item: NewsItem): string =>
   item.kind === "expired"
-    ? t("gm.combat.expired", { name: item.name, marker: describeMarker(t, item.marker) })
+    ? t("gm.combat.expired", { name: item.name, marker: markName(t, item.marker) })
     : t("gm.combat.check", { name: item.name, difficulty: item.difficulty });
 
 /** What expired and the concentration checks, until the GM dismisses them, and who has a hidden turn. */

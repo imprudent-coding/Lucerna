@@ -1,4 +1,4 @@
-import type { StatusMarker, StepSummary, TableState } from "@lucerna/schema";
+import type { StepSummary, TableState } from "@lucerna/schema";
 import type { TFunction } from "i18next";
 import { findEffects } from "./model.ts";
 
@@ -12,17 +12,25 @@ export const nameOf = ({ creatures }: Pick<TableState, "creatures">, id: string)
 
 /** What `undo` would take back, for the button. */
 export function describeStep(t: TFunction, state: TableState, step: StepSummary): string {
-  const { command, creatureIds } = step;
+  const { command, creatureIds, amount } = step;
   const names = creatureIds.flatMap((id) => nameOf(state, id) ?? []);
   const who =
     names.length === creatureIds.length && names.length <= MAX_NAMES
       ? t("gm.combat.names", { names })
       : t("gm.combat.creatures", { count: creatureIds.length });
+  if (amount !== undefined) {
+    if (command === "apply_damage") return t("gm.combat.steps.damageOf", { who, amount });
+    if (command === "apply_healing") return t("gm.combat.steps.healingOf", { who, amount });
+  }
   return t(`gm.combat.steps.${command}`, { who });
 }
 
 /** The first names, and how many others there are: a message must not cover the order. */
-function listNames(t: TFunction, state: TableState, ids: readonly string[]): string {
+export function listNames(
+  t: TFunction,
+  state: Pick<TableState, "creatures">,
+  ids: readonly string[],
+): string {
   const names = ids.flatMap((id) => nameOf(state, id) ?? []);
   const others = names.length - MAX_LISTED;
   // With one more, its name takes no more room than the count.
@@ -49,15 +57,4 @@ export function describeOrder(
   ]
     .filter(Boolean)
     .join(" ");
-}
-
-export function describeMarker(t: TFunction, marker: StatusMarker): string {
-  switch (marker.type) {
-    case "condition":
-      return t(`markers.${marker.condition}`);
-    case "custom":
-      return marker.name;
-    default:
-      return t(`markers.${marker.type}`);
-  }
 }

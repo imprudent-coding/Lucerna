@@ -151,6 +151,21 @@ function CombatProvider({ children }: { children: ReactNode }) {
       },
       setResults: (results) => changeOrder({ type: "set_initiative", results: [...results] }),
       reorder: (creatureIds) => changeOrder({ type: "reorder_initiative", creatureIds: [...creatureIds] }), // prettier-ignore
+      change: (command, describe) =>
+        inTurn(async () => {
+          const before = getState();
+          if (!(await send(command)).ok) return false;
+          const after = getState();
+          if (after.lastStep?.id === before.lastStep?.id) {
+            // Nothing to undo: the last step is still the one before.
+            saidStep.current = null;
+            notify.info(t("gm.combat.unchanged"), TOPIC);
+            return true;
+          }
+          const text = describe?.(before, after) ?? "";
+          if (text !== "") sayWithUndo(text);
+          return true;
+        }),
       describeEffects,
       warning,
       knownIds: players.ids,

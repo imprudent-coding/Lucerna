@@ -5,8 +5,9 @@ import type { BackendError, PlayersTable, TableSnapshot } from "../backend/backe
 import { useBackend, useTable } from "../backend/context.tsx";
 import { useErrorText } from "../components/error-text.ts";
 import { SceneMap } from "../map/SceneMap.tsx";
+import type { MapView } from "../rendering/map-view.ts";
 import "./players.css";
-import { toShownMap } from "./players-model.ts";
+import { toShownMap, toShownMarks } from "./players-model.ts";
 import { PlayersSight } from "./players-sight.ts";
 import { WithTurnOrder } from "./TurnOrder.tsx";
 import { useFullScreen, useLasting, usePointerAwake, useWakeLock } from "./use-screen.ts";
@@ -85,6 +86,11 @@ function Shown({
   const { t } = useTranslation();
   const [sight] = useState(() => new PlayersSight());
   const model = useMemo(() => toShownMap(view, findImage, sight), [view, findImage, sight]);
+  const [map, setMap] = useState<MapView | null>(null);
+  useEffect(() => {
+    // While the screen is frozen, the tokens stay as they were.
+    if (view.stage !== "frozen") map?.markTokens(toShownMarks(view));
+  }, [map, view]);
   // While the screen is frozen, the map keeps its last image. A page just opened has none.
   const [hasMap, setHasMap] = useState(model !== null);
   if (view.stage !== "frozen" && hasMap !== (model !== null)) setHasMap(model !== null);
@@ -94,7 +100,7 @@ function Shown({
   if (model || view.stage === "frozen") {
     return (
       <WithTurnOrder view={view} findImage={findImage}>
-        <SceneMap model={model} isInteractive={false} connection={connection} />
+        <SceneMap model={model} isInteractive={false} connection={connection} onView={setMap} />
       </WithTurnOrder>
     );
   }

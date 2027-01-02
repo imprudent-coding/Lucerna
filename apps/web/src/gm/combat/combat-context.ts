@@ -1,4 +1,6 @@
+import type { TableState } from "@lucerna/schema";
 import { createContext, use } from "react";
+import type { CommandInput } from "../../backend/backend.ts";
 import type { Combatant } from "./model.ts";
 import type { NewsItem } from "./news.ts";
 
@@ -24,6 +26,14 @@ export interface Combat {
   readonly setResults: (results: readonly Combatant[]) => Promise<boolean>;
   /** The whole new order. */
   readonly reorder: (creatureIds: readonly string[]) => Promise<boolean>;
+  /**
+   * Changes hit points or markers. Says what `describe` returns, with a button to take it back, or that nothing
+   * has changed. True if the command was accepted.
+   */
+  readonly change: (
+    command: CommandInput,
+    describe?: (before: TableState, after: TableState) => string,
+  ) => Promise<boolean>;
   /** Of `before` and `after`, for the order that the GM is choosing. Empty if nobody is concerned. */
   readonly describeEffects: (after: readonly string[]) => string;
   /** What the players do not know about the turn, or null. */

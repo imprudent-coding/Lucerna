@@ -6,6 +6,7 @@ import { customIssue } from "./errors.ts";
 import { explorationSchema } from "./exploration.ts";
 import {
   MAX_COMBATANTS,
+  MAX_HIT_POINTS,
   MAX_MARKERS,
   MAX_QUICK_CARDS,
   MAX_STEP_CREATURES,
@@ -49,6 +50,8 @@ const summaryFields = {
   command: z.enum(UNDOABLE),
   /** Whom it was about, for the GM to recognize it. Some can have been deleted since. */
   creatureIds: uniqueList(idSchema, MAX_COMBATANTS, (id) => id),
+  /** Of damage, healing and temporary hit points, as the GM gave it. */
+  amount: z.int().min(0).max(MAX_HIT_POINTS).exactOptional(),
   /**
    * Who was concentrating when this command gave damage, and must make a Constitution saving throw against
    * the difficulty: half of the damage, and at least 10. Absent if nobody must.

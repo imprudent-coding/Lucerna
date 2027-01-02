@@ -31,13 +31,13 @@
   text-align: center;
 }
 
-.turn-order ol {
+.turn-order > ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.turn-order li {
+.turn-order > ol > li {
   display: flex;
   align-items: center;
   gap: 1vh;
@@ -46,7 +46,7 @@
   border-radius: 0.8vh;
 }
 
-.turn-order li[aria-current] {
+.turn-order > ol > li[aria-current] {
   background: var(--accent);
   color: var(--background);
   font-weight: 700;
@@ -112,4 +112,73 @@ li[data-kind="character"] .turn-order-picture {
   color: var(--muted);
   font-size: 2.2vh;
   text-align: center;
+}
+
+.turn-order-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* With icons under it, a name has one line. */
+.turn-order-text:has(.turn-order-marks) .turn-order-name span {
+  -webkit-line-clamp: 1;
+}
+
+.turn-order-marks {
+  display: flex;
+  align-items: center;
+  gap: 0.3vh;
+  margin: calc(var(--row) * 0.04) 0 0;
+  padding: 0;
+  font-size: calc(var(--row) * 0.28);
+  font-weight: 400;
+  list-style: none;
+}
+
+.turn-order-marks li {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.turn-order-marks .marker-icon {
+  flex: none;
+  width: calc(var(--row) * 0.42);
+  height: calc(var(--row) * 0.42);
+}
+
+.turn-order-marks span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn-order-marks span[data-only="false"] {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+}
+
+.turn-order-others {
+  font-weight: 700;
+}
+
+/* As on the map: dark, with a cross for the dead. */
+li[data-vital] .turn-order-picture::after {
+  position: absolute;
+  inset: 0;
+  background: rgb(21 18 15 / 50%);
+  content: "";
+}
+
+li[data-vital="dead"] .turn-order-picture::after {
+  background:
+    linear-gradient(45deg, transparent 43%, #ff5a4a 43% 57%, transparent 57%),
+    linear-gradient(-45deg, transparent 43%, #ff5a4a 43% 57%, transparent 57%), rgb(21 18 15 / 65%);
+}
+
+li[data-vital="dead"] .turn-order-name span {
+  text-decoration: line-through;
 }

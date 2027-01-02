@@ -1,5 +1,6 @@
 import type { PlayersView } from "@lucerna/schema";
 import { toPlayersMapModel } from "../map/map-model.ts";
+import { marksOfView, tokenMarksOf, type TokenMarks } from "../markers/seriousness.ts";
 import type { ImageSource, MapModel } from "../rendering/map-view.ts";
 import type { PlayersSight } from "./players-sight.ts";
 
@@ -19,4 +20,17 @@ export function toShownMap(
     : undefined;
   const tokens = model.tokens.map((token) => ({ ...token, isActive: token.id === active }));
   return { ...model, tokens, ...sight.update(view, scene) };
+}
+
+/** The state of the creatures on the map, by token, from what the players receive. */
+export function toShownMarks(view: PlayersView): ReadonlyMap<string, TokenMarks> {
+  if (view.stage !== "table") return new Map();
+  const byId = new Map(view.creatures.map((creature) => [creature.id, creature]));
+  return new Map(
+    (view.scene?.tokens ?? []).flatMap(({ id, creatureId }) => {
+      const creature = byId.get(creatureId);
+      const marks = creature && tokenMarksOf(marksOfView(creature));
+      return marks ? [[id, marks] as const] : [];
+    }),
+  );
 }

@@ -25,6 +25,7 @@ const view = {
   draw: vi.fn(),
   setCursor: vi.fn(),
   retryImages: vi.fn(),
+  markTokens: vi.fn<MapView["markTokens"]>(),
   holdPan: vi.fn(),
   toClient: () => [0, 0],
   visibleRect: { x: 0, y: 0, width: 2000, height: 1200 },

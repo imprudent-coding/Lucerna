@@ -2,6 +2,9 @@ import type { PlayersView } from "@lucerna/schema";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlayersTable } from "../backend/backend.ts";
+import { MarkerIcon } from "../markers/MarkerIcon.tsx";
+import { markName } from "../markers/names.ts";
+import { marksOfView, summarize } from "../markers/seriousness.ts";
 import { Picture } from "../gm/creatures/Thumbnail.tsx";
 import { toInitials } from "../rendering/initials.ts";
 import "./turn-order.css";
@@ -59,18 +62,34 @@ function TurnOrder({
           const creature = creatures.find((other) => other.id === id);
           if (!creature) return null;
           const { name, kind, imageId } = creature;
+          const { vital, icons, others } = summarize(marksOfView(creature));
           const source = imageId === undefined ? undefined : findImage(imageId);
           return (
             <li
               key={id}
               data-kind={kind}
+              data-vital={vital ?? undefined}
               aria-current={id === turn.creatureId ? "step" : undefined}
             >
               <span className="turn-order-picture" aria-hidden="true">
                 {toInitials(name)}
                 {source !== undefined && <Picture key={imageId} source={source} />}
               </span>
-              <Name name={name} />
+              <div className="turn-order-text">
+                <Name name={name} />
+                {icons.length > 0 && (
+                  <ul className="turn-order-marks" aria-label={t("markers.label")}>
+                    {icons.map((mark, index) => (
+                      <li key={index}>
+                        <MarkerIcon mark={mark} />
+                        {/* The names fit only when they are few. */}
+                        <span data-only={icons.length === 1}>{markName(t, mark)}</span>
+                      </li>
+                    ))}
+                    {others > 0 && <li className="turn-order-others">+{others}</li>}
+                  </ul>
+                )}
+              </div>
             </li>
           );
         })}

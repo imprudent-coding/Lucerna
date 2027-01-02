@@ -34,6 +34,7 @@ function createFakeView() {
     draw: vi.fn<MapView["draw"]>(),
     setCursor: vi.fn(),
     retryImages: vi.fn(),
+    markTokens: vi.fn<MapView["markTokens"]>(),
     camera: { center: [0, 0], scale: SCALE },
     toClient: ([x, y]: Point): Point => [x * SCALE, y * SCALE],
     visibleRect: { x: 0, y: 0, width: 2000, height: 1400 },

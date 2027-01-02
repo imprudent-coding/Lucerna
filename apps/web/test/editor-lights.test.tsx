@@ -33,6 +33,7 @@ beforeEach(() => {
       draw: (owner: string, shapes: readonly MapShape[]) => void drawn.set(owner, shapes),
       setCursor: vi.fn(),
       retryImages: vi.fn(),
+      markTokens: vi.fn<MapView["markTokens"]>(),
       camera: { center: [0, 0], scale: 1 },
       visibleRect: { x: 0, y: 0, width: 700, height: 700 },
       toClient: (point: Point) => point,

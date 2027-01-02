@@ -1,0 +1,463 @@
+.marker-icon {
+  display: block;
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.combat-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.5rem;
+}
+
+.combat-list > li > .combat-row {
+  width: 100%;
+}
+
+.health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem 0.625rem;
+  padding: 0 0 0.375rem 2.125rem;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-field,
+.selected-health-fields input,
+.marker-palette input:not([type="checkbox"]),
+.marker-turns select {
+  height: 2rem;
+  padding: 0 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.health-field {
+  width: 4rem;
+}
+
+.health-field::placeholder,
+.selected-health-fields input::placeholder {
+  color: var(--muted);
+}
+
+.health-field[aria-invalid="true"],
+.selected-health-fields input[aria-invalid="true"],
+.marker-palette input[aria-invalid="true"] {
+  border: 2px solid var(--bad);
+}
+
+.health-note {
+  order: 1;
+  width: 100%;
+  color: var(--bad);
+  font-size: 0.8125rem;
+}
+
+.health-points {
+  white-space: nowrap;
+}
+
+.health-points b {
+  font-size: 1rem;
+}
+
+/* Half of them or less. */
+.health-points[data-low="true"] b {
+  color: var(--bad);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.health-temporary {
+  color: #8fc7ff;
+}
+
+.health-armor {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.health-armor abbr {
+  text-decoration: none;
+}
+
+.death-saves {
+  display: flex;
+  flex-wrap: wrap;
+  order: 2;
+  gap: 0.125rem 0.75rem;
+  width: 100%;
+  font-size: 0.8125rem;
+}
+
+.death-saves-side {
+  display: flex;
+  align-items: center;
+  gap: 0.1875rem;
+}
+
+.death-saves button {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border: 2px solid var(--good);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.death-saves-side[data-kind="failures"] button {
+  border-color: var(--bad);
+}
+
+.death-saves svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: transparent;
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+.death-saves button:hover svg {
+  stroke: var(--muted);
+}
+
+.death-saves button[aria-pressed="true"] {
+  background: var(--good);
+}
+
+.death-saves-side[data-kind="failures"] button[aria-pressed="true"] {
+  background: var(--bad);
+}
+
+.death-saves button[aria-pressed="true"] svg {
+  stroke: var(--background);
+}
+
+.marker-chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0.25rem;
+  list-style: none;
+}
+
+/* The list of the order has its own look for its rows. */
+.combat-list .marker-chips li {
+  margin: 0;
+  border: 0;
+  background: none;
+}
+
+.marker-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.marker-chip:has(span) {
+  padding-inline-end: 0.3125rem;
+  border-color: var(--border);
+}
+
+.marker-chip:hover {
+  border-color: var(--bad);
+}
+
+.marker-tip {
+  position: fixed;
+  z-index: 6;
+  display: grid;
+  gap: 0.25rem;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 1rem));
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.35;
+  pointer-events: none;
+}
+
+.marker-tip strong {
+  color: var(--accent);
+}
+
+.marker-tip em {
+  color: var(--muted);
+  font-style: normal;
+}
+
+.combat-end {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.selected-health {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.selected-health h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.selected-health h3 > span {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.selected-health-fields {
+  display: flex;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.selected-health-fields > div {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.selected-health-fields > div:first-child {
+  flex: 1;
+}
+
+.selected-health-fields > div:last-child input {
+  width: 3rem;
+}
+
+.marker-palette {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.marker-options {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.marker-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.marker-rounds,
+.marker-private {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--muted);
+}
+
+.marker-rounds input {
+  width: 2.5rem;
+  text-align: center;
+}
+
+.marker-private:has(:checked) {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.marker-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.marker-turns {
+  display: flex;
+  gap: 0.375rem;
+}
+
+.marker-turns select {
+  flex: 1;
+  min-width: 0;
+}
+
+.marker-warning {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-inline-start: 0.25rem solid var(--accent);
+  background: var(--raised);
+  font-size: 0.8125rem;
+}
+
+.marker-grid {
+  display: flex;
+  overflow-y: auto;
+  flex-wrap: wrap;
+  gap: 0.1875rem;
+  /* Many custom ones do not push the order away. */
+  max-height: 9rem;
+  padding: 0.1875rem;
+}
+
+.marker-grid > button {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.marker-grid > button:hover,
+.marker-levels button:hover {
+  border-color: var(--border);
+}
+
+.marker-grid > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #4a3819;
+}
+
+/* Some of the creatures have it. */
+.marker-grid > button[aria-pressed="mixed"] {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.marker-grid > button[data-next="true"] {
+  border-color: var(--text);
+}
+
+.marker-levels {
+  display: flex;
+  align-items: center;
+  gap: 0.1875rem;
+  font-size: 0.8125rem;
+}
+
+.marker-levels > span {
+  flex: 1;
+  color: var(--muted);
+}
+
+.marker-levels button {
+  width: 1.875rem;
+  height: 1.875rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.marker-levels button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: #4a3819;
+  font-weight: 700;
+}
+
+.marker-custom {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.marker-custom > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.marker-custom [aria-pressed] {
+  padding: 0.125rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.marker-custom [aria-pressed="true"] {
+  border-color: var(--text);
+}
+
+.state-on-map,
+.state-on-map-open {
+  pointer-events: auto;
+}
+
+.state-on-map {
+  position: relative;
+  display: grid;
+  overflow-y: auto;
+  gap: 0.5rem;
+  max-height: calc(100dvh - 12rem);
+  margin-block-start: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.state-on-map h3 {
+  padding-inline-end: 2rem;
+}
+
+.state-on-map .state-on-map-close {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.25rem;
+  width: 2rem;
+  min-height: 2rem;
+}
+
+.button.state-on-map-open {
+  display: block;
+  margin: 0.5rem 0 0 auto;
+}

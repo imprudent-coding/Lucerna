@@ -15,6 +15,7 @@ import {
   type Rect,
   type Size,
 } from "./camera.ts";
+import type { TokenMarks } from "../markers/seriousness.ts";
 import { FogQueue } from "./fog-queue.ts";
 import { MapInput } from "./map-input.ts";
 import type {
@@ -31,6 +32,7 @@ import { PixiPicture } from "./pixi-picture.ts";
 import { PixiShapes } from "./pixi-shapes.ts";
 import { TokenImages, type TokenImage } from "./pixi-textures.ts";
 import { PixiToken, type TokenContext } from "./pixi-token.ts";
+import { IconTextures } from "./pixi-token-marks.ts";
 import { Retries } from "./retries.ts";
 import type { MapShape } from "./shapes.ts";
 import { squareAt } from "./squares.ts";
@@ -97,6 +99,7 @@ export class PixiMapView implements MapView {
   readonly #tokenContext: TokenContext;
   readonly #tokens = new Map<string, PixiToken>();
   readonly #ghosts = new Map<string, PixiToken>();
+  #marks: ReadonlyMap<string, TokenMarks> = new Map();
   /** On the players' screen: when the tokens that fade in start to appear. */
   readonly #arrivals = new Map<string, number>();
   /** The same, for those that are no longer in the model. */
@@ -144,6 +147,7 @@ export class PixiMapView implements MapView {
     this.#tokenContext = {
       renderer,
       images: new TokenImages(renderer, this.#retries),
+      icons: new IconTextures(renderer),
       hasMotion: () => this.#hasMotion(),
       requestFrame: () => {
         this.#requestFrame();
@@ -229,6 +233,7 @@ export class PixiMapView implements MapView {
       let shape = this.#tokens.get(token.id);
       if (!shape) {
         shape = new PixiToken(this.#tokenContext);
+        shape.mark(this.#marks.get(token.id) ?? null);
         this.#tokens.set(token.id, shape);
         this.#tokenLayer.addChild(shape.container);
         // Not before the place where it is.
@@ -294,6 +299,15 @@ export class PixiMapView implements MapView {
   fromClient([x, y]: Point): Point {
     const { left, top } = this.canvas.getBoundingClientRect();
     return toMap(this.camera, this.#view, [x - left, y - top]);
+  }
+
+  markTokens(marks: ReadonlyMap<string, TokenMarks>): void {
+    if (this.#isDisposed) return;
+    this.#marks = marks;
+    for (const shapes of [this.#tokens, this.#ghosts]) {
+      for (const [id, shape] of shapes) shape.mark(marks.get(id) ?? null);
+    }
+    this.#requestFrame();
   }
 
   draw(owner: string, shapes: readonly MapShape[], layer: ShapeLayer = "below"): void {
@@ -620,6 +634,7 @@ export class PixiMapView implements MapView {
       if (!place) continue;
       if (!ghost) {
         ghost = new PixiToken(this.#tokenContext);
+        ghost.mark(this.#marks.get(token.id) ?? null);
         this.#ghosts.set(token.id, ghost);
         this.#ghostLayer.addChild(ghost.container);
       }

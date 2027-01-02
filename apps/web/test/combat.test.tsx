@@ -36,6 +36,7 @@ const view = {
   draw: vi.fn<MapView["draw"]>(),
   setCursor: vi.fn(),
   retryImages: vi.fn(),
+  markTokens: vi.fn<MapView["markTokens"]>(),
   toClient: (point: Point) => point,
   fromClient: (point: Point) => point,
   camera: { center: [0, 0], scale: 1 },
