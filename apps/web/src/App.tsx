@@ -62,7 +62,13 @@ function GmPages({ route }: { route: Exclude<Route, { page: "players" | "not_fou
     case "settings":
       return <SettingsPage />;
     case "table":
-      return <GmPage key={route.campaignId} campaignId={route.campaignId} />;
+      return (
+        <GmPage
+          key={route.campaignId}
+          campaignId={route.campaignId}
+          chosenSceneId={route.sceneId}
+        />
+      );
   }
 }
 

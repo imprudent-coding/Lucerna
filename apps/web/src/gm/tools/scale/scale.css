@@ -1,0 +1,91 @@
+.map-handle {
+  position: absolute;
+  z-index: 1;
+  top: -0.5rem;
+  left: -0.5rem;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #ff8a1f;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 70%);
+  /* The pointer goes to the map under it, which has the drag. */
+  pointer-events: none;
+}
+
+.scale {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.scale .scale-sentence {
+  min-height: 4.5rem;
+  font-size: 1.0625rem;
+}
+
+.scale-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.scale .scale-result {
+  color: var(--accent);
+  font-size: 0.9375rem;
+}
+
+.scale fieldset {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--line);
+}
+
+.scale legend {
+  float: inline-start;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.scale-methods label,
+.scale-show {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+}
+
+.scale-methods input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.step-field {
+  display: grid;
+  grid-template-columns: 1fr var(--control) 6rem var(--control);
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.step-field .button {
+  padding: 0;
+}
+
+.step-field input {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  text-align: end;
+}

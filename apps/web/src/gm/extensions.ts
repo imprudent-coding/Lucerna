@@ -27,6 +27,8 @@ export interface ModeTool extends Tool {
    * draws with `MapOverlay`.
    */
   readonly Active?: ComponentType;
+  /** It shows a `ToolPanel`, which takes the place of the panel on the right. */
+  readonly hasPanel?: boolean;
 }
 
 /** A button that does one thing at once. */

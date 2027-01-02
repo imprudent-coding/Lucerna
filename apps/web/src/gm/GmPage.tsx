@@ -1,7 +1,7 @@
 import type { Point } from "@lucerna/engine";
 import type { TableState } from "@lucerna/schema";
 import { sortScenes } from "@lucerna/table";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountMenu } from "../accounts/AccountMenu.tsx";
 import type { CommandInput, GmTable, TableSnapshot } from "../backend/backend.ts";
@@ -18,12 +18,16 @@ import { listSceneTokens, toGmMapModel, type SceneToken } from "../map/map-model
 import { SceneMap } from "../map/SceneMap.tsx";
 import type { MapView } from "../rendering/map-view.ts";
 import { snapToken } from "../rendering/squares.ts";
-import { hrefOf } from "../routes.ts";
+import { hrefOf, navigate } from "../routes.ts";
 import { PANELS, TOKEN_ACTIONS, TOOLS } from "./extensions.ts";
 import { GmContext, type Gm } from "./gm-context.ts";
 import "./gm.css";
 import { LayerContext } from "./layers.ts";
 import { reportCamera, reportPointer, takeMapDrag, takeMapEvent } from "./map-events.ts";
+import { DropZone } from "./scenes/DropZone.tsx";
+import { MapImport } from "./scenes/MapImport.tsx";
+import { NewSceneButton } from "./scenes/NewSceneButton.tsx";
+import { useMapImport } from "./scenes/use-map-import.ts";
 import { SelectedToken } from "./SelectedToken.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -35,7 +39,14 @@ const ANIMATED = { animate: true };
 const PANEL_KEY = "P";
 
 /** The table of one campaign. */
-export function GmPage({ campaignId }: { campaignId: string }) {
+export function GmPage({
+  campaignId,
+  chosenSceneId,
+}: {
+  campaignId: string;
+  /** The scene to prepare. Without one, or if it is gone, that of the players. */
+  chosenSceneId: string | undefined;
+}) {
   const { t } = useTranslation();
   const errorText = useErrorText();
   const backend = useBackend();
@@ -50,14 +61,18 @@ export function GmPage({ campaignId }: { campaignId: string }) {
     );
   }
   if (!content) return <Loading />;
-  return <GmScreen table={table} state={content} connection={connection} />;
+  return (
+    <GmScreen table={table} state={content} connection={connection} chosenSceneId={chosenSceneId} />
+  );
 }
 
 function GmScreen({
   table,
   state,
   connection,
+  chosenSceneId,
 }: {
+  chosenSceneId: string | undefined;
   table: GmTable;
   state: TableState;
   connection: TableSnapshot<TableState>["connection"];
@@ -76,7 +91,13 @@ function GmScreen({
     if (panel.current?.contains(document.activeElement)) panelButton.current?.focus();
     setIsPanelOpen(!isPanelOpen);
   };
-  const [panelId, setPanelId] = useState(PANELS[0]?.id ?? "");
+  // Without scenes, the first thing to do is there.
+  const [panelId, setPanelId] = useState(
+    state.scenes.length > 0 ? (PANELS[0]?.id ?? "") : "scenes",
+  );
+  const [isGridHidden, hideGrid] = useState(false);
+  const [toolPanel, setToolPanel] = useState<HTMLElement | null>(null);
+  const mapFocus = useRef<HTMLDivElement>(null);
 
   const send = useCallback(
     async (command: CommandInput, { isSilent = false } = {}) => {
@@ -88,7 +109,22 @@ function GmScreen({
   );
   const { pending, moveTokens } = useTokenMoves(send);
 
-  const scene = state.scene ?? sortScenes(state.scenes)[0];
+  const scene =
+    state.scenes.find(({ id }) => id === chosenSceneId) ??
+    state.scene ??
+    sortScenes(state.scenes)[0];
+  const campaignId = state.campaign.id;
+  const openScene = useCallback(
+    (sceneId: string) => {
+      setMode("select");
+      navigate({ page: "table", campaignId, sceneId });
+    },
+    [campaignId],
+  );
+  const { importing, importMap, fileNameOf, closeImport, finishImport } = useMapImport(
+    openScene,
+    setMode,
+  );
   const tokens = useMemo(
     () => (scene ? listSceneTokens(state, scene.id, positionsOf(pending)) : []),
     [state, scene, pending],
@@ -105,10 +141,21 @@ function GmScreen({
             selectedId,
             hasFocus: hasMapFocus,
             isMovable,
+            hasGrid: !isGridHidden,
           })
         : null,
-    [scene, tokens, table, selectedId, hasMapFocus, isMovable],
+    [scene, tokens, table, selectedId, hasMapFocus, isMovable, isGridHidden],
   );
+  const hasToolPanel = model !== null && mode?.kind === "mode" && mode.hasPanel === true;
+  const isPanelShown = isPanelOpen || hasToolPanel;
+  useEffect(() => {
+    if (!hasToolPanel) return;
+    const map = mapFocus.current;
+    return () => {
+      // The focus was in the panel that has just gone.
+      if (document.activeElement === document.body) map?.focus();
+    };
+  }, [hasToolPanel]);
 
   const moveSelected = useCallback(
     ([columns, rows]: Point) => {
@@ -140,6 +187,11 @@ function GmScreen({
     () => ({
       state,
       scene,
+      openScene,
+      importMap,
+      fileNameOf,
+      hideGrid,
+      toolPanel,
       tokens,
       selectedId,
       select,
@@ -155,6 +207,10 @@ function GmScreen({
     [
       state,
       scene,
+      openScene,
+      importMap,
+      fileNameOf,
+      toolPanel,
       tokens,
       selectedId,
       view,
@@ -201,7 +257,8 @@ function GmScreen({
         if (selectedId !== null) openTokenMenu(selectedId);
       },
     },
-    { keys: [PANEL_KEY], name: t("gm.panel"), run: togglePanel },
+    // A tool with a panel needs it.
+    ...(hasToolPanel ? [] : [{ keys: [PANEL_KEY], name: t("gm.panel"), run: togglePanel }]),
     ...TOOLS.flatMap((tool) =>
       tool.keys
         ? {
@@ -232,7 +289,8 @@ function GmScreen({
             shortcut={PANEL_KEY}
             icon={<PanelIcon />}
             tooltipSide="bottom-left"
-            aria-expanded={isPanelOpen}
+            aria-expanded={isPanelShown}
+            disabled={hasToolPanel}
             onClick={togglePanel}
           />
         </header>
@@ -264,6 +322,7 @@ function GmScreen({
             >
               {/* The keys work wherever the focus is. Here it has a place that says so. */}
               <div
+                ref={mapFocus}
                 className="gm-map-focus"
                 role="group"
                 tabIndex={0}
@@ -279,16 +338,26 @@ function GmScreen({
               />
               {ActiveTool && (
                 <LayerContext value="tool">
-                  <ActiveTool />
+                  <ActiveTool key={scene?.id} />
                 </LayerContext>
               )}
               <SelectedToken />
             </SceneMap>
           ) : (
-            <EmptyState title={scene ? t("gm.map.noImage") : t("gm.map.noScene")} />
+            <EmptyState title={scene ? t("gm.map.noImage") : t("gm.map.noScene")}>
+              {!scene && (
+                <>
+                  <p>{t("gm.scenes.emptyHelp")}</p>
+                  <NewSceneButton />
+                </>
+              )}
+            </EmptyState>
           )}
         </main>
-        {isPanelOpen && (
+        {hasToolPanel && (
+          <aside ref={setToolPanel} className="gm-panel" aria-label={mode.name(t)} />
+        )}
+        {isPanelOpen && !hasToolPanel && (
           <aside ref={panel} className="gm-panel" aria-label={t("gm.panel")}>
             <Tabs
               label={t("gm.panel")}
@@ -306,6 +375,8 @@ function GmScreen({
             />
           </aside>
         )}
+        <DropZone />
+        {importing && <MapImport request={importing} onClose={closeImport} onDone={finishImport} />}
         {menu && menuToken && (
           <Menu
             key={menu.tokenId}

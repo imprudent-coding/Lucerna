@@ -10,6 +10,9 @@ export function defaultDistanceUnit(language: Language): DistanceUnit {
   return language === "it" ? "metres" : "feet";
 }
 
+/** What a square is worth in a unit: 1.5 metres or 5 feet. */
+export const distancePerSquare = (unit: DistanceUnit): number => UNITS[unit].perSquare;
+
 export function formatNumber(value: number, language: Language): string {
   return new Intl.NumberFormat(language).format(value);
 }
