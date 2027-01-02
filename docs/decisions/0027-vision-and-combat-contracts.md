@@ -29,6 +29,9 @@ turn, `end_combat` empties it. Creatures come and go at any time.
 has the same effect, `packages/table` still has no randomness, and the preview works like the server. A GM who cheats only cheats at
 their own table.
 
+**Removing the creature whose turn it is** passes the turn to the next in the order, in the next round if it was the last. Its own turn does
+not count as ended, so the markers counted on it do not go down then. Without anyone left there is no turn.
+
 `previous_turn` only moves back in the order. What expired does not return: that is for `undo`.
 
 ### Hit points, rests and death saves
@@ -39,6 +42,10 @@ their own table.
 - **A long rest** gives back all hit points and all cards, removes temporary hit points and one level of exhaustion. A creature at 0 hit points
   or dead gains nothing, as the rules ask for at least 1, and does not stop the others. **A short rest** only gives back the cards that
   recover with it: hit dice are not in the program, so the GM types the healing.
+- **`set_hit_points` to 0** has the effect of falling: a character becomes down, unconscious and prone, and a monster dead. Who was already at 0
+  or dead stays as it is. **Above 0** it takes away the state at 0 hit points and what came with the fall, and brings back the dead.
+- **Concentration checks.** After damage, `lastStep.concentrationChecks` has who must make one and its difficulty, as data for the GM
+  only. Who loses its concentration with the damage itself, for example by falling, has none. The result is for the GM to apply.
 
 ### Duration of a marker
 
@@ -59,17 +66,26 @@ cannot give it.
 
 ### Undo in play
 
-**The server keeps a bounded history**, the last 100 steps of each campaign, in the table `undo_steps`. An inverse made by the
+**The server keeps a bounded history**, the last 100 steps of each campaign and at most 5 million characters of JSON, in the table
+`undo_steps`. The last one is always kept. An inverse made by the
 window, as in note 0024, would need the window to know what the rules did to each creature, and two windows would have
 two histories of one fight.
 
 - A step keeps **the fields that the command changed, as they were**: hit points, markers and uses of the cards of each creature, the
   initiative with its turn, the fog of a scene. Undoing one leaves alone what else happened to the same creature, such as its
   name or its appearance.
-- Every command that changes those fields makes a step, so the last one always starts from what is there. They are listed in `undo-step.ts`.
+- **The fog** has only the masks that the command changed. `covered` and `revealed` replace those that are there, as nothing else changes them. `seen` is
+  kept only by `clear_exploration`, and is added to what the party has explored since: undoing a stroke never touches it. The step has the size
+  of the cells. If they are no longer those of the scene, as after another image, or there is no exploration, the fog stays as it is and the
+  step is undone all the same. So no command of the fog deletes an exploration: it empties its masks.
+- **The uses of a card** are cut to the maximum that it has now, and a card that is gone, or has no limit any more, is skipped. So editing
+  and removing cards, which is preparing and not playing, makes no step and never blocks one.
+- Every other command that changes those fields makes a step, so the last one always starts from what is there. They are listed in `undo-step.ts`.
   Deleting a creature is not undone. A step undone after it skips the creature, also in the initiative.
 - Its id is the revision that the command made. `undo` with an id that is no longer the last is refused with `changed_elsewhere`.
 - The windows receive only `lastStep`, which is what the button needs: the command, the creatures and what expired.
+- **A step that cannot be read** never stops the campaign from opening, nor a command. It counts as the end of the history: it and the older ones
+  are deleted, because undoing those without it would start from the wrong place. The log says it, without the content.
 - A step is saved in the transaction of its command, so it survives a restart. There is no redo.
 
 **With the undo of the editor.** They never touch the same data: that one changes walls, openings, lights, zones and ambient light,
@@ -120,7 +136,7 @@ The task that computes the vision must also:
 ### Loading the next map
 
 `preload` names at most two files: the map of the scene behind the lowered curtain, and that of the scene in `prepare_scene`. Nothing else of the scene is sent, not even
-its size. Without one of these two acts of the GM the file is not named, and the server does not serve it. While the screen is frozen nothing is named.
+its size. Without one of these two acts of the GM the file is not named, and the server does not serve it. While the screen is frozen nothing is named, even with the curtain lowered.
 
 ### What the players' screen can say
 

@@ -76,6 +76,8 @@ export const MAX_COPIES = 100;
 export const MAX_STEP_CREATURES = 5_000;
 /** What `undo` can take back in one campaign: older steps are forgotten. */
 export const MAX_UNDO_STEPS = 100;
+/** Characters of JSON of all those steps together, as the masks of the fog can be large. The last one always stays. */
+export const MAX_UNDO_LENGTH = 5_000_000;
 /** Monsters remembered as seen on the scene shown. The others count as never seen. */
 export const MAX_KNOWN_CREATURES = 5_000;
 /** Points of one stroke of the fog brush: a longer one is sent in parts. */

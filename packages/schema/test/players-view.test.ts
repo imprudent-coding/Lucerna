@@ -248,6 +248,8 @@ describe("the next map", () => {
     const state = withNext("next");
     state.session.visionMode = "frozen";
     expect(viewOf(state)).not.toHaveProperty("preload");
+    state.session.curtain.lowered = true;
+    expect(JSON.stringify(viewOf(state))).not.toMatch(/"map"|next-map/);
     expect(viewOf(withNext("gone"))).toMatchObject({ preload: undefined });
   });
 });

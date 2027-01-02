@@ -391,6 +391,30 @@
       "deleted": "La scena {{name}} è stata eliminata.",
       "noGrid": "Griglia da impostare"
     },
+    "measure": {
+      "title": "Misura una distanza",
+      "help": "Trascina, o fai clic per ogni tratto. Esc cancella.",
+      "mapHelp": "I tasti freccia spostano il punto di una casella. Invio comincia la misura o aggiunge un tratto, e dice la distanza. Esc la cancella.",
+      "enter": "Comincia, o aggiungi un tratto",
+      "escape": "Cancella la misura, o lascia lo strumento",
+      "clear": "Cancella",
+      "cleared": "Misura cancellata.",
+      "started": "Partenza: colonna {{column, number}}, riga {{row, number}}.",
+      "length_one": "{{count, number}} casella ({{distance}})",
+      "length_many": "{{count, number}} caselle ({{distance}})",
+      "length_other": "{{count, number}} caselle ({{distance}})",
+      "last": "Ultimo tratto: {{length}}",
+      "total": "Totale: {{length}}",
+      "rule": {
+        "same": "Ogni casella vale uno, anche in diagonale.",
+        "alternating": "In diagonale le caselle valgono a turno uno e due."
+      },
+      "use": {
+        "same": "Diagonali come uno",
+        "alternating": "Diagonali 1, 2, 1, 2"
+      },
+      "noGrid": "La griglia di questa scena non è ancora impostata, quindi le distanze sarebbero sbagliate."
+    },
     "scale": {
       "title": "Scala e griglia",
       "searching": "Cerco la griglia nel disegno…",

@@ -158,9 +158,10 @@ function listOrder({ session }: GameState, visible: ReadonlyMap<string, Creature
     });
 }
 
-/** The image behind the lowered curtain, and the one that the GM asked to prepare. Never anything else. */
+/** The image behind the lowered curtain, and the one that the GM asked to prepare. Nothing while frozen. */
 function listPreload({ scene, scenes, session }: ViewedState): string[] | undefined {
   const { curtain, sceneId, preparedSceneId } = session;
+  if (session.visionMode === "frozen") return undefined;
   const files = new Set<string>();
   if (curtain.lowered && scene && scene.id === sceneId) files.add(scene.image.fileId);
   const prepared = scenes?.find(({ id }) => id === preparedSceneId);
