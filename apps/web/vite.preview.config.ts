@@ -16,9 +16,7 @@ export default defineConfig({
     license: { fileName: "licenses.md" },
     rolldownOptions: {
       // One file for each address.
-      input: ["index.html", "map/index.html", "demo/index.html"].map((file) =>
-        path.join(root, file),
-      ),
+      input: ["index.html", "demo/index.html"].map((file) => path.join(root, file)),
     },
   },
 });

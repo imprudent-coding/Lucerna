@@ -550,26 +550,45 @@
   },
   "preview": {
     "notice": "Questa è un'anteprima. Funziona solo nel tuo browser e le modifiche non vengono salvate.",
-    "intro": "Questa anteprima mostra le parti già pronte. La mappa è generata e nulla viene inviato a un server.",
+    "label": "Anteprima",
+    "menu": "Anteprima: lingua e nuovo inizio",
+    "startPage": "Pagina iniziale",
+    "intro": "Prova la schermata del Master e lo schermo dei giocatori con una campagna di esempio. Tutto resta nel tuo browser, anche le immagini che scegli, e nulla viene inviato a un server.",
+    "openGm": "Apri la schermata del Master",
+    "openPlayers": "Apri lo schermo dei giocatori",
+    "openPlayersHelp": "Si apre in un'altra scheda oppure, dal pannello \"Giocatori\" della schermata del Master, in una finestra a parte.",
     "demoSummary": "Ciò che vede ogni personaggio, calcolato in base a muri, porte e luci.",
-    "map": {
-      "title": "Mappa con pedine",
-      "summary": "Sposta le pedine su una mappa con griglia, ingrandisci ed esplora.",
-      "help": "Trascina una pedina per spostarla, o la mappa per esplorarla. Usa la rotellina per lo zoom.",
-      "tokens": "Pedine",
-      "tokensHelp": "Seleziona una pedina, poi spostala di una casella con i tasti freccia. Quando la mappa è attiva da tastiera, i tasti freccia spostano la vista.",
-      "position": "{{name}}: colonna {{column, number}}, riga {{row, number}}",
-      "view": "Vista",
-      "zoomIn": "Ingrandisci",
-      "zoomOut": "Riduci",
-      "fit": "Mappa intera"
+    "noGm": "Questo schermo segue la schermata del Master, che non è aperta in questo browser.",
+    "preparing": "Preparazione dell'immagine…",
+    "preparingNamed": "Preparazione di {{name}}",
+    "steps": {
+      "title": "Cosa provare",
+      "screens": "Apri la schermata del Master, poi lo schermo dei giocatori in una seconda finestra accanto.",
+      "token": "Trascina una pedina nella schermata del Master: si sposta anche sullo schermo dei giocatori. La pedina semitrasparente è nascosta e i giocatori non la ricevono.",
+      "scene": "Nel pannello \"Scene\" apri un'altra scena e mostrala ai giocatori, oppure inquadrane una parte per loro.",
+      "image": "Aggiungi una tua mappa con \"Nuova scena\", o imposta la scala della scena che non ha ancora una griglia.",
+      "rule": "La schermata del Master conserva la campagna finché è aperta. Se la ricarichi o la chiudi, l'esempio ricomincia."
     },
-    "tokens": {
-      "fighter": "Guerriero",
-      "wizard": "Mago",
-      "cleric": "Chierico",
-      "rogue": "Ladro",
-      "ogre": "Ogre"
+    "reset": {
+      "action": "Ricomincia",
+      "title": "Ricominciare dall'esempio?",
+      "help": "Le tue modifiche e le immagini che hai scelto vengono dimenticate.",
+      "done": "La campagna di esempio è tornata come all'inizio."
+    },
+    "sample": {
+      "campaign": "La strada sommersa",
+      "inn": "La vecchia locanda",
+      "cave": "La grotta sotto la collina",
+      "clearing": "La radura",
+      "mira": "Mira",
+      "tobin": "Tobin",
+      "sela": "Sela",
+      "goblin1": "Goblin 1",
+      "goblin2": "Goblin 2",
+      "ogre": "Ogre",
+      "shade": "Ombra",
+      "usual": "Solito",
+      "wolf": "Lupo"
     }
   },
   "errors": {

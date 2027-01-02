@@ -56,6 +56,8 @@ export interface MemoryBackend extends Backend {
   setOnline(isOnline: boolean): void;
   /** Simulates a login that expires. */
   endSession(): void;
+  /** Tells the tables that someone else changed the data. */
+  refresh(): void;
 }
 
 const fail = (error: BackendError): { ok: false; error: BackendError } => ({ ok: false, error });
@@ -395,6 +397,7 @@ export function createMemoryBackend(
       refresh();
     },
     endSession,
+    refresh,
   };
 }
 

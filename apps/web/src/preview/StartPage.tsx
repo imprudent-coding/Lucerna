@@ -1,32 +1,54 @@
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitch } from "../LanguageSwitch.tsx";
-
-/** The name is not translated. */
-const APP_NAME = "Lucerna";
-const SOURCE_CODE_URL = "https://github.com/imprudent-coding/lucerna";
+import { APP_NAME, SOURCE_CODE_URL } from "../links.ts";
+import { hrefOf } from "../routes.ts";
+import { CAMPAIGN_ID, SAMPLE_PLAYERS_KEY } from "./sync.ts";
 
 export function StartPage() {
   const { t } = useTranslation();
-  const base = import.meta.env.BASE_URL;
+  // The title of the GM screen could still be there.
+  useEffect(() => {
+    document.title = t("app.title");
+  }, [t]);
   return (
     <>
       <header>
         <LanguageSwitch />
       </header>
-      <main>
+      <main className="preview-start">
         <h1>{APP_NAME}</h1>
         <p>{t("app.tagline")}</p>
         <p>{t("preview.intro")}</p>
-        <ul className="preview-pages">
-          <li>
-            <a href={`${base}map/`}>{t("preview.map.title")}</a>
-            <p>{t("preview.map.summary")}</p>
-          </li>
-          <li>
-            <a href={`${base}demo/`}>{t("app.demo")}</a>
-            <p>{t("preview.demoSummary")}</p>
-          </li>
-        </ul>
+        <div className="actions">
+          <a
+            className="button button-primary"
+            href={hrefOf({ page: "table", campaignId: CAMPAIGN_ID })}
+          >
+            {t("preview.openGm")}
+          </a>
+          <a
+            className="button button-secondary"
+            href={hrefOf({ page: "players", key: SAMPLE_PLAYERS_KEY })}
+            target="_blank"
+            rel="noopener"
+          >
+            {t("preview.openPlayers")}
+          </a>
+        </div>
+        <p className="preview-help">{t("preview.openPlayersHelp")}</p>
+        <h2>{t("preview.steps.title")}</h2>
+        <ol>
+          <li>{t("preview.steps.screens")}</li>
+          <li>{t("preview.steps.token")}</li>
+          <li>{t("preview.steps.scene")}</li>
+          <li>{t("preview.steps.image")}</li>
+        </ol>
+        <p className="preview-help">{t("preview.steps.rule")}</p>
+        <h2>
+          <a href={`${import.meta.env.BASE_URL}demo/`}>{t("app.demo")}</a>
+        </h2>
+        <p>{t("preview.demoSummary")}</p>
       </main>
       <footer>
         <a href={SOURCE_CODE_URL}>{t("app.sourceCode")}</a>

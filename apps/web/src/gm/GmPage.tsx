@@ -1,7 +1,7 @@
 import type { Point } from "@lucerna/engine";
 import type { TableState } from "@lucerna/schema";
 import { hasProvisionalGrid, sortScenes } from "@lucerna/table";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountMenu } from "../accounts/AccountMenu.tsx";
 import type { CommandInput, GmTable, TableSnapshot } from "../backend/backend.ts";
@@ -53,10 +53,13 @@ const PANEL_KEY = "P";
 export function GmPage({
   campaignId,
   chosenSceneId,
+  controls = <AccountMenu />,
 }: {
   campaignId: string;
   /** The scene to prepare. Without one, or if it is gone, that of the players. */
   chosenSceneId: string | undefined;
+  /** In the top bar. The public preview has no account. */
+  controls?: ReactNode;
 }) {
   const { t } = useTranslation();
   const errorText = useErrorText();
@@ -73,7 +76,13 @@ export function GmPage({
   }
   if (!content) return <Loading />;
   return (
-    <GmScreen table={table} state={content} connection={connection} chosenSceneId={chosenSceneId} />
+    <GmScreen
+      table={table}
+      state={content}
+      connection={connection}
+      chosenSceneId={chosenSceneId}
+      controls={controls}
+    />
   );
 }
 
@@ -82,8 +91,10 @@ function GmScreen({
   state,
   connection,
   chosenSceneId,
+  controls,
 }: {
   chosenSceneId: string | undefined;
+  controls: ReactNode;
   table: GmTable;
   state: TableState;
   connection: TableSnapshot<TableState>["connection"];
@@ -370,7 +381,7 @@ function GmScreen({
           <p className="gm-connection" role="status" data-connection={connection}>
             {t(`gm.connection.${connection}`)}
           </p>
-          <AccountMenu />
+          {controls}
           <IconButton
             ref={panelButton}
             label={t("gm.panel")}
