@@ -57,6 +57,10 @@ export function SceneMap({
     if (!element) return;
     let isGone = false;
     let created: MapView | undefined;
+    // The players' screen says nothing in the console, where anyone can look.
+    const log = (error: unknown) => {
+      if (isInteractive) console.error(error);
+    };
     createMapView(element, {
       isInteractive,
       onClick: (event) => latest.current.onClick?.(event),
@@ -68,8 +72,9 @@ export function SceneMap({
       onCameraChange: (camera) => latest.current.onCameraChange?.(camera),
       onImageShown: () => setStatus("ready"),
       onImageError: (error) => {
-        console.error(error);
-        setStatus("imageFailed");
+        log(error);
+        // The players keep seeing the map before it.
+        setStatus((last) => (!isInteractive && last === "ready" ? last : "imageFailed"));
       },
     }).then(
       (newView) => {
@@ -79,7 +84,7 @@ export function SceneMap({
         latest.current.onView?.(newView);
       },
       (error: unknown) => {
-        console.error(error);
+        log(error);
         if (!isGone) setStatus("failed");
       },
     );

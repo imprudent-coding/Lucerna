@@ -303,7 +303,12 @@
   },
   "players": {
     "unavailable": "Impossibile aprire questo schermo",
-    "waiting": "La partita sta per cominciare"
+    "waiting": "La partita sta per cominciare",
+    "connecting": "Connessione in corso…",
+    "noAnswer": "Lucerna non risponde. Questo schermo continua a riprovare da solo.",
+    "lost": "Connessione persa",
+    "updated": "Lucerna è stata aggiornata. Ricarica questa pagina.",
+    "fullScreenHint": "Premi F o fai doppio clic per lo schermo intero"
   },
   "demo": {
     "title": "Demo di luce e visione",

@@ -33,3 +33,5 @@ One note for each relevant choice: context, decision, consequences.
 - [0019: Link of the players' screen](0019-players-link.md): its key, how it opens the socket and the images,
   and its limits.
 - [0020: Scale and grid](0020-scale-and-grid.md): how the grid of a map is found, and when none is proposed.
+- [0022: Players' screen](0022-players-screen.md): how a map replaces another, what the screen writes, and
+  its memory over hours.

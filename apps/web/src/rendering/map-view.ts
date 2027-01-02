@@ -15,6 +15,11 @@ export interface MapModel {
   readonly image: Size & { readonly source: ImageSource };
   readonly grid: SquareGrid & { readonly isShown: boolean };
   readonly tokens: readonly MapToken[];
+  /**
+   * What to keep in view: a rectangle, or null for the whole map. A change on the same map moves the
+   * camera there. Without it, the camera is left to the user.
+   */
+  readonly framing?: Rect | null;
 }
 
 export interface MapToken {
@@ -53,7 +58,10 @@ export interface TokenMove {
 }
 
 export interface MapViewOptions {
-  /** `false` for the players' screen: pointers do nothing, and send no events. */
+  /**
+   * `false` for the players' screen: pointers do nothing, and send no events. There another map takes
+   * the place of the old one, with all its tokens, only when its image is complete.
+   */
   readonly isInteractive: boolean;
   readonly onClick?: (event: MapPointerEvent) => void;
   readonly onDoubleClick?: (event: MapPointerEvent) => void;
