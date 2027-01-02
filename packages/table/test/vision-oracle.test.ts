@@ -18,10 +18,18 @@ interface Circle {
 interface Truth {
   readonly blocking: readonly Segment[];
   readonly lights: readonly Circle[];
+  readonly daylight: readonly Daylight[];
   readonly zone: Box | undefined;
   readonly isNight: boolean;
   readonly watchers: readonly Circle[];
   readonly cover: Box | undefined;
+}
+/** One of the places of an opening from which daylight enters. `inside` is beside it, half a square away. */
+interface Daylight extends Circle {
+  readonly opening: Segment;
+  readonly inside: Point;
+  /** Whether that is indoors and the other side is not. */
+  readonly enters: number;
 }
 interface Box {
   readonly x: number;
@@ -58,6 +66,31 @@ function isWithin([x, y]: Point, { position, radius }: Circle): number {
   return Math.abs(beyond) < radius / 100 ? 0.5 : Number(beyond < 0);
 }
 
+/** On the side of the opening where the daylight goes. */
+function isBeyond(point: Point, { opening, inside }: Daylight): number {
+  const across = side(point, opening) * Math.sign(side(inside, opening));
+  return Math.abs(across) <= MARGIN ? 0.5 : Number(across > 0);
+}
+
+/** From both ends of an opening, and from the middle if it is as wide as two squares. */
+function daylightAt(opening: Segment, zone: Box | undefined): Daylight[] {
+  const [[ax, ay], [bx, by]] = opening;
+  const width = Math.hypot(bx - ax, by - ay);
+  const [x, y] = [(bx - ax) / width, (by - ay) / width];
+  const count = width < 1.5 * GRID ? 2 : 3;
+  return Array.from({ length: count }, (_, i): Point => {
+    const along = 5 + (i / (count - 1)) * (width - 10);
+    return [ax + x * along, ay + y * along];
+  }).flatMap((position) =>
+    [GRID / 2, -GRID / 2].map((beside): Daylight => {
+      const inside: Point = [position[0] - y * beside, position[1] + x * beside];
+      const outside: Point = [position[0] + y * beside, position[1] - x * beside];
+      const enters = Math.min(isInside(inside, zone, MARGIN), 1 - isInside(outside, zone, MARGIN));
+      return { position, radius: 8 * GRID, opening, inside, enters };
+    }),
+  );
+}
+
 function isInside([x, y]: Point, box: Box | undefined, margin: number): number {
   if (!box) return 0;
   const depth = Math.min(x - box.x, box.x + box.width - x, y - box.y, box.y + box.height - y);
@@ -65,10 +98,18 @@ function isInside([x, y]: Point, box: Box | undefined, margin: number): number {
 }
 
 function isSeen(point: Point, truth: Truth, coverMargin: number): number {
-  const { blocking, lights, zone, isNight, watchers, cover } = truth;
+  const { blocking, lights, daylight, zone, isNight, watchers, cover } = truth;
   const light = Math.max(
     isNight ? 0 : 1 - isInside(point, zone, MARGIN),
     ...lights.map((l) => Math.min(isWithin(point, l), isClear(l.position, point, blocking))),
+    ...daylight.map((l) =>
+      Math.min(
+        isNight ? 0 : l.enters,
+        isWithin(point, l),
+        isBeyond(point, l),
+        isClear(l.position, point, blocking),
+      ),
+    ),
   );
   const seen = watchers.map((watcher) =>
     Math.min(isClear(watcher.position, point, blocking), Math.max(light, isWithin(point, watcher))),
@@ -86,6 +127,7 @@ function randomTable(random: Random): { state: TableState; truth: Truth } {
     a[1] + (b[1] - a[1]) * t,
   ];
   const blocking: Segment[] = [];
+  const passable: Segment[] = [];
   const walls: object[] = [];
   const openings: object[] = [];
   for (let i = 0; i < 7; i++) {
@@ -104,7 +146,7 @@ function randomTable(random: Random): { state: TableState; truth: Truth } {
       continue;
     }
     blocking.push([wall[0], start], [end, wall[1]]);
-    if (kind === "closed" || kind === "secret") blocking.push([start, end]);
+    (kind === "closed" || kind === "secret" ? blocking : passable).push([start, end]);
     const type =
       kind === "window"
         ? { type: "window" }
@@ -158,7 +200,8 @@ function randomTable(random: Random): { state: TableState; truth: Truth } {
     position,
     radius: (bright + dim) * GRID,
   }));
-  const truth = { blocking, lights, zone, isNight, watchers, cover };
+  const daylight = passable.flatMap((opening) => daylightAt(opening, zone));
+  const truth = { blocking, lights, daylight, zone, isNight, watchers, cover };
   return { state: { ...parsed, scene: parsed.scenes[0] }, truth };
 }
 

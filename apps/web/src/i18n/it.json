@@ -699,8 +699,8 @@
       },
       "zones": {
         "name": "Al chiuso",
-        "label": "Al chiuso: niente luce del giorno",
-        "what": "Una zona sotto un tetto è buia, anche di giorno. La rischiarano solo le luci: per la luce del giorno di una finestra, metti lì una luce.",
+        "label": "Al chiuso",
+        "what": "Una zona sotto un tetto è buia, anche di giorno. La rischiarano le luci e la luce del giorno, che entra dalle finestre e dalle porte aperte che danno sull'esterno.",
         "ways": "Come crearla",
         "way": {
           "draw": "Disegnala",

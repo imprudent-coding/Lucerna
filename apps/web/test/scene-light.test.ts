@@ -1,4 +1,4 @@
-import { lightScene, prepareObstacles } from "@lucerna/engine";
+import { lightFrom, lightScene, prepareObstacles } from "@lucerna/engine";
 import { generateMap } from "@lucerna/engine/mapgen";
 import type { Scene } from "@lucerna/schema";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -8,7 +8,7 @@ vi.mock("@lucerna/engine", async (importActual) => {
   const actual = await importActual<typeof import("@lucerna/engine")>();
   return {
     ...actual,
-    lightScene: vi.fn(actual.lightScene),
+    lightFrom: vi.fn(actual.lightFrom),
     prepareObstacles: vi.fn(actual.prepareObstacles),
   };
 });
@@ -20,7 +20,7 @@ const map = (lights = 10): LitScene => ({
 });
 /** How many sources were computed since the last time. */
 const computed = () => {
-  const count = vi.mocked(lightScene).mock.calls.reduce((sum, [, { lights }]) => sum + lights.length, 0); // prettier-ignore
+  const count = vi.mocked(lightFrom).mock.calls.length;
   vi.clearAllMocks();
   return count;
 };
@@ -43,7 +43,7 @@ test("the result is that of the engine", () => {
 test("nothing is computed by day without zones", () => {
   const light = new SceneLight();
   expect(light.update({ ...map(), ambientLight: "day", zones: [] })).toBeNull();
-  expect(lightScene).not.toHaveBeenCalled();
+  expect(lightFrom).not.toHaveBeenCalled();
   expect(prepareObstacles).not.toHaveBeenCalled();
   expect(light.update({ ...map(), ambientLight: "day" })).not.toBeNull();
 });
@@ -159,4 +159,32 @@ test("opening a door lights what is behind it", () => {
   expect(farthest("closed")).toBeCloseTo(100);
   expect(farthest("open")).toBeCloseTo(150, 0);
   expect(farthest("closed")).toBeCloseTo(100);
+});
+
+test("daylight is kept and computed again like the lights", () => {
+  const scene: LitScene = { ...map(), ambientLight: "day" };
+  const light = new SceneLight();
+  const all = light.update(scene)?.lights.length ?? 0;
+  expect(all).toBeGreaterThan(10);
+  expect(computed()).toBe(all);
+  expect(light.update(structuredClone(scene))?.lights).toHaveLength(all);
+  expect(computed()).toBe(0);
+
+  let changed = scene;
+  let reused = 0;
+  for (let i = 0; i < 12; i++) {
+    const openings = changed.openings.map((opening, j) =>
+      opening.type === "door" && j % 12 === i
+        ? { ...opening, state: opening.state === "open" ? ("closed" as const) : ("open" as const) }
+        : opening,
+    );
+    const ambientLight = i % 4 === 3 ? "twilight" : "day";
+    changed = { ...changed, openings, ambientLight, zones: scene.zones.slice(0, i === 6 ? 1 : 2) };
+    const next = light.update(changed);
+    reused += (next?.lights.length ?? 0) - computed();
+    const areas = lightScene(prepareObstacles(changed), changed).lights;
+    expect(next?.lights.map(({ lit }) => lit.polygon)).toEqual(areas.map(({ lit }) => lit));
+    vi.clearAllMocks();
+  }
+  expect(reused).toBeGreaterThan(100);
 });
