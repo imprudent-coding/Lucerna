@@ -85,14 +85,12 @@ const STATUS: Record<ApiError["code"], number> = {
 /** Stops the work of a route and becomes its answer. */
 export class Problem extends Error {
   readonly error: ApiError;
+  readonly status: number;
 
-  constructor(error: ApiError) {
+  constructor(error: ApiError, status = STATUS[error.code]) {
     super(error.code);
     this.error = error;
-  }
-
-  get status(): number {
-    return STATUS[this.error.code];
+    this.status = status;
   }
 }
 

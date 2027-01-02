@@ -568,13 +568,17 @@ describe("receiving", () => {
     const handle = await openFile(path.join(server.dataDir, "lucerna.db"));
     const prototype = Object.getPrototypeOf(handle) as typeof handle;
     await handle.close();
-    const spy = vi.spyOn(prototype, "writeFile").mockRejectedValue(new Error("ENOSPC"));
+    const spy = vi
+      .spyOn(prototype, "writeFile")
+      .mockRejectedValue(
+        Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }),
+      );
     onTestFinished(() => spy.mockRestore());
     const headers = { "Content-Length": String(LIMIT), Connection: "keep-alive" };
     const { sent, answer } = open(server, headers);
     sent.end(Buffer.alloc(LIMIT));
     await once(sent, "finish");
-    expect((await answer).status).toBe(500);
+    expect((await answer).status).toBe(507);
     expectNothing(server);
   });
 

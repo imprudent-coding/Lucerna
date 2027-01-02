@@ -143,7 +143,7 @@ test.each<[Language, TranslatableError, string]>([
   ["en", { code: "invalid_value", params: { allowed: ["a", "b", "c"] } }, "a, b, or c."],
   ["it", { code: "invalid_value", params: { allowed: ["a", "b", "c"] } }, "a, b o c."],
   ["it", { code: "duplicate_marker", params: { slot: "unconscious" } }, "privo di sensi."],
-  ["it", { code: "not_found", params: { of: "token", id: "t1" } }, "pedina (t1)."],
+  ["it", { code: "not_found", params: { of: "token", id: "t1" } }, "non trovato: pedina."],
   ["en", { code: "out_of_range", params: { of: "length", max: 12000 } }, "Maximum: 12,000."],
   ["it", { code: "out_of_range", params: { of: "length", max: 12000 } }, "Massimo: 12.000."],
   ["en", { code: "out_of_range", params: { of: "value", min: 1 } }, "value. Minimum: 1."],
@@ -155,6 +155,13 @@ test.each<[Language, TranslatableError, string]>([
   ["en", { code: "out_of_range", params: { of: "value" } }, "Out of range: value."],
 ])("in %s, %j", (language, error, expected) => {
   expect(describeError(createI18n(language), error)).toContain(expected);
+});
+
+test("an id that only the program knows is not shown", () => {
+  for (const language of ["en", "it"] as const) {
+    const error = { code: "not_found", params: { of: "campaign", id: "3f9c-raw" } } as const;
+    expect(describeError(createI18n(language), error)).not.toContain("3f9c-raw");
+  }
 });
 
 test("text from a file is shown as it is", () => {

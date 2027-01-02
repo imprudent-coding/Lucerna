@@ -206,7 +206,7 @@ test("unknown addresses and campaigns say so", async () => {
     window.location.hash = "#/campaigns/other";
   });
   await heading("Impossibile aprire questa campagna");
-  expect(screen.getByText(/^Elemento non trovato: campagna/)).toBeTruthy();
+  expect(screen.getByText(/^Elemento non trovato: campagna\. /)).toBeTruthy();
 });
 
 test("a server that does not answer can be tried again", async () => {

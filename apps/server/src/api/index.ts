@@ -3,6 +3,7 @@ import type { IncomingMessage, RequestListener, ServerResponse } from "node:http
 import { pipeline } from "node:stream/promises";
 import { parseEntity } from "@lucerna/schema";
 import { isOriginAllowed } from "../client.ts";
+import { isDiskFull } from "../database.ts";
 import { pathOf, send, sendHead } from "../http.ts";
 import { log } from "../log.ts";
 import { BusyError } from "../passwords.ts";
@@ -142,6 +143,8 @@ function toProblem(error: unknown, { method, path }: Route): Problem {
   if (!isDisconnection(error)) {
     log.error("A request failed", { route: `${method} ${path}`, cause: String(error) });
   }
+  // The page explains this status to the GM.
+  if (isDiskFull(error)) return new Problem({ code: "internal_error", params: {} }, 507);
   return problem("internal_error");
 }
 

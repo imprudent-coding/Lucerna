@@ -860,6 +860,32 @@ test("a database that fails gives an answer, and the server goes on", async () =
   expect(JSON.stringify(spy.mock.calls)).not.toContain(dataDir);
 });
 
+test("a full disk has its own status, without any path, and nothing is saved", async () => {
+  const { port, database, gm, dataDir } = await startWithUsers();
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+  onTestFinished(() => spy.mockRestore());
+  // The connection of the server, as the limit is not in the file.
+  const prepare = vi.spyOn(Object.getPrototypeOf(database) as Database, "prepare");
+  await call(port, "GET /api/campaigns", { cookie: gm });
+  const connection = prepare.mock.contexts[0] as Database;
+  prepare.mockRestore();
+  connection.pragma(
+    `max_page_count = ${Number(connection.pragma("page_count", { simple: true }))}`,
+  );
+  const create = () =>
+    call(port, "POST /api/campaigns", { cookie: gm, body: { name: "x", distanceUnit: "feet" } });
+  let count = 0;
+  let answer = await create();
+  while (answer.status === 201) {
+    count++;
+    answer = await create();
+  }
+  expect(answer).toMatchObject(failure(507, "internal_error"));
+  expect(JSON.stringify(answer)).not.toContain(dataDir);
+  const list = await call(port, "GET /api/campaigns", { cookie: gm });
+  expect((JSON.parse(list.text) as { campaigns: unknown[] }).campaigns).toHaveLength(count);
+});
+
 const breakLogins = (database: Database) => database.exec("ALTER TABLE logins RENAME TO elsewhere");
 
 // Behind a proxy

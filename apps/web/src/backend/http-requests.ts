@@ -27,7 +27,9 @@ interface Options {
 /** Reads the body of a success. */
 type Read<Value> = (text: string) => Result<Value>;
 
-const fail = (code: "connection_lost" | "cancelled" | "internal_error" | "request_too_large") => ({
+const fail = (
+  code: "connection_lost" | "cancelled" | "disk_full" | "internal_error" | "request_too_large",
+) => ({
   ok: false as const,
   error: { code, params: {} } satisfies BackendError,
 });
@@ -141,6 +143,7 @@ export function createHttpRequests({
 
 function readAnswer<Value>(status: number, text: string, read: Read<Value>): Result<Value> {
   if (status >= 200 && status < 300) return read(text);
+  if (status === 507) return fail("disk_full");
   const result = parseEntity(errorResponseSchema, parseJson(text));
   if (result.ok) {
     const { error } = result.entity;

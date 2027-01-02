@@ -75,6 +75,12 @@ export function withoutWaiting<Result>(database: Database, work: () => Result): 
 export const isBusy = (error: unknown): boolean =>
   error instanceof BetterSqlite3.SqliteError && error.code.startsWith("SQLITE_BUSY");
 
+/** From the database or from a file. */
+export const isDiskFull = (error: unknown): boolean =>
+  error instanceof Error &&
+  "code" in error &&
+  ["SQLITE_FULL", "ENOSPC", "EDQUOT"].includes(String(error.code));
+
 /**
  * Tells at every call if the database can read its own file. The cause of a problem is only in the
  * log, once for each time it starts.
