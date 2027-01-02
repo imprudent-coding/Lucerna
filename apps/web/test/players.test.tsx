@@ -23,6 +23,9 @@ let openViews = 0;
 const retryImages = vi.fn();
 
 beforeEach(() => {
+  // jsdom cannot make them.
+  URL.createObjectURL = () => "blob:picture";
+  URL.revokeObjectURL = () => {};
   models = [];
   openViews = 0;
   options = undefined;
@@ -275,6 +278,14 @@ const TEXTS = new Set([
   "La partita sta per cominciare",
 ]);
 
+type TableView = Extract<PlayersView, { stage: "table" }>;
+
+/** The names that the turn order shows. */
+function orderOf(view: TableView | null): string[] {
+  if (!view?.turn) return [];
+  return view.initiative.map((id) => view.creatures.find((other) => other.id === id)?.name ?? "");
+}
+
 test.each([1, 2, 3, 4])(
   "shows only visible tokens and writes nothing of the GM, after random commands %i",
   async (seed) => {
@@ -284,11 +295,19 @@ test.each([1, 2, 3, 4])(
     const backend = makeBackend();
     const gm = backend.openGmTable("c1");
     const received: string[] = [];
+    /** The last view with a table: a frozen screen keeps its turn order. */
+    let table: TableView | null = null;
     const openPlayersTable = backend.openPlayersTable.bind(backend);
     backend.openPlayersTable = (key) => {
-      const table = openPlayersTable(key);
-      table.subscribe(() => received.push(JSON.stringify(table.getSnapshot())));
-      return table;
+      const opened = openPlayersTable(key);
+      table = null;
+      opened.subscribe(() => {
+        received.push(JSON.stringify(opened.getSnapshot()));
+        const { content } = opened.getSnapshot();
+        if (content && content.stage !== "frozen")
+          table = content.stage === "table" ? content : null;
+      });
+      return opened;
     };
     const stop = gm.subscribe(() => {});
     await wait(10);
@@ -297,6 +316,7 @@ test.each([1, 2, 3, 4])(
     const random = makeRandom(seed);
     const types = commandSchema.options.map(({ shape }) => shape.type.value);
     let compared = 0;
+    let withOrder = 0;
 
     for (let step = 0; step < 640; step++) {
       if (step === 320) {
@@ -313,12 +333,19 @@ test.each([1, 2, 3, 4])(
       const { session, scene, tokens, creatures } = state();
       const html = document.documentElement.outerHTML;
       expect(html).not.toContain(SECRET);
-      // Not even those that the players see: nobody needs them in the page.
+      // Only the names in the turn order of the players are in the page, and no id.
+      const order = document.querySelector(".turn-order");
+      const expected = orderOf(table);
+      const named = [...(order?.querySelectorAll(".turn-order-name") ?? [])];
+      if (document.querySelector(".scene-map")) {
+        expect(named.map((name) => name.textContent)).toEqual(expected);
+      }
       for (const { id, name } of creatures) {
-        expect(html).not.toContain(name);
+        if (!expected.some((known) => known.includes(name))) expect(html).not.toContain(name);
         expect(html).not.toContain(`"${id}"`);
       }
-      expect(TEXTS).toContain(text());
+      withOrder += named.length > 0 ? 1 : 0;
+      expect(TEXTS).toContain(text()?.replace(order?.textContent ?? "", ""));
       expect([TITLE, "Lucerna: tavolo da gioco virtuale"]).toContain(document.title);
 
       const visible = tokens.filter(({ sceneId, hidden }) => sceneId === scene?.id && !hidden);
@@ -344,6 +371,7 @@ test.each([1, 2, 3, 4])(
       }
     }
     expect(compared).toBeGreaterThan(20);
+    expect(withOrder).toBeGreaterThan(0);
     expect(received.length).toBeGreaterThan(20);
     expect(received.join()).not.toContain(SECRET);
     expect(received.join()).not.toContain("secret_door");

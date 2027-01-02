@@ -22,7 +22,8 @@ export function Thumbnail({
   );
 }
 
-function Picture({ source }: { source: string | Blob }) {
+/** Over the initials of its parent, which stay if it cannot be loaded. */
+export function Picture({ source }: { source: string | Blob }) {
   const image = useRef<HTMLImageElement>(null);
   const [hasFailed, setHasFailed] = useState(false);
   useEffect(() => {

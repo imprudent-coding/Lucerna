@@ -7,6 +7,7 @@ import { useErrorText } from "../components/error-text.ts";
 import { toPlayersMapModel } from "../map/map-model.ts";
 import { SceneMap } from "../map/SceneMap.tsx";
 import "./players.css";
+import { WithTurnOrder } from "./TurnOrder.tsx";
 import { useFullScreen, useLasting, usePointerAwake, useWakeLock } from "./use-screen.ts";
 
 /** A restart of the server or a short loss of the network is over sooner. */
@@ -87,7 +88,11 @@ function Shown({
   );
   // While the screen is frozen, the map keeps its last image.
   if (model || view.stage === "frozen") {
-    return <SceneMap model={model} isInteractive={false} connection={connection} />;
+    return (
+      <WithTurnOrder view={view} findImage={findImage}>
+        <SceneMap model={model} isInteractive={false} connection={connection} />
+      </WithTurnOrder>
+    );
   }
   return <p className="players-message">{t("players.waiting")}</p>;
 }
