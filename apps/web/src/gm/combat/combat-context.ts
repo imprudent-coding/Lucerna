@@ -1,0 +1,47 @@
+import { createContext, use } from "react";
+import type { NewsItem } from "./news.ts";
+
+export const NEXT_KEY = "N";
+export const PREVIOUS_KEY = "B";
+
+/** The fight, for the panel, the map and the menu of a token. */
+export interface Combat {
+  /** One of its actions waits for an answer. Others are ignored meanwhile. */
+  readonly isBusy: boolean;
+  readonly start: () => void;
+  /** These two bring the map to the creature, if it is out of view in this window. */
+  readonly next: () => void;
+  readonly previous: () => void;
+  readonly end: () => void;
+  readonly undo: () => void;
+  /** What `undo` takes back, or null if there is nothing. */
+  readonly undoLabel: string | null;
+  /** Waiting for a result. True if it was done. */
+  readonly add: (creatureIds: readonly string[]) => Promise<boolean>;
+  readonly remove: (creatureId: string) => Promise<boolean>;
+  /** The whole new order. It says what that does to the round. */
+  readonly reorder: (creatureIds: readonly string[]) => Promise<boolean>;
+  /** Of `before` and `after`, for the order that the GM is choosing. Empty if nobody is concerned. */
+  readonly describeEffects: (after: readonly string[]) => string;
+  /** What the players do not know about the turn, or null. */
+  readonly warning: string | null;
+  /** The creatures that the players see in the order. */
+  readonly knownIds: ReadonlySet<string>;
+  readonly news: readonly NewsItem[];
+  /** Without a key, all of them. */
+  readonly dismiss: (key?: string) => void;
+  /** The panel shows the news. Otherwise the map does. */
+  readonly hasPanel: boolean;
+  readonly setHasPanel: (hasPanel: boolean) => void;
+  /** The monsters of the same template have the same die. */
+  readonly isRollShared: boolean;
+  readonly shareRolls: (isShared: boolean) => void;
+}
+
+export const CombatContext = createContext<Combat | null>(null);
+
+export function useCombat(): Combat {
+  const combat = use(CombatContext);
+  if (!combat) throw new Error("This is not in the GM screen");
+  return combat;
+}

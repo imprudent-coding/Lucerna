@@ -1,3 +1,4 @@
+import type { Creature } from "@lucerna/schema";
 import type { TFunction } from "i18next";
 import type { ComponentType, ReactNode } from "react";
 import type { SceneToken } from "../map/map-model.ts";
@@ -91,8 +92,20 @@ export interface TokenAction extends Extension {
   };
 }
 
+/** What the combat panel shows besides the order and the turn. Each place is optional. See note 0032. */
+export interface CombatPart extends Omit<Extension, "name"> {
+  /** In the row of each creature of the order, under its name. */
+  readonly Row?: ComponentType<{ creature: Creature }>;
+  /** About the creature whose turn it is, over the order. */
+  readonly Turn?: ComponentType<{ creature: Creature }>;
+  /** Under the order, for the creatures in `creatures.selectedIds` of `useGm()`. */
+  readonly Selected?: ComponentType;
+}
+
 /** The default exports of some modules, in order. */
-function collect<Item extends Extension>(modules: Record<string, { default: Item }>): Item[] {
+function collect<Item extends Omit<Extension, "name">>(
+  modules: Record<string, { default: Item }>,
+): Item[] {
   return Object.values(modules)
     .map((module) => module.default)
     .sort((a, b) => a.order - b.order);
@@ -107,4 +120,7 @@ export const PANELS = collect(
 );
 export const TOKEN_ACTIONS = collect(
   import.meta.glob<{ default: TokenAction }>("./token-actions/*/index.tsx", { eager: true }),
+);
+export const COMBAT_PARTS = collect(
+  import.meta.glob<{ default: CombatPart }>("./combat/parts/*/index.tsx", { eager: true }),
 );
