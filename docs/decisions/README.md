@@ -39,3 +39,5 @@ One note for each relevant choice: context, decision, consequences.
   its memory over hours.
 - [0023: Browser test](0023-browser-test.md): both screens on the built server, and how the drawing is
   checked.
+- [0025: Light on the GM's map](0025-light-on-the-gm-map.md): how the map view draws it, what is computed
+  again, and what sight will add.
