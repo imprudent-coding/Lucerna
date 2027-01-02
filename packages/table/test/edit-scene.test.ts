@@ -370,8 +370,7 @@ describe("what the players receive", () => {
   test("a new opening never shares a place with a secret door, not even one of a wall almost parallel", () => {
     for (let seed = 0; seed < 1_000; seed++) {
       const random = makeRandom(seed);
-      // Closer than the tolerance from end to end, the view straightens them into one line (note 0006).
-      const rise = (3 + random.next() * 27) * (random.chance(0.5) ? 1 : -1);
+      const rise = random.next() * 60 - 30;
       let scene: Scene = { ...emptyScene(), walls: [wall("a", [100, 300], [700, 300]), wall("b", [100, 300 - rise], [700, 300 + rise])] }; // prettier-ignore
       for (let added = 0; added < 8; added++) {
         const opening = random.chance(0.5)
@@ -384,6 +383,58 @@ describe("what the players receive", () => {
       const openings = scene.openings.filter((opening) => !isSecret(opening));
       expect(viewOf(scene)).toBe(viewOf({ ...scene, openings }));
     }
+  });
+
+  test("does not change for a secret door with another wall a few pixels away", () => {
+    const scene = { ...emptyScene(), walls: [wall("a", [100, 100], [500, 100]), wall("b", [300, 101], [300, 400])] }; // prettier-ignore
+    const inserted = insertOpening(scene, [280, 100], {
+      opening: { id: "s", type: "secret_door", state: "closed" },
+      width: 40,
+      reach: 5,
+    });
+    if (!inserted.ok) throw new Error("There is room");
+    expect(viewOf(inserted.scene)).toBe(viewOf(scene));
+  });
+
+  test("has the same walls with and without them, with walls 0 to 5 pixels apart and openings that touch or overlap", () => {
+    let touching = 0;
+    for (let seed = 0; seed < 3_000; seed++) {
+      const random = makeRandom(seed);
+      const near = () => (random.chance(0.5) ? Math.floor(random.next() * 6) : random.next() * 5);
+      const isSlanted = random.chance(0.5);
+      const on = (x: number, off = 0): Point => [x, 200 + off + (isSlanted ? (x - 100) * 0.37 : 0)];
+      const walls = [
+        wall("main", on(100), on(300), on(600)),
+        wall("beside", on(150 + near(), near()), on(450, near())),
+        wall("after", on(600 + near(), near()), on(700)),
+      ];
+      for (let index = 0; index < 4; index++) {
+        const x = 120 + random.next() * 460;
+        walls.push(wall(`t${index}`, on(x, near()), [x + random.next() * 50, 590]));
+      }
+      let scene: Scene = { ...emptyScene(), walls };
+      for (let added = 0; added < 6; added++) {
+        const kind = random.chance(0.6)
+          ? ({ id: `o${added}`, type: "secret_door", state: "closed" } as const)
+          : ({ id: `o${added}`, type: "window" } as const);
+        // Near an end of a wall, or of an opening, more often than not.
+        const ends = [...scene.walls.flatMap(({ points }) => points), ...scene.openings.flatMap(({ from, to }) => [from, to])]; // prettier-ignore
+        const [x] = random.pick(ends, [300, 200]);
+        const at = Math.min(570, Math.max(130, x + (random.next() * 60 - 30)));
+        const result = insertOpening(scene, on(at), { opening: kind, width: 30, reach: 9 });
+        if (result.ok) scene = result.scene;
+        else if (random.chance(0.3)) {
+          // Only an import, or a wall moved over another, can do this.
+          const [from, to] = at < 300 ? [on(at - 20), on(Math.min(300, at + 20))] : [on(Math.max(300, at - 20)), on(at + 20)]; // prettier-ignore
+          scene = { ...scene, openings: [...scene.openings, { ...kind, from, to }] };
+        }
+      }
+      const openings = scene.openings.filter((opening) => !isSecret(opening));
+      if (openings.length === scene.openings.length) continue;
+      touching++;
+      expect(shownIn(scene).rest, String(seed)).toBe(shownIn({ ...scene, openings }).rest);
+    }
+    expect(touching).toBeGreaterThan(2_000);
   });
 
   test("does not change when a secret door is added, moved or deleted", () => {

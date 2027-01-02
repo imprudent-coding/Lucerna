@@ -24,6 +24,9 @@ const MAX_WALLS_BESIDE_DOORS = 200_000;
 const MAX_COMPARISONS = 50_000_000;
 const MAX_CLOSE_PAIRS = 500_000;
 
+/** Walls along one secret door, again far above any real map. Beyond it, they count only one by one. */
+const MAX_CHAINED = 100;
+
 interface Geometry {
   walls: readonly Wall[];
   openings: readonly Opening[];
@@ -118,9 +121,11 @@ function cutOut(stretch: Segment, secret: Segment): Segment[] {
  * line, which would tell that something else is there, and so would decimals among whole pixels.
  */
 function onLine([from, to]: Segment, end: Point, along: number): Point {
-  if (distanceToSegment(end, [from, to]) <= TOUCHING) return end;
+  const isOnIt = distanceToSegment(end, [from, to]) <= TOUCHING;
   const t = along / distance(from, to);
-  const point: Point = [from[0] + t * (to[0] - from[0]), from[1] + t * (to[1] - from[1])];
+  const point: Point = isOnIt
+    ? end
+    : [from[0] + t * (to[0] - from[0]), from[1] + t * (to[1] - from[1])];
   const isWhole = [...from, ...to].every(Number.isInteger);
   return isWhole ? [Math.round(point[0]), Math.round(point[1])] : point;
 }
@@ -135,6 +140,8 @@ function fillGaps(door: Segment, walls: readonly Segment[]): Segment[] {
     .filter((wall) => wall !== null)
     .sort((a, b) => a.start - b.start);
   const length = distance(...door);
+  // Most doors are put on a wall that is whole. They add nothing, so the view is the one without them.
+  if (isCovered(along, length)) return [];
   // A door that ends halfway between two wall ends joins them.
   const pieces = door.flatMap((end) => {
     const [first, ...others] = nearestVertices(end, walls);
@@ -167,6 +174,24 @@ function fillGaps(door: Segment, walls: readonly Segment[]): Segment[] {
     pieces.push(...attach(door[1], previous.segment, walls));
   }
   return pieces;
+}
+
+/** Whether walls that touch each other run from one end of the line to the other, without any gap. */
+function isCovered(along: readonly Alongside[], length: number): boolean {
+  if (along.some(({ start, end }) => start <= TOUCHING && end >= length - TOUCHING)) return true;
+  if (along.length > MAX_CHAINED) return false;
+  const waiting = new Set(along);
+  const reached = along.filter(({ start }) => start <= TOUCHING);
+  for (const wall of reached) {
+    if (wall.end >= length - TOUCHING) return true;
+    waiting.delete(wall);
+    for (const other of waiting) {
+      if (!touch(wall.segment, other.segment)) continue;
+      waiting.delete(other);
+      reached.push(other);
+    }
+  }
+  return false;
 }
 
 /** A quick test on the rectangles around them, as most walls are far from the door. */
