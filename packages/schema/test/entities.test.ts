@@ -606,6 +606,21 @@ test("reports at most 100 errors", () => {
   expect(!result.ok && result.errors).toHaveLength(100);
 });
 
+test("a session and an exploration stored before phase 4 are still valid", () => {
+  const session = without(valid.session, "knownCreatureIds", "preparedSceneId");
+  expect(parseValid(sessionSchema, session)).toEqual({ ...session, knownCreatureIds: [] });
+  const fog = { covered: "AAA=", revealed: "/8A=" };
+  expect(parseValid(explorationSchema, { ...valid.exploration, ...fog })).toMatchObject(fog);
+});
+
+test("whose turns a marker counts needs how many", () => {
+  const marker = { type: "dead", visibility: "everyone", turnOf: "k2" };
+  const input = { ...valid.monster, markers: [marker] };
+  expect(parseEntity(creatureSchema, input)).toMatchObject({
+    errors: [{ code: "missing_field", path: ["markers", 0, "roundsLeft"] }],
+  });
+});
+
 test("a scene and a session stored before they had an order and a framing are still valid", () => {
   const scene = without(valid.scene, "order");
   expect(parseValid(sceneSchema, scene)).toEqual(scene);

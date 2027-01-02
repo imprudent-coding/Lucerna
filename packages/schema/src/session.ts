@@ -6,6 +6,7 @@ import {
   MAX_COORDINATE,
   MAX_IMAGE_SIDE,
   MAX_INITIATIVE,
+  MAX_KNOWN_CREATURES,
   MAX_ROUNDS,
 } from "./limits.ts";
 
@@ -18,10 +19,24 @@ export const visionModeSchema = z.enum([
 ]);
 export type VisionMode = z.infer<typeof visionModeSchema>;
 
-const combatantSchema = z.strictObject({
+export const combatantSchema = z.strictObject({
   creatureId: idSchema,
   /** Null while the result is awaited. */
   result: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE).nullable(),
+});
+
+/** In turn order, which the GM can change whatever the results are. */
+export const initiativeSchema = uniqueList(
+  combatantSchema,
+  MAX_COMBATANTS,
+  ({ creatureId }) => creatureId,
+  "creatureId",
+);
+
+/** Whose turn it is. */
+export const turnSchema = z.strictObject({
+  round: z.int().min(1).max(MAX_ROUNDS),
+  creatureId: idSchema,
 });
 
 /** What the players see while it is lowered: an image, with the tips of the campaign. */
@@ -48,18 +63,18 @@ export const sessionSchema = z
     sceneId: idSchema.optional(),
     /** The part of that scene that the players' screen fits. Absent for the whole map. */
     framing: areaSchema.optional(),
+    /** The scene whose image the players' screen loads in advance, because the GM asked for it. */
+    preparedSceneId: idSchema.optional(),
     visionMode: visionModeSchema.default("active_highlighted"),
-    /** In turn order, which the GM can change whatever the results are. */
-    initiative: uniqueList(
-      combatantSchema,
-      MAX_COMBATANTS,
-      ({ creatureId }) => creatureId,
-      "creatureId",
-    ).default([]),
+    /** Without a turn, the order is being prepared. */
+    initiative: initiativeSchema.default([]),
     /** Absent when combat has not started. */
-    turn: z
-      .strictObject({ round: z.int().min(1).max(MAX_ROUNDS), creatureId: idSchema })
-      .optional(),
+    turn: turnSchema.optional(),
+    /**
+     * The monsters that the players have already seen on the scene shown: only these are in their turn
+     * order. One leaves the list when the GM hides it, and all do with the scene.
+     */
+    knownCreatureIds: uniqueList(idSchema, MAX_KNOWN_CREATURES, (id) => id).default([]),
     curtain: curtainSchema,
     /** That screen has no account to take the language from. */
     playersScreenLanguage: languageSchema,

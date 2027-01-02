@@ -61,6 +61,7 @@ export function campaignRoutes({ database, imageFolder, tables }: ApiOptions): R
             campaignId: id,
             visionMode: "active_highlighted",
             initiative: [],
+            knownCreatureIds: [],
             curtain: { lowered: false },
             playersScreenLanguage: language,
           },

@@ -61,7 +61,9 @@ initiative, the tips of a scene and the creature that an effect follows. When th
 | -------------------------------- | --------------------------------------------------------------------------------- |
 | Scene shown by the session       | No scene                                                                          |
 | Tips of a scene                  | Deleted                                                                           |
+| Scene to prepare (note 0027)     | No scene                                                                          |
 | Place in the initiative          | Deleted                                                                           |
+| Monster that the players know    | Deleted from the list, which is emptied if the scene shown is deleted             |
 | Turn of the creature             | Of the next one in the order, in the next round if it was the last; then, no turn |
 | Effect that follows the creature | Deleted: detached, the effect of a hidden creature would appear to the players    |
 | `templateId` of a monster        | Unchanged: it only records where the monster comes from                           |

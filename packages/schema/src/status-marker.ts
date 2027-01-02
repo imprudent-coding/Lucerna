@@ -27,34 +27,55 @@ export type Visibility = z.infer<typeof visibilitySchema>;
 
 const markerFields = {
   visibility: visibilitySchema,
-  /** Absent when the marker stays until it is removed. */
+  /**
+   * Absent when the marker stays until it is removed. One less at the end of each turn of `turnOf`: at 0
+   * the marker goes away.
+   */
   roundsLeft: z.int().min(0).max(MAX_ROUNDS).optional(),
+  /** The creature whose turns count. Absent for the one that has the marker. It can have been deleted. */
+  turnOf: idSchema.optional(),
+  /** Added during a turn of that creature, whose end does not count. */
+  addedInTurn: z.literal(true).optional(),
+};
+/** What the GM chooses. */
+const newMarkerFields = {
+  visibility: visibilitySchema,
+  roundsLeft: z.int().min(1).max(MAX_ROUNDS).optional(),
+  turnOf: idSchema.optional(),
 };
 const deathSavesSchema = z.int().min(0).max(MAX_DEATH_SAVES);
 
-export const statusMarkerSchema = z.discriminatedUnion("type", [
-  z.strictObject({ ...markerFields, type: z.literal("condition"), condition: conditionSchema }),
-  z.strictObject({
-    ...markerFields,
-    type: z.literal("exhaustion"),
-    level: z.int().min(1).max(MAX_EXHAUSTION),
-  }),
-  z.strictObject({
-    ...markerFields,
-    type: z.literal("down"),
-    deathSaves: z.strictObject({ successes: deathSavesSchema, failures: deathSavesSchema }),
-  }),
-  z.strictObject({ ...markerFields, type: z.literal("stable") }),
-  z.strictObject({ ...markerFields, type: z.literal("dead") }),
-  z.strictObject({ ...markerFields, type: z.literal("concentration") }),
-  z.strictObject({
-    ...markerFields,
-    type: z.literal("custom"),
-    id: idSchema,
-    name: nameSchema,
-    color: colorSchema,
-  }),
-]);
+/** Successes and failures of the saving throws of a creature that is down. */
+export const deathSavesFields = { successes: deathSavesSchema, failures: deathSavesSchema };
+
+const markerSchema = <Fields extends z.ZodRawShape, Id extends z.ZodType>(fields: Fields, id: Id) =>
+  z.discriminatedUnion("type", [
+    z.strictObject({ ...fields, type: z.literal("condition"), condition: conditionSchema }),
+    z.strictObject({
+      ...fields,
+      type: z.literal("exhaustion"),
+      level: z.int().min(1).max(MAX_EXHAUSTION),
+    }),
+    z.strictObject({
+      ...fields,
+      type: z.literal("down"),
+      deathSaves: z.strictObject(deathSavesFields),
+    }),
+    z.strictObject({ ...fields, type: z.literal("stable") }),
+    z.strictObject({ ...fields, type: z.literal("dead") }),
+    z.strictObject({ ...fields, type: z.literal("concentration") }),
+    z.strictObject({
+      ...fields,
+      type: z.literal("custom"),
+      id,
+      name: nameSchema,
+      color: colorSchema,
+    }),
+  ]);
+
+export const statusMarkerSchema = markerSchema(markerFields, idSchema);
+/** A marker as a command gives it. A custom one without an id is new. */
+export const newMarkerSchema = markerSchema(newMarkerFields, idSchema.exactOptional());
 export type StatusMarker = z.infer<typeof statusMarkerSchema>;
 
 /** What a creature can have only once, apart from custom markers. */
@@ -78,6 +99,10 @@ export const statusMarkersSchema = z
     const slots = new Set<string>();
     const customIds = new Set<string>();
     for (const [index, marker] of markers.entries()) {
+      // Whose turns count means nothing without how many.
+      if (marker.roundsLeft === undefined && (marker.turnOf ?? marker.addedInTurn) !== undefined) {
+        ctx.addIssue(customIssue("missing_field", [index, "roundsLeft"], {}));
+      }
       if (marker.type === "custom") {
         const { id } = marker;
         if (customIds.has(id)) ctx.addIssue(idIssue("duplicate_id", [index, "id"], id));

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { ProtocolError } from "./protocol-errors.ts";
 
 /** Raised by every change that a client or a server of the previous version would not understand. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /**
  * Close code of a socket whose session has ended: the client must sign in again, not just reconnect.

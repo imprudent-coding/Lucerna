@@ -20,9 +20,13 @@ export function playersView(state: GameState, walls?: PlayersWalls): PlayersView
  */
 export function playersFileIds(view: PlayersView): Set<string> {
   if (view.stage === "frozen") return new Set();
-  if (view.stage === "curtain") return new Set(view.imageId === undefined ? [] : [view.imageId]);
+  const ids = new Set(view.preload);
+  if (view.stage === "curtain") {
+    if (view.imageId !== undefined) ids.add(view.imageId);
+    return ids;
+  }
   const { scene, creatures } = view;
-  const ids = new Set(creatures.flatMap(({ imageId }) => imageId ?? []));
+  for (const { imageId } of creatures) if (imageId !== undefined) ids.add(imageId);
   if (scene) ids.add(scene.image.fileId);
   for (const effect of scene?.effects ?? []) {
     if (effect.type === "animation" && effect.source.type === "video")

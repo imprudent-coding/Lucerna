@@ -28,6 +28,8 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
         "monster_template",
         "appearance",
         "marker",
+        "quick_card",
+        "tip",
         "file",
       ]),
       id: z.string(),
@@ -51,9 +53,20 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
           "zone_crosses_itself",
           /** An opening would be left without a wall under it. */
           "opening_off_wall",
+          /** The command needs a turn, and combat has not started. */
+          "no_combat",
+          "combat_already_started",
+          /** Nobody is in the initiative. */
+          "no_combatants",
+          /** Nothing comes before the first turn of the first round. */
+          "first_turn",
+          /** Death saving throws are only for a creature that is down. */
+          "not_down",
+          /** The quick card has no limit of uses. */
+          "unlimited_uses",
         ])
         .exactOptional(),
-      /** The element of the scene that the reason is about. */
+      /** The element of the scene, or the creature, that the reason is about. */
       id: z.string().exactOptional(),
     }),
   }),

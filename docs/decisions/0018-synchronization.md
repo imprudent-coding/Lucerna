@@ -125,7 +125,7 @@ Opening a table takes 63 ms for a GM, with 682 kB of state, and 20 ms more for t
 
 ## Consequences
 
-- `PROTOCOL_VERSION` is 5, since `step_tokens` and `disk_full`.
+- `PROTOCOL_VERSION` became 5 with `step_tokens` and `disk_full`.
 - To add a command, follow note 0013, and add it to `CROSSED` in `tables.test.ts`, which does not compile without
   it and checks that it cannot reach the campaign of someone else.
 - Messages are not compressed. On a slow line the state is the only one that matters: it would become 126 kB

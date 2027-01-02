@@ -522,8 +522,41 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   apply_healing: [{ creatureIds: ["bob-hero"], amount: 1 }, notYet],
   add_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead", visibility: "everyone" } }, notYet], // prettier-ignore
   remove_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead" } }, notYet],
-  next_turn: [{}, notYet],
+  next_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, notYet],
   reorder_initiative: [{ creatureIds: ["bob-hero"] }, notYet],
+  add_combatants: [{ combatants: [{ creatureId: "bob-hero", result: 3 }] }, notYet],
+  remove_combatants: [{ creatureIds: ["bob-hero"] }, notYet],
+  set_initiative: [{ results: [{ creatureId: "bob-hero", result: 3 }] }, notYet],
+  start_combat: [{}, notYet],
+  previous_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, notYet],
+  end_combat: [{}, notYet],
+  set_temporary_hit_points: [{ creatureIds: ["bob-hero"], amount: 3 }, notYet],
+  set_hit_points: [{ creatureId: "bob-hero", current: 3 }, notYet],
+  set_death_saves: [{ creatureId: "bob-hero", successes: 1, failures: 0 }, notYet],
+  add_quick_card: [
+    { owner: { kind: "creature", id: "bob-hero" }, card: { name: "N", text: "" } },
+    notYet,
+  ],
+  edit_quick_card: [
+    { owner: { kind: "creature", id: "bob-hero" }, cardId: "q1", changes: {} },
+    notYet,
+  ],
+  remove_quick_card: [{ owner: { kind: "creature", id: "bob-hero" }, cardId: "q1" }, notYet],
+  reorder_quick_cards: [{ owner: { kind: "creature", id: "bob-hero" }, cardIds: ["q1"] }, notYet],
+  set_quick_card_uses: [{ creatureId: "bob-hero", cardId: "q1", remaining: 0 }, notYet],
+  take_rest: [{ creatureIds: ["bob-hero"], rest: "long_rest" }, notYet],
+  add_tip: [{ tip: { scope: "scene", sceneId: "bob-s1", text: "T" } }, notYet],
+  edit_tip: [{ tipId: "bob-t1", tip: { scope: "general", text: "T" } }, notYet],
+  remove_tip: [{ tipId: "bob-t1" }, notYet],
+  reorder_tips: [{ tipIds: ["bob-t1"] }, notYet],
+  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
+  paint_fog: [
+    { sceneId: "bob-s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } },
+    notYet,
+  ],
+  clear_fog: [{ sceneId: "bob-s1" }, notYet],
+  clear_exploration: [{ sceneId: "bob-s1" }, notYet],
+  undo: [{ stepId: 1 }, notYet],
 };
 
 test("no command reaches the campaign of another owner", async () => {
@@ -612,7 +645,7 @@ test("what the players do not see sends them nothing, and the rest one view", as
 });
 
 describe("random commands", () => {
-  const STEPS = 250;
+  const STEPS = 400;
 
   test.each([1, 2, 3, 4])(
     "never send a secret to the players, seed %i",

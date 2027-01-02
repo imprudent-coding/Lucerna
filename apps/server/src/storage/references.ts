@@ -4,7 +4,8 @@ import { selectRow, TABLES } from "./entities.ts";
 import { StorageError } from "./errors.ts";
 
 // The references inside the JSON that the foreign keys of the tables do not cover: the initiative
-// of the session, the tips of the scenes and the creatures that effects follow.
+// of the session, the monsters that the players know, the scene prepared, the tips of the scenes and the creatures that
+// effects follow.
 
 /** Fails if one of these entities, already stored, refers to a missing scene or creature. */
 export function checkReferences(
@@ -26,6 +27,10 @@ export function checkReferences(
   for (const { creatureId } of stored.session?.initiative ?? []) {
     check("creatures", creatureId, "The initiative");
   }
+  for (const id of stored.session?.knownCreatureIds ?? []) {
+    check("creatures", id, "The list of the creatures seen");
+  }
+  check("scenes", stored.session?.preparedSceneId, "The scene to prepare");
   for (const { id, effects } of stored.scenes) {
     for (const effect of effects) {
       check("creatures", effect.attachedCreatureId, `Effect ${effect.id} of scene ${id}`);
@@ -60,10 +65,20 @@ export function removeFromScene(scene: Scene, { creatures }: Gone): Scene {
 export function removeFromSession(session: Session, { scenes, creatures }: Gone): Session {
   const initiative = session.initiative.filter(({ creatureId }) => !creatures.has(creatureId));
   const sceneIsGone = session.sceneId !== undefined && scenes.has(session.sceneId);
-  if (!sceneIsGone && initiative.length === session.initiative.length) return session;
+  const preparedIsGone =
+    session.preparedSceneId !== undefined && scenes.has(session.preparedSceneId);
+  const known = session.knownCreatureIds.filter((id) => !creatures.has(id));
+  const isSame =
+    !sceneIsGone &&
+    !preparedIsGone &&
+    initiative.length === session.initiative.length &&
+    known.length === session.knownCreatureIds.length;
+  if (isSame) return session;
   return {
     ...session,
     sceneId: sceneIsGone ? undefined : session.sceneId,
+    preparedSceneId: preparedIsGone ? undefined : session.preparedSceneId,
+    knownCreatureIds: sceneIsGone ? [] : known,
     initiative,
     turn: turnWithout(session, creatures),
   };

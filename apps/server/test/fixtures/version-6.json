@@ -1,0 +1,535 @@
+{
+  "users": [
+    {
+      "id": "u1",
+      "name_key": "ada",
+      "data": {
+        "id": "u1",
+        "name": "Ada",
+        "role": "gm",
+        "language": "it",
+        "disabled": false,
+        "passwordHash": "hash"
+      }
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "c1",
+      "revision": 2,
+      "data": {
+        "id": "c1",
+        "ownerId": "u1",
+        "name": "The long road",
+        "gmNotes": "The innkeeper lies.",
+        "distanceUnit": "metres",
+        "tips": [
+          {
+            "id": "t1",
+            "text": "Ask questions.",
+            "scope": "general"
+          },
+          {
+            "id": "t2",
+            "text": "Winter is near.",
+            "scope": "campaign"
+          },
+          {
+            "id": "t3",
+            "text": "It smells of smoke.",
+            "scope": "scene",
+            "sceneId": "s1"
+          }
+        ],
+        "showWounded": true
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "campaign_id": "c1",
+      "id": "s1",
+      "data": {
+        "id": "s1",
+        "campaignId": "c1",
+        "name": "Mill",
+        "order": 3,
+        "gmNotes": "A trap under the stairs.",
+        "image": {
+          "fileId": "f3",
+          "width": 100,
+          "height": 80
+        },
+        "grid": {
+          "size": 10,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        "ambientLight": "night",
+        "walls": [
+          {
+            "id": "w1",
+            "points": [
+              [0, 0],
+              [100, 80]
+            ]
+          }
+        ],
+        "openings": [
+          {
+            "id": "o1",
+            "from": [0, 0],
+            "to": [5, 4],
+            "type": "secret_door",
+            "state": "closed"
+          }
+        ],
+        "lights": [
+          {
+            "id": "l1",
+            "position": [30, 30],
+            "bright": 4,
+            "dim": 4,
+            "color": "#ffb066"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "type": "indoor",
+            "polygon": [
+              [0, 0],
+              [50, 0],
+              [50, 40]
+            ]
+          }
+        ],
+        "effects": [
+          {
+            "id": "e1",
+            "position": [10, 10],
+            "shape": {
+              "type": "cone",
+              "length": 3,
+              "direction": 90
+            },
+            "duration": {
+              "type": "until_removed"
+            },
+            "type": "area",
+            "color": "#ff8800"
+          },
+          {
+            "id": "e2",
+            "position": [10, 10],
+            "shape": {
+              "type": "line",
+              "length": 20,
+              "width": 1,
+              "direction": 0
+            },
+            "duration": {
+              "type": "instant"
+            },
+            "type": "animation",
+            "source": {
+              "type": "built_in",
+              "name": "lightning"
+            }
+          },
+          {
+            "id": "e3",
+            "position": [10, 10],
+            "shape": {
+              "type": "cube",
+              "side": 3
+            },
+            "duration": {
+              "type": "until_removed"
+            },
+            "type": "animation",
+            "source": {
+              "type": "video",
+              "fileId": "f9"
+            }
+          },
+          {
+            "id": "e4",
+            "position": [10, 10],
+            "shape": {
+              "type": "circle",
+              "radius": 0
+            },
+            "duration": {
+              "type": "rounds",
+              "roundsLeft": 10
+            },
+            "attachedCreatureId": "k1",
+            "type": "light",
+            "dim": 2,
+            "color": "#ffffff"
+          },
+          {
+            "id": "e5",
+            "position": [-50, 10],
+            "shape": {
+              "type": "circle",
+              "radius": 4
+            },
+            "duration": {
+              "type": "until_removed"
+            },
+            "type": "visibility",
+            "sight": "blocked"
+          }
+        ]
+      }
+    },
+    {
+      "campaign_id": "c1",
+      "id": "s2",
+      "data": {
+        "id": "s2",
+        "campaignId": "c1",
+        "name": "Cave",
+        "order": 3,
+        "gmNotes": "A trap under the stairs.",
+        "image": {
+          "fileId": "f3",
+          "width": 100,
+          "height": 80
+        },
+        "grid": {
+          "size": 10,
+          "offsetX": 0,
+          "offsetY": 0
+        },
+        "ambientLight": "night",
+        "walls": [
+          {
+            "id": "w1",
+            "points": [
+              [0, 0],
+              [100, 80]
+            ]
+          }
+        ],
+        "openings": [
+          {
+            "id": "o1",
+            "from": [0, 0],
+            "to": [5, 4],
+            "type": "secret_door",
+            "state": "closed"
+          }
+        ],
+        "lights": [
+          {
+            "id": "l1",
+            "position": [30, 30],
+            "bright": 4,
+            "dim": 4,
+            "color": "#ffb066"
+          }
+        ],
+        "zones": [
+          {
+            "id": "z1",
+            "type": "indoor",
+            "polygon": [
+              [0, 0],
+              [50, 0],
+              [50, 40]
+            ]
+          }
+        ],
+        "effects": []
+      }
+    }
+  ],
+  "creatures": [
+    {
+      "campaign_id": "c1",
+      "id": "k1",
+      "data": {
+        "id": "k1",
+        "campaignId": "c1",
+        "name": "Mira",
+        "gmNotes": "",
+        "armorClass": 15,
+        "speed": 6,
+        "darkvision": 12,
+        "size": 2,
+        "initiativeBonus": -1,
+        "quickCards": [
+          {
+            "id": "q1",
+            "name": "Second try",
+            "text": "Roll again.",
+            "uses": {
+              "remaining": 0,
+              "max": 2,
+              "recovery": "short_rest"
+            },
+            "link": "https://example.com/second-try?x=1"
+          },
+          {
+            "id": "q2",
+            "name": "Shove",
+            "text": ""
+          }
+        ],
+        "appearances": [
+          {
+            "id": "a1",
+            "name": "Spring",
+            "imageId": "f1"
+          },
+          {
+            "id": "a2",
+            "name": "Winter",
+            "imageId": "f2",
+            "size": 2
+          }
+        ],
+        "defaultAppearanceId": "a1",
+        "hitPoints": {
+          "current": 0,
+          "max": 20,
+          "temporary": 3
+        },
+        "markers": [
+          {
+            "visibility": "everyone",
+            "type": "condition",
+            "condition": "unconscious"
+          },
+          {
+            "visibility": "everyone",
+            "roundsLeft": 2,
+            "type": "condition",
+            "condition": "prone"
+          },
+          {
+            "visibility": "gm_only",
+            "type": "exhaustion",
+            "level": 6
+          },
+          {
+            "visibility": "everyone",
+            "type": "down",
+            "deathSaves": {
+              "successes": 2,
+              "failures": 3
+            }
+          },
+          {
+            "visibility": "gm_only",
+            "roundsLeft": 10,
+            "type": "concentration"
+          },
+          {
+            "visibility": "gm_only",
+            "type": "custom",
+            "id": "m1",
+            "name": "Marked",
+            "color": "#aa0000"
+          },
+          {
+            "visibility": "everyone",
+            "type": "custom",
+            "id": "m2",
+            "name": "Marked",
+            "color": "#aa0000"
+          }
+        ],
+        "activeAppearanceId": "a2",
+        "kind": "character"
+      }
+    },
+    {
+      "campaign_id": "c1",
+      "id": "k2",
+      "data": {
+        "id": "k2",
+        "campaignId": "c1",
+        "name": "Guard 1",
+        "gmNotes": "",
+        "armorClass": 15,
+        "speed": 6,
+        "darkvision": 12,
+        "size": 2,
+        "initiativeBonus": -1,
+        "quickCards": [
+          {
+            "id": "q1",
+            "name": "Second try",
+            "text": "Roll again.",
+            "uses": {
+              "remaining": 0,
+              "max": 2,
+              "recovery": "short_rest"
+            },
+            "link": "https://example.com/second-try?x=1"
+          },
+          {
+            "id": "q2",
+            "name": "Shove",
+            "text": ""
+          }
+        ],
+        "appearances": [
+          {
+            "id": "a1",
+            "name": "Spring",
+            "imageId": "f1"
+          },
+          {
+            "id": "a2",
+            "name": "Winter",
+            "imageId": "f2",
+            "size": 2
+          }
+        ],
+        "defaultAppearanceId": "a1",
+        "hitPoints": {
+          "current": 11,
+          "max": 11,
+          "temporary": 0
+        },
+        "markers": [],
+        "activeAppearanceId": "a1",
+        "kind": "monster",
+        "templateId": "mt1"
+      }
+    }
+  ],
+  "monster_templates": [
+    {
+      "campaign_id": "c1",
+      "id": "mt1",
+      "data": {
+        "id": "mt1",
+        "campaignId": "c1",
+        "name": "Guard",
+        "gmNotes": "",
+        "armorClass": 15,
+        "speed": 6,
+        "darkvision": 12,
+        "size": 2,
+        "initiativeBonus": -1,
+        "quickCards": [
+          {
+            "id": "q1",
+            "name": "Second try",
+            "text": "Roll again.",
+            "uses": {
+              "remaining": 0,
+              "max": 2,
+              "recovery": "short_rest"
+            },
+            "link": "https://example.com/second-try?x=1"
+          },
+          {
+            "id": "q2",
+            "name": "Shove",
+            "text": ""
+          }
+        ],
+        "appearances": [
+          {
+            "id": "a1",
+            "name": "Spring",
+            "imageId": "f1"
+          },
+          {
+            "id": "a2",
+            "name": "Winter",
+            "imageId": "f2",
+            "size": 2
+          }
+        ],
+        "defaultAppearanceId": "a1",
+        "maxHitPoints": 11
+      }
+    }
+  ],
+  "tokens": [
+    {
+      "campaign_id": "c1",
+      "id": "tk1",
+      "data": {
+        "id": "tk1",
+        "sceneId": "s1",
+        "creatureId": "k1",
+        "position": [105, 105.5],
+        "size": 1,
+        "hidden": false,
+        "controlledBy": []
+      }
+    },
+    {
+      "campaign_id": "c1",
+      "id": "tk2",
+      "data": {
+        "id": "tk2",
+        "sceneId": "s1",
+        "creatureId": "k2",
+        "position": [105, 105.5],
+        "size": 1,
+        "hidden": true,
+        "controlledBy": []
+      }
+    }
+  ],
+  "explorations": [
+    {
+      "campaign_id": "c1",
+      "scene_id": "s1",
+      "data": {
+        "sceneId": "s1",
+        "cellSize": 20,
+        "columns": 5,
+        "rows": 2,
+        "seen": "/8A="
+      }
+    }
+  ],
+  "sessions": [
+    {
+      "campaign_id": "c1",
+      "id": "ss1",
+      "data": {
+        "id": "ss1",
+        "campaignId": "c1",
+        "sceneId": "s1",
+        "framing": {
+          "x": 10,
+          "y": 0,
+          "width": 50,
+          "height": 40.5
+        },
+        "visionMode": "party",
+        "initiative": [
+          {
+            "creatureId": "k2",
+            "result": 4
+          },
+          {
+            "creatureId": "k1",
+            "result": 17
+          }
+        ],
+        "turn": {
+          "round": 1,
+          "creatureId": "k1"
+        },
+        "curtain": {
+          "lowered": true,
+          "imageId": "f4"
+        },
+        "playersScreenLanguage": "it"
+      }
+    }
+  ]
+}

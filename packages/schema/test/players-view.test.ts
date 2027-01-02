@@ -1,17 +1,27 @@
 import { describe, expect, test } from "vitest";
 import {
+  decodeMask,
+  listWatchers,
   playersServerMessageSchema,
   toPlayersView,
   toPlayersWalls,
   type GameState,
   type Opening,
   type PlayersView,
+  type PlayersVision,
+  type PlayersWalls,
   type Point,
   type Scene,
 } from "../src/index.ts";
 import { CANARY, PRIVATE_NUMBERS, richState } from "./players-view-fixtures.ts";
 
-const messageOf = (state: GameState) => ({ type: "view", view: toPlayersView(state) });
+/**
+ * The view when the party sees the whole map. Hidden tokens are named too: what the GM hides must stay out
+ * whatever the characters see.
+ */
+const viewOf = (state: GameState, walls?: PlayersWalls) =>
+  toPlayersView(state, walls, { tokenIds: new Set(state.tokens.map(({ id }) => id)) });
+const messageOf = (state: GameState) => ({ type: "view", view: viewOf(state) });
 const serialize = (state: GameState) => JSON.stringify(messageOf(state));
 
 function expectValid(state: GameState): void {
@@ -20,7 +30,7 @@ function expectValid(state: GameState): void {
 }
 
 function tableOf(state: GameState): Extract<PlayersView, { stage: "table" }> {
-  const view = toPlayersView(state);
+  const view = viewOf(state);
   if (view.stage !== "table") throw new Error(`Unexpected stage: ${view.stage}`);
   return view;
 }
@@ -44,7 +54,7 @@ function leaves(value: unknown): unknown[] {
 }
 
 test("the view has exactly these fields", () => {
-  const view = JSON.parse(JSON.stringify(toPlayersView(richState()))) as unknown;
+  const view = JSON.parse(JSON.stringify(viewOf(richState()))) as unknown;
   expect(view).toEqual({
     stage: "table",
     visionMode: "party",
@@ -87,7 +97,7 @@ test("the view has exactly these fields", () => {
         { id: "t-hero", creatureId: "hero", position: [110, 120], size: 2 },
         { id: "t-guard", creatureId: "guard", position: [130, 140], size: 1 },
       ],
-      exploration: { cellSize: 80, columns: 5, rows: 2, seen: "/8A=" },
+      exploration: { cellSize: 80, columns: 5, rows: 2, explored: "/8A=" },
     },
     creatures: [
       {
@@ -151,7 +161,7 @@ describe("canaries", () => {
     const state = richState();
     state.session.visionMode = "frozen";
     expectNoCanary(state);
-    expect(toPlayersView(state)).toEqual({
+    expect(viewOf(state)).toEqual({
       stage: "frozen",
       visionMode: "frozen",
       language: "it",
@@ -171,13 +181,14 @@ describe("canaries", () => {
     state.session.curtain = { lowered: true, imageId: "illustration" };
     expectNoCanary(state);
     expectValid(state);
-    expect(toPlayersView(state)).toEqual({
+    expect(viewOf(state)).toEqual({
       stage: "curtain",
       visionMode: "party",
       language: "it",
       distanceUnit: "metres",
       tips: ["Ask questions.", "Winter is near.", "It smells of smoke."],
       imageId: "illustration",
+      preload: ["map"],
     });
   });
 });
@@ -189,16 +200,205 @@ test("without a framing, the view asks for the whole map", () => {
   expectValid(state);
 });
 
-test("under the curtain, changing scene changes nothing", () => {
+test("under the curtain, changing scene changes only the image to load", () => {
   const state = richState();
   state.campaign.tips = state.campaign.tips.filter(({ scope }) => scope !== "scene");
   state.session.curtain.lowered = true;
-  const before = serialize(state);
+  const before = viewOf(state);
   state.session.sceneId = "s2";
   sceneOf(state).id = "s2";
   sceneOf(state).image.fileId = "another-map";
   state.tokens = [];
-  expect(serialize(state)).toBe(before);
+  expect(viewOf(state)).toEqual({ ...before, preload: ["another-map"] });
+  expectValid(state);
+});
+
+describe("the next map", () => {
+  const withNext = (prepared?: string) => {
+    const state = richState();
+    const next: Scene = {
+      ...structuredClone(sceneOf(state)),
+      id: "next",
+      name: `${CANARY}-next`,
+      image: { fileId: "next-map", width: 987, height: 988 },
+    };
+    if (prepared !== undefined) state.session.preparedSceneId = prepared;
+    return { ...state, scenes: [sceneOf(state), next] };
+  };
+
+  test("is in no view until the GM asks to prepare it, then as a file and nothing else", () => {
+    expect(JSON.stringify(viewOf(withNext()))).toBe(JSON.stringify(viewOf(richState())));
+    const view = viewOf(withNext("next"));
+    expect(view).toEqual({ ...viewOf(richState()), preload: ["next-map"] });
+    expect(JSON.stringify(view)).not.toMatch(/CANARY|987|988|"next"/);
+    expectValid(withNext("next"));
+  });
+
+  test("is beside the one behind the curtain, and is not there twice", () => {
+    const state = withNext("next");
+    state.session.curtain.lowered = true;
+    expect(viewOf(state)).toMatchObject({ stage: "curtain", preload: ["map", "next-map"] });
+    state.session.preparedSceneId = "s1";
+    expect(viewOf(state)).toMatchObject({ preload: ["map"] });
+    state.session.curtain.lowered = false;
+    expect(viewOf(state)).toMatchObject({ stage: "table", preload: undefined });
+  });
+
+  test("is not in a frozen view, and is nothing if the scene is missing", () => {
+    const state = withNext("next");
+    state.session.visionMode = "frozen";
+    expect(viewOf(state)).not.toHaveProperty("preload");
+    state.session.curtain.lowered = true;
+    expect(JSON.stringify(viewOf(state))).not.toMatch(/"map"|next-map/);
+    expect(viewOf(withNext("gone"))).toMatchObject({ preload: undefined });
+  });
+});
+
+describe("what each mode allows", () => {
+  /** With a second character, and where the guard is in the turn order only if it is known. */
+  const withParty = (visionMode: GameState["session"]["visionMode"], turn?: string) => {
+    const state = richState();
+    const { session, creatures, tokens } = state;
+    const bram = structuredClone(find(creatures, "hero"));
+    creatures.push({ ...bram, id: "bram", name: "Bram", markers: [], darkvision: 3 });
+    tokens.push({ ...find(tokens, "t-hero"), id: "t-bram", creatureId: "bram" });
+    session.initiative.push({ creatureId: "bram", result: 1 });
+    session.visionMode = visionMode;
+    if (turn === undefined) delete session.turn;
+    else session.turn = { round: 2, creatureId: turn };
+    return state;
+  };
+  const see = (state: GameState, ...tokenIds: string[]) => {
+    const vision: PlayersVision = { tokenIds: new Set(tokenIds) };
+    const view = toPlayersView(state, undefined, vision);
+    if (view.stage !== "table") throw new Error("Unexpected stage");
+    const json: unknown = JSON.parse(JSON.stringify({ type: "view", view }));
+    expect(playersServerMessageSchema.safeParse(json).error).toBeUndefined();
+    return view;
+  };
+  const tokensOf = (view: ReturnType<typeof see>) => view.scene?.tokens.map(({ id }) => id);
+  const sourcesOf = ({ creatures }: ReturnType<typeof see>) =>
+    creatures.filter((creature) => "sight" in creature && creature.sight).map(({ id }) => id);
+
+  test("everything: all that is not hidden, without fog and without who sees", () => {
+    const view = see(withParty("everything", "bram"));
+    expect(tokensOf(view)).toEqual(["t-hero", "t-guard", "t-bram"]);
+    expect(sourcesOf(view)).toEqual([]);
+    expect(view).toMatchObject({ highlightedId: undefined, scene: { exploration: undefined } });
+  });
+
+  test.each([
+    ["party", "bram", ["hero", "bram"], undefined],
+    ["active_highlighted", "bram", ["hero", "bram"], "bram"],
+    ["active_highlighted", "guard", ["hero", "bram"], undefined],
+    ["active_highlighted", undefined, ["hero", "bram"], undefined],
+    ["active_only", "bram", ["bram"], undefined],
+    ["active_only", "guard", ["hero", "bram"], undefined],
+    ["active_only", undefined, ["hero", "bram"], undefined],
+  ] as const)("%s, in the turn of %s", (mode, turn, sources, highlightedId) => {
+    const state = withParty(mode, turn);
+    const view = see(state);
+    expect(sourcesOf(view)).toEqual(sources);
+    expect(view.highlightedId).toBe(highlightedId);
+    // Their own tokens only, as no other is named.
+    expect(tokensOf(view)).toEqual(sources.map((id) => `t-${id}`));
+    expect(listWatchers(state).creatureIds).toEqual(sources);
+  });
+
+  test("the turn of a monster that they do not know leaves the view as it was", () => {
+    for (const mode of ["party", "active_only", "active_highlighted"] as const) {
+      const before = withParty(mode, "bram");
+      const during = withParty(mode, "guard");
+      // The guard acts after the other one, and nobody has seen it.
+      for (const state of [before, during]) {
+        state.session.knownCreatureIds = [];
+        state.session.initiative = ["bram", "guard", "hero"].map((creatureId) => ({ creatureId, result: 1 })); // prettier-ignore
+      }
+      expect(JSON.stringify(see(during))).toBe(JSON.stringify(see(before)));
+      expect(JSON.stringify(see(during))).not.toContain("guard");
+    }
+  });
+
+  test("a monster never seen is nowhere, not even in the order or by its effects", () => {
+    const state = withParty("party", "guard");
+    state.session.knownCreatureIds = [];
+    const effect = find(sceneOf(state).effects, "e2");
+    effect.attachedCreatureId = "guard";
+    const json = JSON.stringify(see(state));
+    expect(json).not.toMatch(/guard|Guard|"e2"|Marked/);
+    // No vision at all shows no more.
+    expect(JSON.stringify(toPlayersView(state))).toBe(json);
+  });
+
+  test("a monster seen before and out of sight keeps its name in the order, and nothing else", () => {
+    const state = withParty("party", "guard");
+    find(sceneOf(state).effects, "e2").attachedCreatureId = "guard";
+    const view = see(state);
+    expect(view.initiative).toEqual(["hero", "guard", "bram"]);
+    expect(find(view.creatures, "guard")).toEqual({
+      id: "guard",
+      kind: "monster",
+      name: "Guard 1",
+      markers: [],
+    });
+    expect(view.scene?.effects.map(({ id }) => id)).toEqual(["e1"]);
+    const seen = see(state, "t-guard");
+    expect(tokensOf(seen)).toEqual(["t-hero", "t-guard", "t-bram"]);
+    expect(find(seen.creatures, "guard")).toMatchObject({ imageId: "guard-image", wounded: true });
+  });
+
+  test("a monster in sight is on the map, and in the order only once it is known", () => {
+    const state = withParty("party");
+    state.session.knownCreatureIds = [];
+    const view = see(state, "t-guard");
+    expect(tokensOf(view)).toContain("t-guard");
+    expect(view.initiative).toEqual(["hero", "bram"]);
+  });
+
+  test("with only the active character, one that is blinded sees nothing but itself", () => {
+    const state = withParty("active_only", "bram");
+    find(state.creatures, "bram").markers = [
+      { type: "condition", condition: "blinded", visibility: "gm_only" },
+    ];
+    const view = see(state);
+    expect(sourcesOf(view)).toEqual([]);
+    expect(tokensOf(view)).toEqual(["t-bram"]);
+  });
+
+  test("a character that the GM hides does not look, not even in its turn", () => {
+    const state = withParty("active_only", "bram");
+    find(state.tokens, "t-bram").hidden = true;
+    const view = see(state, "t-bram");
+    expect(tokensOf(view)).toEqual(["t-hero"]);
+    expect(JSON.stringify(view)).not.toMatch(/bram/i);
+  });
+});
+
+test("the GM's fog comes before what was explored: revealed adds to it, covered takes from it", () => {
+  const state = richState();
+  // 10 cells: explored 1111100000, revealed 0000011000, covered 1000010000.
+  const mask = (bits: string) => Buffer.from([parseInt(bits.slice(0, 8), 2), parseInt(bits.slice(8).padEnd(8, "0"), 2)]).toString("base64"); // prettier-ignore
+  state.exploration = {
+    sceneId: "s1",
+    cellSize: 80,
+    columns: 5,
+    rows: 2,
+    seen: mask("1111100000"),
+    revealed: mask("0000011000"),
+    covered: mask("1000010000"),
+  };
+  const exploration = tableOf(state).scene?.exploration;
+  expect(exploration).toEqual({
+    cellSize: 80,
+    columns: 5,
+    rows: 2,
+    explored: mask("0111101000"),
+    covered: mask("1000010000"),
+  });
+  expect([...decodeMask(exploration?.explored ?? "")]).toEqual([0b01111010, 0]);
+  expectValid(state);
+  delete state.exploration.covered;
+  expect(tableOf(state).scene?.exploration?.explored).toBe(mask("1111111000"));
 });
 
 describe("private changes leave the message as it was", () => {
@@ -423,7 +623,7 @@ describe("secret doors", () => {
     test("give the same view, and are kept until the geometry changes", () => {
       const state = withMap([left, right, side], [secretDoor([100, 50], [130, 50]), door]);
       const walls = toPlayersWalls(sceneOf(state));
-      expect(toPlayersView(state, walls)).toEqual(toPlayersView(state));
+      expect(viewOf(state, walls)).toEqual(viewOf(state));
       for (const token of state.tokens) token.position = [1, 1];
       sceneOf(state).openings = [secretDoor([100, 50], [130, 50]), { ...door, state: "open" }];
       expect(toPlayersWalls(sceneOf(state), walls)).toBe(walls);
@@ -439,22 +639,22 @@ describe("secret doors", () => {
       const expected = serialize(original);
       const changed = structuredClone(original);
       const walls = toPlayersWalls(sceneOf(changed));
-      const view = toPlayersView(original, walls);
+      const view = viewOf(original, walls);
 
       const shift = (point: Point) => (point[0] += 50);
       for (const { points } of sceneOf(changed).walls) points.forEach(shift);
       for (const { from, to } of sceneOf(changed).openings) [from, to].forEach(shift);
-      expect(JSON.stringify({ type: "view", view: toPlayersView(original, walls) })).toBe(expected);
+      expect(JSON.stringify({ type: "view", view: viewOf(original, walls) })).toBe(expected);
 
       if (view.stage !== "table") throw new Error("Unexpected stage");
       for (const { points } of view.scene?.walls ?? []) points.forEach(shift);
-      expect(JSON.stringify({ type: "view", view: toPlayersView(original, walls) })).toBe(expected);
+      expect(JSON.stringify({ type: "view", view: viewOf(original, walls) })).toBe(expected);
     });
 
     test("for another scene are ignored", () => {
       const walls = toPlayersWalls(sceneOf(withMap([long], [])));
       const state = withMap([side], []);
-      expect(toPlayersView(state, walls)).toEqual(toPlayersView(state));
+      expect(viewOf(state, walls)).toEqual(viewOf(state));
     });
   });
 });
