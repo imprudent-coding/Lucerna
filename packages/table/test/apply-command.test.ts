@@ -278,7 +278,8 @@ describe("what is on the map stays on the same point of the drawing", () => {
     expect(state.session.framing).toEqual({ x: 200, y: 100, width: 400, height: 200 });
     expect(find(state.tokens, "t-hero")).toMatchObject({ position: [200, 300], size: 1 });
     expect(find(state.tokens, "t-hero-2").position).toEqual([100, 150]);
-    expect(state.explorations.map(({ sceneId }) => sceneId)).toEqual(["s3"]);
+    expect(state.explorations.map(({ sceneId }) => sceneId)).toEqual(["s1", "s3"]);
+    expect(state.exploration).toMatchObject({ cellSize: 3, columns: 267, rows: 200 });
   });
 
   test("an image with other proportions is refused if something is traced on the old one", () => {
@@ -753,6 +754,7 @@ describe("a token that looks larger or smaller goes on the grid and inside the m
 
 test("what the players know of a scene goes with it, and with its creatures", () => {
   const state = tableState();
+  find(state.tokens, "t-boss").hidden = false;
   state.session.knownCreatureIds = ["guard", "boss"];
   state.session.preparedSceneId = "s3";
   const sessionAfter = (type: CommandType, fields: object) => apply(state, type, fields).state.session; // prettier-ignore
@@ -785,13 +787,7 @@ test("the settings of the table change only the session", () => {
 });
 
 test("the commands of the next tasks are refused as not supported yet", () => {
-  const later: [CommandType, object][] = [
-    ["set_vision_mode", { visionMode: "party" }],
-    ["prepare_scene", { sceneId: "s1" }],
-    ["paint_fog", { sceneId: "s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } }], // prettier-ignore
-    ["clear_fog", { sceneId: "s1" }],
-    ["clear_exploration", { sceneId: "s1" }],
-  ];
+  const later: [CommandType, object][] = [["prepare_scene", { sceneId: "s1" }]];
   expect(commandSchema.options).toHaveLength(66);
   for (const [type, fields] of later) {
     expect(refuse(tableState(), type, fields), type).toEqual({

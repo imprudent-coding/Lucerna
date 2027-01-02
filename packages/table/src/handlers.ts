@@ -10,6 +10,7 @@ import * as combat from "./combat.ts";
 import { findImage, type CommandContext } from "./context.ts";
 import * as creatures from "./creatures.ts";
 import { editScene } from "./edit-scene.ts";
+import * as fog from "./fog.ts";
 import * as hitPoints from "./hit-points.ts";
 import * as markers from "./markers.ts";
 import * as quickCards from "./quick-cards.ts";
@@ -121,9 +122,10 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   remove_tip: tips.removeTip,
   reorder_tips: tips.reorderTips,
 
-  set_vision_mode: notSupported,
+  set_vision_mode: (state, { visionMode }) => editSession(state, { visionMode }),
+  paint_fog: fog.paintFog,
+  clear_fog: fog.clearFog,
+  clear_exploration: fog.clearExploration,
+
   prepare_scene: notSupported,
-  paint_fog: notSupported,
-  clear_fog: notSupported,
-  clear_exploration: notSupported,
 };

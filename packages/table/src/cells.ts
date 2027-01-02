@@ -1,0 +1,244 @@
+import type { Point as EnginePoint } from "@lucerna/engine";
+import {
+  decodeMask,
+  encodeMask,
+  type Area,
+  type Exploration,
+  type ImageSize,
+  type Point,
+} from "@lucerna/schema";
+
+// The masks of `Exploration` as bytes: one bit for each cell, row by row, the highest bit first. A cell
+// belongs to a shape if its center does.
+
+/** At most 8 KiB for each mask: about 300 cells on the longer side of a map. See docs/decisions/0030. */
+const MAX_CELLS = 65_536;
+/** On one side, which bounds the work on a map that is long and thin. */
+const MAX_LINES = 512;
+
+export type Cells = Pick<Exploration, "cellSize" | "columns" | "rows">;
+
+export const sameCells = (a: Cells, b: Cells) =>
+  a.cellSize === b.cellSize && a.columns === b.columns && a.rows === b.rows;
+
+/** The smallest whole cells that stay within the limits. */
+export function cellsOf({ width, height }: ImageSize): Cells {
+  const smallest = Math.max(Math.max(width, height) / MAX_LINES, Math.sqrt((width * height) / MAX_CELLS)); // prettier-ignore
+  for (let cellSize = Math.ceil(smallest); ; cellSize++) {
+    const columns = Math.ceil(width / cellSize);
+    const rows = Math.ceil(height / cellSize);
+    if (columns * rows <= MAX_CELLS) return { cellSize, columns, rows };
+  }
+}
+
+export const emptyMask = ({ columns, rows }: Cells) => new Uint8Array(Math.ceil((columns * rows) / 8)); // prettier-ignore
+
+export const newExploration = (sceneId: string, image: ImageSize): Exploration => {
+  const cells = cellsOf(image);
+  return { sceneId, ...cells, seen: encodeMask(emptyMask(cells)) };
+};
+
+/** Absent if it is empty. */
+export const readMask = (mask: string | undefined): Uint8Array | undefined =>
+  mask === undefined ? undefined : decodeMask(mask);
+
+/** Nothing for an empty one. */
+export const writeMask = (mask: Uint8Array): string | undefined =>
+  mask.some((byte) => byte > 0) ? encodeMask(mask) : undefined;
+
+export function addMask(mask: Uint8Array, other: Uint8Array): void {
+  for (let i = 0; i < mask.length; i++) mask[i] = (mask[i] ?? 0) | (other[i] ?? 0);
+}
+
+export function removeMask(mask: Uint8Array, other: Uint8Array): void {
+  for (let i = 0; i < mask.length; i++) mask[i] = (mask[i] ?? 0) & ~(other[i] ?? 0);
+}
+
+export function keepMask(mask: Uint8Array, other: Uint8Array): void {
+  for (let i = 0; i < mask.length; i++) mask[i] = (mask[i] ?? 0) & (other[i] ?? 0);
+}
+
+function hasBit(mask: Uint8Array, index: number): boolean {
+  return ((mask[index >> 3] ?? 0) & (0x80 >> (index & 7))) !== 0;
+}
+
+export function hasCellAt(mask: Uint8Array, cells: Cells, [x, y]: Point): boolean {
+  const column = Math.floor(x / cells.cellSize);
+  const row = Math.floor(y / cells.cellSize);
+  if (column < 0 || row < 0 || column >= cells.columns || row >= cells.rows) return false;
+  return hasBit(mask, row * cells.columns + column);
+}
+
+/** From one bit to another, excluded. */
+function fillBits(mask: Uint8Array, from: number, to: number): void {
+  if (from >= to) return;
+  const first = from >> 3;
+  const last = (to - 1) >> 3;
+  const head = 0xff >> (from & 7);
+  const tail = 0xff << (7 - ((to - 1) & 7));
+  if (first === last) {
+    mask[first] = (mask[first] ?? 0) | (head & tail);
+    return;
+  }
+  mask[first] = (mask[first] ?? 0) | head;
+  mask.fill(0xff, first + 1, last);
+  mask[last] = (mask[last] ?? 0) | tail;
+}
+
+/** The first line whose center is not before this place. */
+const lineFrom = (place: number, cellSize: number, count: number) =>
+  Math.min(count, Math.max(0, Math.ceil(place / cellSize - 0.5)));
+
+/** The cells of a row whose center is between two places. */
+function fillRow(
+  mask: Uint8Array,
+  { cellSize, columns }: Cells,
+  row: number,
+  from: number,
+  to: number,
+) {
+  const start = row * columns;
+  fillBits(
+    mask,
+    start + lineFrom(from, cellSize, columns),
+    start + lineFrom(to, cellSize, columns),
+  );
+}
+
+/** Where a polygon crosses itself the even-odd rule applies, as in the engine. */
+export function fillPolygon(mask: Uint8Array, cells: Cells, polygon: readonly EnginePoint[]): void {
+  const { cellSize, rows } = cells;
+  const crossings: number[][] = [];
+  let previous = polygon.at(-1);
+  for (const current of polygon) {
+    if (!previous) break;
+    const [[ax, ay], [bx, by]] = previous[1] < current[1] ? [previous, current] : [current, previous]; // prettier-ignore
+    const end = lineFrom(by, cellSize, rows);
+    for (let row = lineFrom(ay, cellSize, rows); row < end; row++) {
+      const y = (row + 0.5) * cellSize;
+      (crossings[row] ??= []).push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+    }
+    previous = current;
+  }
+  for (const [row, places] of crossings.entries()) {
+    if (!places) continue;
+    places.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < places.length; i += 2) {
+      fillRow(mask, cells, row, places[i] ?? 0, places[i + 1] ?? 0);
+    }
+  }
+}
+
+/** At least one cell on each side, so that no rectangle on the map is lost. */
+export function fillRectangle(mask: Uint8Array, cells: Cells, { x, y, width, height }: Area): void {
+  const { cellSize, columns, rows } = cells;
+  const range = (from: number, size: number, count: number) => {
+    const start = lineFrom(from, cellSize, count);
+    const end = lineFrom(from + size, cellSize, count);
+    if (start < end || from + size <= 0 || from >= count * cellSize) return [start, end] as const;
+    const middle = Math.min(count - 1, Math.max(0, Math.floor((from + size / 2) / cellSize)));
+    return [middle, middle + 1] as const;
+  };
+  const [left, right] = range(x, width, columns);
+  const [top, bottom] = range(y, height, rows);
+  for (let row = top; row < bottom; row++) {
+    fillBits(mask, row * columns + left, row * columns + right);
+  }
+}
+
+/**
+ * All that a round brush touches along a line. Its work is at most one interval for each point and row, and
+ * a row is written only where the stroke goes beyond what it just covered.
+ */
+export function fillStroke(
+  mask: Uint8Array,
+  cells: Cells,
+  points: readonly Point[],
+  brush: number,
+): void {
+  const { cellSize, rows } = cells;
+  // So that the smallest brush still takes the cell that it touches.
+  const radius = Math.max(brush, cellSize * Math.SQRT1_2);
+  const done = Array.from({ length: rows }, (): [number, number] => [Infinity, -Infinity]);
+  for (const [index, to] of points.entries()) {
+    const from = points[index - 1] ?? to;
+    const end = lineFrom(Math.max(from[1], to[1]) + radius, cellSize, rows);
+    for (let row = lineFrom(Math.min(from[1], to[1]) - radius, cellSize, rows); row < end; row++) {
+      const [left, right] = crossStroke(from, to, radius, (row + 0.5) * cellSize);
+      const last = done[row];
+      if (!last || left > right || (left >= last[0] && right <= last[1])) continue;
+      fillRow(mask, cells, row, left, right);
+      done[row] = [left, right];
+    }
+  }
+}
+
+/** Where a horizontal line enters and leaves the places within `radius` of a segment, which are convex. */
+function crossStroke(
+  [ax, ay]: Point,
+  [bx, by]: Point,
+  radius: number,
+  y: number,
+): [number, number] {
+  let left = Infinity;
+  let right = -Infinity;
+  const add = (from: number, to: number) => {
+    left = Math.min(left, from);
+    right = Math.max(right, to);
+  };
+  for (const [x, center] of [
+    [ax, ay],
+    [bx, by],
+  ] as const) {
+    // prettier-ignore
+    const half = radius * radius - (y - center) ** 2;
+    if (half >= 0) add(x - Math.sqrt(half), x + Math.sqrt(half));
+  }
+  const length = Math.hypot(bx - ax, by - ay);
+  if (length === 0) return [left, right];
+  // The sides of the rectangle around the segment.
+  const sideX = (-(by - ay) / length) * radius;
+  const sideY = ((bx - ax) / length) * radius;
+  for (const sign of [-1, 1]) {
+    const startY = ay + sign * sideY;
+    const t = (y - startY) / (by - ay);
+    if (t >= 0 && t <= 1) add(ax + sign * sideX + t * (bx - ax), ax + sign * sideX + t * (bx - ax));
+  }
+  return [left, right];
+}
+
+/**
+ * The same places in the cells of an image of another size. With `any`, a cell is in the mask if it
+ * touches one that was: what was covered stays so to the last pixel. Otherwise its center decides.
+ */
+export function convertMask(
+  mask: Uint8Array,
+  from: { cells: Cells; image: ImageSize },
+  to: { cells: Cells; image: ImageSize },
+  any: boolean,
+): Uint8Array {
+  const result = emptyMask(to.cells);
+  const ranges = (axis: "width" | "height", count: number, oldCount: number) => {
+    const scale = (from.image[axis] / to.image[axis]) * (to.cells.cellSize / from.cells.cellSize);
+    return Array.from({ length: count }, (_, line) => {
+      const middle = Math.floor((line + 0.5) * scale);
+      // A tolerance, because cells that only touch do not overlap.
+      const first = any ? Math.floor(line * scale + 1e-6) : middle;
+      const last = any ? Math.ceil((line + 1) * scale - 1e-6) - 1 : middle;
+      return [first, Math.min(oldCount - 1, last)] as const;
+    });
+  };
+  const columns = ranges("width", to.cells.columns, from.cells.columns);
+  for (const [row, [top, bottom]] of ranges("height", to.cells.rows, from.cells.rows).entries()) {
+    for (const [column, [left, right]] of columns.entries()) {
+      let isIn = false;
+      for (let y = top; y <= bottom && !isIn; y++) {
+        for (let x = left; x <= right && !isIn; x++)
+          isIn = hasBit(mask, y * from.cells.columns + x);
+      }
+      const index = row * to.cells.columns + column;
+      if (isIn) fillBits(result, index, index + 1);
+    }
+  }
+  return result;
+}

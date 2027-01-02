@@ -1,4 +1,4 @@
-import { parseCommand, stepSummarySchema, type CommandType, type TableState } from "@lucerna/schema"; // prettier-ignore
+import { decodeMask, parseCommand, stepSummarySchema, type CommandType, type TableState } from "@lucerna/schema"; // prettier-ignore
 import { expect, test } from "vitest";
 import { find, Game, tableState } from "./fixtures.ts";
 import { makeRandom, randomFields } from "./random-commands.ts";
@@ -10,8 +10,7 @@ test.each(Array.from({ length: 30 }, (_, seed) => seed))(
   (seed) => {
     const random = makeRandom(seed);
     const game = new Game();
-    // Those of the fog come with their own task.
-    const types = stepSummarySchema.shape.command.options.filter((type) => !/fog|expl/.test(type));
+    const types = stepSummarySchema.shape.command.options;
     const states = [game.state];
     for (let i = 0; i < 400; i++) {
       const type = random.pick<CommandType>(types, "next_turn");
@@ -28,8 +27,22 @@ test.each(Array.from({ length: 30 }, (_, seed) => seed))(
     }
     expect(states.length).toBeGreaterThan(100);
     for (const expected of states.slice(0, -1).reverse()) {
+      const { explorations } = game.state;
       game.undo();
-      expect(game.state).toEqual(expected);
+      const fogOf = (state: TableState) =>
+        state.explorations
+          .filter(({ covered, revealed }) => covered ?? revealed)
+          .map(({ sceneId, covered, revealed }) => [sceneId, covered, revealed])
+          .sort();
+      expect(fogOf(game.state)).toEqual(fogOf(expected));
+      // What was explored since stays, with an exploration for it, and what was cleared comes back.
+      for (const { sceneId, seen } of [...explorations, ...expected.explorations]) {
+        const now = game.state.explorations.find((other) => other.sceneId === sceneId);
+        const cells = decodeMask(now?.seen ?? "");
+        expect(decodeMask(seen).every((byte, i) => (byte & ~(cells[i] ?? 0)) === 0)).toBe(true);
+      }
+      const rest = { explorations: [], exploration: undefined };
+      expect({ ...game.state, ...rest }).toEqual({ ...expected, ...rest });
     }
     expect(game.refuse("undo", { stepId: 1 })).toEqual(changed);
   },

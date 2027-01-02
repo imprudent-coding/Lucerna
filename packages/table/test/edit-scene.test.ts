@@ -321,12 +321,16 @@ test("the grid moves nothing of what was drawn, and the doors stay in their plac
 });
 
 describe("what the players receive", () => {
-  const viewOf = (scene: Scene) => JSON.stringify(playersView(withScene(scene)));
+  const viewAll = (scene: Scene) => {
+    const state = withScene(scene);
+    return playersView({ ...state, session: { ...state.session, visionMode: "everything" } });
+  };
+  const viewOf = (scene: Scene) => JSON.stringify(viewAll(scene));
   const isSecret = ({ type }: Opening) => type === "secret_door";
 
   /** The message without the ids, which are places in the lists. */
   const shownIn = (scene: Scene) => {
-    const view = playersView(withScene(scene));
+    const view = viewAll(scene);
     if (view.stage !== "table" || !view.scene) throw new Error("No scene");
     const { openings, ...rest } = view.scene;
     return { rest: JSON.stringify(rest), openings };

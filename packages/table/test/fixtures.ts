@@ -122,6 +122,8 @@ const input = {
       { creatureId: "boss", result: 3 },
     ],
     turn: { round: 2, creatureId: "boss" },
+    // The hero sees it.
+    knownCreatureIds: ["guard"],
     curtain: { lowered: false, imageId: "curtain" },
     playersScreenLanguage: "en",
   },

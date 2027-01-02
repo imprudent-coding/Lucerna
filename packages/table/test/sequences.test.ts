@@ -8,7 +8,7 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
-import { applyChanges, playersFileIds, playersView, summarizeStep } from "../src/index.ts";
+import { applyChanges, playersFileIds, playersView, Sight, summarizeStep } from "../src/index.ts";
 import { Game, SECRET } from "./fixtures.ts";
 import { makeRandom, randomFields } from "./random-commands.ts";
 
@@ -43,8 +43,11 @@ function expectConsistent(state: TableState): void {
 }
 
 /** Checks the view against what is visible, worked out here without using its code. */
-function expectNoSecret(state: TableState): void {
-  const view = JSON.parse(JSON.stringify(playersView(state))) as unknown;
+function expectNoSecret(state: TableState, sight: Sight): void {
+  const text = JSON.stringify(playersView(state));
+  // What was computed before changes nothing, and neither does learning again what was just learned.
+  expect(JSON.stringify(playersView(state, sight))).toBe(text);
+  const view = JSON.parse(text) as unknown;
   const { data, error } = playersViewSchema.safeParse(view);
   expect(error).toBeUndefined();
   const json = JSON.stringify(view);
@@ -53,13 +56,19 @@ function expectNoSecret(state: TableState): void {
   if (!data) return;
 
   const files = playersFileIds(data);
-  if (state.session.curtain.lowered) {
-    const { curtain } = state.session;
-    const expected = [state.scene?.image.fileId, curtain.imageId].filter((id) => id !== undefined);
+  const { curtain, visionMode } = state.session;
+  if (curtain.lowered) {
+    const behind = visionMode === "frozen" ? undefined : state.scene?.image.fileId;
+    const expected = [behind, curtain.imageId].filter((id) => id !== undefined);
     expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
   }
-  const { sceneId } = state.session;
+  if (data.stage !== "table") {
+    expect(visionMode).toBe("frozen");
+    expect(files.size).toBe(0);
+    return;
+  }
+  const { sceneId, knownCreatureIds } = state.session;
   const shown = state.tokens.filter((token) => token.sceneId === sceneId && !token.hidden);
   const inView = state.creatures.filter(
     ({ id, kind }) =>
@@ -82,7 +91,19 @@ function expectNoSecret(state: TableState): void {
       creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId ?? [],
   );
   if (state.scene) expected.push(state.scene.image.fileId);
-  expect([...files].sort()).toEqual([...new Set(expected)].sort());
+  if (visionMode === "everything") {
+    expect([...files].sort()).toEqual([...new Set(expected)].sort());
+    return;
+  }
+  expect([...files].filter((id) => !expected.includes(id))).toEqual([]);
+  const withToken = new Set(data.scene?.tokens.map(({ creatureId }) => creatureId));
+  for (const creature of data.creatures) {
+    if (creature.kind === "character") continue;
+    expect(knownCreatureIds).toContain(creature.id);
+    if (withToken.has(creature.id)) continue;
+    expect(Object.keys(creature).sort()).toEqual(["id", "kind", "markers", "name"]);
+    expect(creature.markers).toEqual([]);
+  }
 }
 
 function listTexts(value: unknown): string[] {
@@ -99,6 +120,7 @@ describe("any sequence of commands", () => {
     (seed) => {
       const random = makeRandom(seed);
       const game = new Game();
+      const sight = new Sight();
       for (let step = 0; step < STEPS; step++) {
         // Deleting less often lets the table grow.
         let type = random.pick(types, "next_turn");
@@ -114,7 +136,7 @@ describe("any sequence of commands", () => {
         if (!result.ok) continue;
         accepted.add(type);
         expectConsistent(result.state);
-        expectNoSecret(result.state);
+        expectNoSecret(result.state, sight);
         expect(changesSchema.safeParse(result.changes).error).toBeUndefined();
         expect(applyChanges(state, result.changes)).toEqual(result.state);
         // Who reads the state again finds the same last step.
@@ -126,12 +148,6 @@ describe("any sequence of commands", () => {
   );
 
   test("tried every command that this version supports", () => {
-    expect(types.filter((type) => !accepted.has(type))).toEqual([
-      "set_vision_mode",
-      "prepare_scene",
-      "paint_fog",
-      "clear_fog",
-      "clear_exploration",
-    ]);
+    expect(types.filter((type) => !accepted.has(type))).toEqual(["prepare_scene"]);
   });
 });

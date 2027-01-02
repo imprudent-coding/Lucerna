@@ -16,7 +16,9 @@ import {
 import { applyChanges } from "./apply-changes.ts";
 import type { CommandContext } from "./context.ts";
 import { HANDLERS, type Outcome } from "./handlers.ts";
+import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
+import { Sight } from "./sight.ts";
 import { makeStep, summarizeStep } from "./undo-steps.ts";
 
 export type HistoryChange = { added: UndoStep } | { undoneId: number };
@@ -47,7 +49,11 @@ export function applyCommand(
   try {
     const handler = HANDLERS[command.type] as (...args: unknown[]) => Outcome;
     const { expired = [], lastStep, ...outcome } = handler(state, command, context);
-    const differences = findDifferences(state, outcome);
+    const differences = withObserved(
+      state,
+      findDifferences(state, outcome),
+      context.sight ?? new Sight(),
+    );
     const step = makeStep(state, command, differences, expired, context);
     const changes: Changes = {
       ...differences,
@@ -67,6 +73,23 @@ export function applyCommand(
     if (error instanceof Refusal) return { ok: false, error: error.error };
     throw error;
   }
+}
+
+/**
+ * With what the players learn from the new state, so that it is saved with the command and no view is ever
+ * made from a state in between.
+ */
+function withObserved(before: TableState, changes: Changes, sight: Sight): Changes {
+  const after = applyChanges(before, changes);
+  const { state } = observe(after, sight);
+  if (state === after) return changes;
+  const { session, exploration } = state;
+  const { explorations = [], ...others } = changes;
+  delete others.session;
+  const all = explorations.filter(({ sceneId }) => sceneId !== exploration?.sceneId);
+  // Compared again with the state before: what was cleared and is still seen has not changed.
+  const learned = { session, explorations: exploration ? [...all, exploration] : all };
+  return { ...others, ...findDifferences(before, learned) };
 }
 
 /** Leaves out what stays the same, and refuses what does not follow its schema. */
