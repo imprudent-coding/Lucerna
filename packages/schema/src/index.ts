@@ -135,7 +135,7 @@ export {
   type PlayersServerMessage,
   type PlayersView,
 } from "./players-view.ts";
-export { toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
+export { playersOpenings, toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
 export { parsePlayersMessage, type PlayersMessage } from "./players-messages.ts";
 export {
   listWatchers,

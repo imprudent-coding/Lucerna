@@ -154,6 +154,7 @@
     "lightHidden": "The light is not shown on the map"
   },
   "gm": {
+    "tooMuchLight": "This map has too many walls, lights, windows or creatures: some of them may give no light, or not be seen. Take some away.",
     "unavailable": "This campaign cannot be opened",
     "panel": "Side panel",
     "connection": {
@@ -976,6 +977,7 @@
     "not_applicable_changed_elsewhere": "This was not done: another window has changed the same elements in the meantime.",
     "not_applicable_zone_crosses_itself": "This was not done: the outline of a zone cannot cross or touch itself.",
     "not_applicable_opening_off_wall": "This was not done: a door or a window would be left without its wall.",
+    "not_applicable_too_much_light": "This was not done: with so many walls, lights, windows and creatures, the light and sight of this map would take too long. Use fewer lights or smaller ones, simpler walls and zones, or fewer creatures.",
     "not_applicable_no_combat": "This was not done: combat has not started.",
     "not_applicable_combat_already_started": "This was not done: combat has already started.",
     "not_applicable_no_combatants": "This was not done: there is nobody in the initiative.",

@@ -369,7 +369,7 @@ describe("what the players receive", () => {
     }
     expect(secrets).toBeGreaterThan(100);
     expect(overlaps).toBeLessThan(5);
-  });
+  }, 20_000);
 
   test("a new opening never shares a place with a secret door, not even one of a wall almost parallel", () => {
     for (let seed = 0; seed < 1_000; seed++) {

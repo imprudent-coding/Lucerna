@@ -101,26 +101,43 @@ function fillRow(
   );
 }
 
+/** Kept between calls, all zero. */
+let flips = new Uint8Array(0);
+
 /** Where a polygon crosses itself the even-odd rule applies, as in the engine. */
 export function fillPolygon(mask: Uint8Array, cells: Cells, polygon: readonly EnginePoint[]): void {
-  const { cellSize, rows } = cells;
-  const crossings: number[][] = [];
+  const { cellSize, columns, rows } = cells;
+  // Each side flips all that is on its right, so that there is nothing to sort: a light among many walls has
+  // thousands of sides, each across hundreds of rows.
+  const width = columns + 1;
+  if (flips.length < width * rows) flips = new Uint8Array(width * rows);
+  let top = rows;
+  let bottom = 0;
   let previous = polygon.at(-1);
   for (const current of polygon) {
     if (!previous) break;
     const [[ax, ay], [bx, by]] = previous[1] < current[1] ? [previous, current] : [current, previous]; // prettier-ignore
+    const start = lineFrom(ay, cellSize, rows);
     const end = lineFrom(by, cellSize, rows);
-    for (let row = lineFrom(ay, cellSize, rows); row < end; row++) {
+    for (let row = start; row < end; row++) {
       const y = (row + 0.5) * cellSize;
-      (crossings[row] ??= []).push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      const x = ax + ((y - ay) / (by - ay)) * (bx - ax);
+      const at = row * width + lineFrom(x, cellSize, columns);
+      flips[at] = (flips[at] ?? 0) ^ 1;
+    }
+    if (start < end) {
+      top = Math.min(top, start);
+      bottom = Math.max(bottom, end);
     }
     previous = current;
   }
-  for (const [row, places] of crossings.entries()) {
-    if (!places) continue;
-    places.sort((a, b) => a - b);
-    for (let i = 0; i + 1 < places.length; i += 2) {
-      fillRow(mask, cells, row, places[i] ?? 0, places[i + 1] ?? 0);
+  for (let row = top; row < bottom; row++) {
+    let from = -1;
+    for (let column = 0; column < width; column++) {
+      if (flips[row * width + column] !== 1) continue;
+      flips[row * width + column] = 0;
+      if (from >= 0) fillBits(mask, row * columns + from, row * columns + column);
+      from = from < 0 ? column : -1;
     }
   }
 }

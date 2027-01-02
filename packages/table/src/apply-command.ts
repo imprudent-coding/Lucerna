@@ -16,6 +16,7 @@ import {
 import { applyChanges } from "./apply-changes.ts";
 import type { CommandContext } from "./context.ts";
 import { HANDLERS, type Outcome } from "./handlers.ts";
+import { checkLight } from "./light-limit.ts";
 import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
 import { isSame } from "./same.ts";
@@ -55,11 +56,10 @@ export function applyCommand(
       lastStep,
       ...outcome
     } = handler(state, command, context);
-    const differences = withObserved(
-      state,
-      findDifferences(state, outcome),
-      context.sight ?? new Sight(),
-    );
+    const requested = findDifferences(state, outcome);
+    const sight = context.sight ?? new Sight();
+    checkLight(state, requested, sight);
+    const differences = withObserved(state, requested, sight);
     const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
     const changes: Changes = {
       ...differences,

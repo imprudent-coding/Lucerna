@@ -122,6 +122,14 @@ describe("daylight", () => {
     expect(lighting.lights).toEqual([]);
   });
 
+  test("an inner door does not face the outside through another wall", () => {
+    const { lighting } = room("open", {
+      walls: [closed(ROOM), [[10.4, 10], [10.4, 30]]], // prettier-ignore
+      holes: [["open", [10.4, 19], [10.4, 20]]],
+    });
+    expect(lighting.lights).toEqual([]);
+  });
+
   test("two windows in a corner light the corner", () => {
     const { at } = room("window", {
       holes: [

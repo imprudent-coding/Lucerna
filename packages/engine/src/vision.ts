@@ -1,6 +1,7 @@
 import type { AmbientLight, Light, Opening, Scene, VttScene, Zone } from "@lucerna/schema";
-import { daylightSources, type DaylightSource } from "./daylight.ts";
+import type { DaylightSource } from "./daylight.ts";
 import { distance, EPSILON, pointInPolygon, segment, type Point } from "./geometry.ts";
+import { lightSources, measureLight } from "./light-work.ts";
 import { cutOpenings } from "./openings.ts";
 import { reachArea, reaches, reachFrom, type Obstacles, type Reach } from "./reach.ts";
 
@@ -59,9 +60,29 @@ export interface PointView {
 
 const LEVELS = ["darkness", "dim", "bright"] as const;
 const AMBIENT = { day: "bright", twilight: "dim", night: "darkness" } as const;
+/** The obstacles of a scene change a little with its doors, and for the players. */
+const ACCEPTED_PART = 0.8;
 /** How far behind a source of daylight what hides the outside is, in pixels. */
 const BEHIND = 0.01;
 const THROUGH_DARKVISION = { darkness: "dim", dim: "bright", bright: "bright" } as const;
+
+/** What light and sight cost for a scene, whatever its doors and the time of day. */
+export interface SceneWork {
+  /** Beyond it, some lights, openings or creatures can be left out: see `lightSources`. */
+  readonly isTooMuch: boolean;
+  /** How many creatures can look at once. */
+  readonly looks: number;
+  /** The lights, and the places from which daylight enters. */
+  readonly sources: number;
+}
+
+export function measureScene(
+  scene: Pick<Scene, "image" | "walls" | "openings" | "grid" | "lights" | "zones" | "ambientLight">,
+): SceneWork {
+  const openings = scene.openings.map((opening) => ({ ...opening, type: "window" }) as const);
+  const { work, ...others } = measureLight(prepareObstacles({ ...scene, openings }), scene);
+  return { ...others, isTooMuch: work > ACCEPTED_PART };
+}
 
 /** To do again only when walls or openings change. */
 export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "openings">): Obstacles {
@@ -79,7 +100,7 @@ export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "open
     vertices.set(`${ax},${ay}`, [ax, ay]);
     vertices.set(`${bx},${by}`, [bx, by]);
   }
-  return { segments, vertices: [...vertices.values()], openings, width, height };
+  return { segments, vertices: [...vertices.values()], openings, work: cut.work, width, height };
 }
 
 /** To do again only when the obstacles, the lights, the grid, the zones or the ambient change. */
@@ -88,8 +109,9 @@ export function lightScene(
   scene: Pick<Scene, "grid" | "lights" | "zones" | "ambientLight">,
 ): Lighting {
   const { ambientLight, zones, grid } = scene;
-  const sources = [...scene.lights, ...daylightSources(obstacles, scene)];
-  const lights = sources.map((light) => lightFrom(obstacles, light, grid.size));
+  const lights = lightSources(obstacles, scene).map((light) =>
+    lightFrom(obstacles, light, grid.size),
+  );
   return { ambientLight, zones, gridSize: grid.size, lights };
 }
 

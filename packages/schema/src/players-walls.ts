@@ -1,4 +1,5 @@
 import { samePoint, type Light, type Opening, type Point, type Wall } from "./geometry.ts";
+import { MAX_OPENINGS } from "./limits.ts";
 import { WALL_TOLERANCE } from "./opening-on-wall.ts";
 import {
   distance,
@@ -20,9 +21,16 @@ const MAX_LOST = 100;
  * Bounds of the same kind on pairs of things, far above any real map. Beyond the first, a secret door
  * is a wall just as it was drawn; beyond the others, the pieces of wall stay as they were drawn.
  */
-const MAX_WALLS_BESIDE_DOORS = 200_000;
+const MAX_WALLS_BESIDE_DOORS = 50_000;
 const MAX_COMPARISONS = 50_000_000;
 const MAX_CLOSE_PAIRS = 500_000;
+
+/**
+ * What secret doors can make of the other openings: how many pieces, and how many pairs are compared. Past them the
+ * openings that remain are left out, so they look and work as wall.
+ */
+const MAX_VISIBLE_OPENINGS = 2 * MAX_OPENINGS;
+const MAX_OPENING_COMPARISONS = 1_000_000;
 
 /** Walls along one secret door, again far above any real map. Beyond it, they count only one by one. */
 const MAX_CHAINED = 100;
@@ -87,15 +95,29 @@ function copySegment(from: Point, to: Point): Segment {
  * The doors and windows for the players, without the stretches that a secret door also takes: there
  * the secret door blocks, and the players must see wall.
  */
-export function playersOpenings(openings: readonly Opening[]): VisibleOpening[] {
-  const secrets = openings.filter((opening) => !isVisible(opening));
-  return openings.filter(isVisible).flatMap((opening) => {
+export function playersOpenings(openings: readonly Opening[]): PlayersOpenings {
+  const secrets = openings
+    .filter((opening) => !isVisible(opening))
+    .map(({ from, to }): Segment => [from, to]);
+  const pieces: VisibleOpening[] = [];
+  let comparisons = 0;
+  for (const opening of openings.filter(isVisible)) {
     let stretches: Segment[] = [[opening.from, opening.to]];
-    for (const { from, to } of secrets) {
-      stretches = stretches.flatMap((stretch) => cutOut(stretch, [from, to]));
+    for (const secret of secrets) {
+      comparisons += stretches.length;
+      if (comparisons > MAX_OPENING_COMPARISONS) return { pieces, isComplete: false };
+      stretches = stretches.flatMap((stretch) => cutOut(stretch, secret));
     }
-    return stretches.map(([from, to]) => ({ ...opening, from, to }));
-  });
+    if (pieces.length + stretches.length > MAX_VISIBLE_OPENINGS) return { pieces, isComplete: false }; // prettier-ignore
+    for (const [from, to] of stretches) pieces.push({ ...opening, from, to });
+  }
+  return { pieces, isComplete: true };
+}
+
+export interface PlayersOpenings {
+  readonly pieces: readonly VisibleOpening[];
+  /** False if some are missing, because there would be too many. */
+  readonly isComplete: boolean;
 }
 
 function isVisible(opening: Opening): opening is VisibleOpening {

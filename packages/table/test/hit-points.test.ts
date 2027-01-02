@@ -374,6 +374,17 @@ describe("what only the GM sees", () => {
     expect(seenOn(game.state, id)).toEqual([]);
   });
 
+  test.each(["down", "stable"] as const)("%s, once shown, stays so at the next blows", (type) => {
+    const { game, id } = gameWith([0, 10, 0], hide(down(0, 0), fall));
+    const marker = type === "down" ? down(0, 0) : plain("stable");
+    const damage = (amount: number) => game.run("apply_damage", { creatureIds: [id], amount });
+    game.run("add_marker", { creatureIds: [id], marker });
+    damage(1);
+    expect(seenOn(game.state, id)).toEqual([expect.objectContaining({ type: "down" })]);
+    damage(99);
+    expect(seenOn(game.state, id)).toEqual([expect.objectContaining({ type: "dead" })]);
+  });
+
   test.each<[string, StatusMarker[], string, object]>([
     ["a great blow", hide(down(0, 0), fall), "apply_damage", { amount: 99 }],
     ["a blow without the state, which the GM removed", hide(fall), "apply_damage", { amount: 1 }],

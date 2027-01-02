@@ -64,6 +64,40 @@ use it without knowing about it.
 is dark. The engine does not intersect these polygons, because masks on the graphics card do it.
 Sight without a limit ends at the edges of the map.
 
+**The work is bounded.** A scene within the limits of the schema can still have 1,000 lights that reach 20,000 walls, and took over 40 seconds at
+each door, for all the tables of the server. All the bounds count work and not time, so that the same scene always gives the same answer.
+
+- `light-work.ts` adds up, for each source, the walls out of its reach, 80 times those within it, and the corners of zones that
+  daylight looks at. Past 20 million, about half a second, **the sources that remain give no light**, in the order of `Lighting.lights`.
+- The openings together have 5 million pairs of walls and points beside them to compare, and can add 10,000 joints. Past that **the openings that remain
+  stay wall**. Walls that cross each other under a door multiply the joints, so a limit on what is beside one door is not enough.
+- At least 6 creatures look, and as many as 150,000 walls allow: 300 with 500 walls. **The others see nothing.**
+- Looking for tokens stops after 10 million lights asked, and **the others are not in sight** (note 0030).
+- **No limit applies in silence.** `hasTooMuchLight` measures the scene as it is drawn and as the server uses it, after the secret doors became wall.
+  It tells if a scene with its tokens can get there, as if every door were open by day, with a fifth to
+  spare for the first three. Then `applyCommand` refuses an edit, a token placed or another size
+  with `too_much_light`, and the GM reads why. For a scene stored like that, the GM is told when it opens. So opening a door or changing the time of day never takes light away. The changes of a stored one
+  are accepted if they add no element. Undoing one that removed some is refused.
+
+These are the steps whose result can grow more than their input. `packages/table/test/hostile-scenes.ts` makes scenes for each, and the test counts what
+comes out.
+
+| Step                                  | What grows                              | Bound                                                   |
+| ------------------------------------- | --------------------------------------- | ------------------------------------------------------- |
+| Secret doors turned into wall         | Walls beside each                       | 50,000 pairs, then the door is a wall as drawn          |
+| Openings split by secret doors        | Pieces: openings × secret doors         | 2,000 pieces and a million pairs, then they are wall    |
+| Pieces of wall joined for the players | Pairs of walls that touch               | 50 million compared and 500,000 close, then not joined  |
+| Openings cut out of the walls         | Joints: the square of the walls beside  | 10,000 joints and 5 million pairs, then they stay wall  |
+| Places from which daylight enters     | 32 for each opening                     | The work of the light, with the corners of zones        |
+| Reaches and lit areas                 | Sources × walls, and the points of arcs | The work of the light, 20 million                       |
+| Views of the creatures                | Creatures × walls                       | 150,000 walls, or 6 creatures                           |
+| Tokens in sight                       | Places × (views + lights + zones)       | 10 million                                              |
+| Explored cells                        | Sides of areas and zones × rows         | 512 rows and 65,536 cells, two operations for each side |
+
+Zones are only copied. Everything else grows with what the schema limits.
+
+A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 54% of the limit, and the map of the measurements at 2%.
+
 **Rules that the specification leaves open.**
 
 - A radius includes its edge. A radius of 0 reaches nothing.
@@ -90,10 +124,15 @@ the code.
 By day, with 30 windows on the outer walls, everything takes 14.3 ms, 19.9 in the slowest 5%. On the server, as in note 0030, a door then
 takes 30 ms, 38 in the slowest 5%, and a move 6 ms.
 
+With the limits above, a door opens in 1.1 s on the scene of 999 lights and 20,000 walls, and in 0.2 to 1.9 s on the other scenes made to be slow,
+each at the limits of the schema in another way. The first time takes up to 2.7 s. The memory of the process stays within about 1 GB.
+
 Cutting the openings was the slowest part of (a). `cutOpenings` now discards distant walls early,
 which does not change its result.
 
 ## Consequences
+
+- An opening does not face the outside through another wall, as an inner door beside an outer wall.
 
 - A zone drawn half a square or more beyond a wall gets no daylight from its openings, and so does a house half a square from another.
 - A zone without walls around it stays dark inside by day: only openings let light in.

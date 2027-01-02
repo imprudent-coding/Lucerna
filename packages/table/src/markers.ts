@@ -52,9 +52,9 @@ type Visibility = StatusMarker["visibility"];
 const seenWith = (causes: Markers): Visibility =>
   causes.some(({ visibility }) => visibility === "gm_only") ? "gm_only" : "everyone";
 
-/** Of what happens now at 0 hit points: as visible as what the creature already has from there. */
+/** Of what happens now at 0 hit points: as visible as its vital state, which the GM may have shown or hidden. */
 export const visibilityAtZero = (markers: Markers): Visibility =>
-  seenWith(markers.filter((marker) => marker.fromFall || isVital(marker)));
+  markers.find(isVital)?.visibility ?? seenWith(markers.filter(({ fromFall }) => fromFall));
 
 export const kill = (markers: Markers, visibility: Visibility): StatusMarker[] =>
   put(withoutFall(markers), { type: "dead", visibility });
@@ -167,8 +167,8 @@ function withMarker(creature: Creature, marker: StatusMarker): Creature {
     case "exhaustion": {
       const after = put(markers, marker);
       if (!isExhaustedToDeath(after) || isDead(after)) return { ...creature, markers: after };
-      const cause = markers.filter((other) => other.fromFall || isVital(other));
-      return { ...creature, markers: kill(after, seenWith([marker, ...cause])) };
+      const seen = visibility === "gm_only" ? visibility : visibilityAtZero(markers);
+      return { ...creature, markers: kill(after, seen) };
     }
     default: {
       // Healing still wakes up who fell.

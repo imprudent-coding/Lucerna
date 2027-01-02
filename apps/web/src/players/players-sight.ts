@@ -1,4 +1,4 @@
-import { lookFrom, prepareObstacles, type Obstacles } from "@lucerna/engine";
+import { lookFrom, maxLooks, prepareObstacles, type Obstacles } from "@lucerna/engine";
 import { decodeMask, type PlayersView } from "@lucerna/schema";
 import { SceneLight } from "../map/scene-light.ts";
 import type { FogCells, FogView, MapFog, MapLight } from "../rendering/map-view.ts";
@@ -50,6 +50,7 @@ export class PlayersSight {
       const { id } = creature;
       const token = scene.tokens.find(({ creatureId }) => creatureId === id);
       if (!token) continue;
+      if (looks.size >= maxLooks(obstacles)) break;
       const { position } = token;
       const { darkvision } = creature.sight;
       const isDimmed = view.highlightedId !== undefined && view.highlightedId !== id;

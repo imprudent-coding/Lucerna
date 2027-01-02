@@ -10,6 +10,8 @@ export interface Obstacles {
   readonly vertices: readonly Point[];
   /** The openings that stop neither, as placed on their walls. */
   readonly openings: readonly { readonly id: string; readonly segment: Segment }[];
+  /** The part used of the work allowed for the openings: 1 if some of them were left as walls. */
+  readonly work: number;
   /** Size of the map, in pixels. Nothing is reached outside it. */
   readonly width: number;
   readonly height: number;
@@ -44,6 +46,23 @@ const ARC_ERROR = 0.1;
 interface Envelope {
   starts: number[];
   lines: number[];
+}
+
+/** Whether the rectangle around a segment comes within the radius: quick, for the many that do not. */
+function isAround(s: Segment, x: number, y: number, radius: number): boolean {
+  return (
+    (s.ax - x <= radius || s.bx - x <= radius) &&
+    (x - s.ax <= radius || x - s.bx <= radius) &&
+    (s.ay - y <= radius || s.by - y <= radius) &&
+    (y - s.ay <= radius || y - s.by <= radius)
+  );
+}
+
+/** How many obstacles `reachFrom` has to merge, never less. */
+export function countAround(segments: readonly Segment[], [x, y]: Point, radius: number): number {
+  let count = 0;
+  for (const s of segments) if (isAround(s, x, y, radius)) count++;
+  return count;
 }
 
 /** Obstacles farther than `radius` are ignored, so the result is valid only within it. */
@@ -83,6 +102,7 @@ export function reachFrom(obstacles: Obstacles, origin: Point, radius = Infinity
   addLine(left, bottom, left, top);
 
   for (const s of obstacles.segments) {
+    if (!isAround(s, ox, oy, radius)) continue;
     const d = pointSegmentDistance(ox, oy, s);
     if (d <= EPSILON) return { ...reach, starts: [], lines: [] };
     if (d > radius) continue;
@@ -95,9 +115,10 @@ export function reachFrom(obstacles: Obstacles, origin: Point, radius = Infinity
     if (Math.abs(ax * by - ay * bx) > EPSILON * farthest) addLine(ax, ay, bx, by);
   }
   // Every end is also an obstacle as wide as the tolerance, facing the origin.
-  for (const [vx, vy] of obstacles.vertices) {
-    const ax = vx - ox;
-    const ay = vy - oy;
+  for (const vertex of obstacles.vertices) {
+    const ax = vertex[0] - ox;
+    const ay = vertex[1] - oy;
+    if (Math.abs(ax) > radius || Math.abs(ay) > radius) continue;
     const d = Math.sqrt(ax * ax + ay * ay);
     if (d > radius) continue;
     const ex = (-ay / d) * EPSILON;

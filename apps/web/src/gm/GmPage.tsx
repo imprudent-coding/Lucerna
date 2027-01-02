@@ -1,6 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { TableState } from "@lucerna/schema";
-import { hasProvisionalGrid, moveBySquares, sortScenes } from "@lucerna/table";
+import { hasProvisionalGrid, hasTooMuchLight, moveBySquares, sortScenes } from "@lucerna/table";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountMenu } from "../accounts/AccountMenu.tsx";
@@ -179,6 +179,13 @@ function GmScreen({
     },
     [stopPlacing],
   );
+  // Only one stored before there was a limit can be past it, as an edit that goes there is refused.
+  const checkedId = useRef<string>(undefined);
+  useEffect(() => {
+    if (!savedScene || checkedId.current === savedScene.id) return;
+    checkedId.current = savedScene.id;
+    if (hasTooMuchLight(state, savedScene)) notify.info(t("gm.tooMuchLight"));
+  }, [state, savedScene, notify, t]);
   const lastScene = useRef(scene);
   useEffect(() => {
     const last = lastScene.current;

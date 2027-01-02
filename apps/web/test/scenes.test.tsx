@@ -647,3 +647,18 @@ test("a scene deleted in another window is announced, and its tool is closed", a
   expect(await screen.findByText("The scene Crypt has been deleted.")).toBeTruthy();
   expect(screen.queryByRole("heading", { level: 2, name: "Scale and grid" })).toBeNull();
 });
+
+test("the GM is told when a scene stored before has too much light", async () => {
+  await openTable((data) => {
+    data.tables = data.tables.map((table) => {
+      const [scene] = table.scenes;
+      if (!scene) return table;
+      // Walls that all cross each other under each door.
+      const walls = Array.from({ length: 60 }, (_, i) => ({ id: `wall-${i}`, points: [[100 + (i % 30) * 0.06, 0], [101.8 - ((i * 7) % 30) * 0.06, 2000]] as Point[] })); // prettier-ignore
+      const openings = Array.from({ length: 10 }, (_, i) => ({ id: `door-${i}`, type: "window" as const, from: [100.9, 100 + i] as Point, to: [100.9, 1900 + i] as Point })); // prettier-ignore
+      const heavy: Scene = { ...scene, walls, openings } as Scene;
+      return { ...table, scene: heavy, scenes: [heavy, ...table.scenes.slice(1)] };
+    });
+  });
+  expect(await screen.findByText(/too many walls, lights, windows or creatures/)).toBeTruthy();
+});

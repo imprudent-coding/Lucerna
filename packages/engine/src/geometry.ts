@@ -143,9 +143,18 @@ export function pointInPolygon(point: Point, polygon: readonly Point[]): boolean
   let previous = polygon.at(-1);
   for (const current of polygon) {
     if (previous === undefined) break;
-    if (pointSegmentDistance(x, y, segment(previous, current)) <= EPSILON) return true;
-    const [cx, cy] = current;
-    const [px, py] = previous;
+    // Taking an array apart is ten times slower, and there can be thousands of sides.
+    const cx = current[0];
+    const cy = current[1];
+    const px = previous[0];
+    const py = previous[1];
+    // Most sides are far from the point.
+    const isNear =
+      (x >= cx - EPSILON || x >= px - EPSILON) &&
+      (x <= cx + EPSILON || x <= px + EPSILON) &&
+      (y >= cy - EPSILON || y >= py - EPSILON) &&
+      (y <= cy + EPSILON || y <= py + EPSILON);
+    if (isNear && pointSegmentDistance(x, y, segment(previous, current)) <= EPSILON) return true;
     if (cy > y !== py > y && x < cx + ((y - cy) / (py - cy)) * (px - cx)) inside = !inside;
     previous = current;
   }
