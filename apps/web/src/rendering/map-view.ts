@@ -1,5 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { Camera, Rect, Size } from "./camera.ts";
+import type { LightDrawing } from "./map-renderer.ts";
 import type { MapShape } from "./shapes.ts";
 import type { Square, SquareGrid } from "./squares.ts";
 import type { MapDragEvent, MapPointer } from "./tool-pointer.ts";
@@ -20,6 +21,16 @@ export interface MapModel {
    * camera there. Without it, the camera is left to the user.
    */
   readonly framing?: Rect | null;
+  /**
+   * Shown on the image, under the grid: darkness is a shade, as the viewer sees all. Without it the
+   * image is as it is. Keep the same objects for the lights and zones that did not change.
+   */
+  readonly light?: MapLight | null;
+}
+
+export interface MapLight extends LightDrawing {
+  /** Outlines of the zones where the ambient light does not apply. They can cross themselves. */
+  readonly indoor: readonly (readonly Point[])[];
 }
 
 export interface MapToken {

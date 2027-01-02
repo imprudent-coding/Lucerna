@@ -1,9 +1,25 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { MapModel, MapToken, MapView } from "../src/rendering/map-view.ts";
+import type { MapLight, MapModel, MapToken, MapView } from "../src/rendering/map-view.ts";
 import { PixiMapView } from "../src/rendering/pixi-map-view.ts";
 
 // PixiJS without a graphics card: what it would draw and keep in the graphics memory.
+
+/** The texture of the light, when it was drawn. */
+interface Target {
+  width: number;
+  height: number;
+}
+
+const makeLight = (): MapLight => {
+  const polygon = [[0, 0], [90, 0], [90, 90]] as const; // prettier-ignore
+  const area = { center: [60, 30] as const, polygon };
+  return {
+    outdoors: "darkness",
+    indoor: [polygon],
+    lights: [{ color: "#ffb066", bright: area, lit: area }],
+  };
+};
 
 interface Drawn {
   children: Drawn[];
@@ -12,8 +28,9 @@ interface Drawn {
   visible: boolean;
 }
 
-const graphics = vi.hoisted((): { textures: Set<object>; world: unknown } => ({
+const graphics = vi.hoisted((): { textures: Set<object>; world: unknown; lights: Target[] } => ({
   textures: new Set(),
+  lights: [],
   world: null,
 }));
 vi.mock("pixi.js", async (importActual) => {
@@ -31,8 +48,9 @@ vi.mock("pixi.js", async (importActual) => {
     resize(width: number, height: number) {
       Object.assign(this.canvas, { width, height });
     }
-    render({ container }: { container: unknown }) {
-      graphics.world = container;
+    render({ container, target }: { container: unknown; target?: Target }) {
+      if (target) graphics.lights.push({ width: target.width, height: target.height });
+      else graphics.world = container;
     }
     destroy() {
       this.canvas.remove();
@@ -57,6 +75,7 @@ const bitmap = (width = 64, height = 64) => {
 
 beforeEach(() => {
   graphics.textures.clear();
+  graphics.lights = [];
   bitmaps.clear();
   requests = [];
   frames = [];
@@ -306,6 +325,41 @@ test("the GM's map still changes at once", async () => {
   pass(16);
   expect(shownTokens()).toEqual([300]);
   expect(fades).toHaveLength(0);
+});
+
+test("the light is drawn again only when it or the view changes, and is freed when it is off", async () => {
+  const { view } = await open(true);
+  const model = { ...map("a", [token("hero", null)]), light: makeLight() };
+  const drawn = () => graphics.lights.splice(0);
+  view.update(model);
+  await answer("a");
+  pass(50);
+  expect(drawn()).toEqual([{ width: 1000, height: 500 }]);
+
+  view.update({ ...model, tokens: [token("hero", null, 300)] });
+  pass(50);
+  expect(drawn()).toEqual([]);
+  view.zoomIn();
+  pass(50);
+  expect(drawn()).toHaveLength(1);
+  view.update({ ...model, light: makeLight() });
+  pass(50);
+  expect(drawn()).toHaveLength(1);
+
+  view.update({ ...model, light: null });
+  expect(drawn()).toEqual([{ width: 1, height: 1 }]);
+  view.zoomOut();
+  pass(50);
+  expect(drawn()).toEqual([]);
+
+  view.update(model);
+  pass(50);
+  expect(drawn()).toHaveLength(1);
+  view.canvas.dispatchEvent(new Event("webglcontextlost"));
+  view.canvas.dispatchEvent(new Event("webglcontextrestored"));
+  pass(50);
+  expect(drawn()).toHaveLength(1);
+  view.dispose();
 });
 
 test("2000 updates leave nothing behind", async () => {

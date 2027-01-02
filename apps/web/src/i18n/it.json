@@ -151,7 +151,9 @@
   "map": {
     "loading": "Caricamento della mappa…",
     "failed": "Impossibile mostrare la mappa. Questa pagina richiede un browser con WebGL.",
-    "imageFailed": "Impossibile caricare l'immagine della mappa."
+    "imageFailed": "Impossibile caricare l'immagine della mappa.",
+    "lightShown": "La luce è visibile sulla mappa",
+    "lightHidden": "La luce non è visibile sulla mappa"
   },
   "gm": {
     "unavailable": "Impossibile aprire questa campagna",
@@ -177,7 +179,8 @@
       "zoomIn": "Ingrandisci",
       "zoomOut": "Riduci",
       "wholeMap": "Mappa intera",
-      "selectInView": "Seleziona le pedine in vista"
+      "selectInView": "Seleziona le pedine in vista",
+      "light": "Mostra o nascondi la luce"
     },
     "tokens": {
       "hidden": "Nascosta",

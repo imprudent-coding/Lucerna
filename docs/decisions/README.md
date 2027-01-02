@@ -41,3 +41,5 @@ One note for each relevant choice: context, decision, consequences.
   checked.
 - [0024: Scene editing](0024-scene-editing.md): the command of the editor, its helpers, undo, and what an import
   must do.
+- [0025: Light on the GM's map](0025-light-on-the-gm-map.md): how the map view draws it, what is computed
+  again, and what sight will add.

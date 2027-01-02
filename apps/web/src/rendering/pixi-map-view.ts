@@ -25,6 +25,7 @@ import type {
   ShapeLayer,
 } from "./map-view.ts";
 import { PixiGrid } from "./pixi-grid.ts";
+import { PixiMapLight } from "./pixi-map-light.ts";
 import { PixiPicture } from "./pixi-picture.ts";
 import { PixiShapes } from "./pixi-shapes.ts";
 import { TokenImages, type TokenImage } from "./pixi-textures.ts";
@@ -80,6 +81,7 @@ export class PixiMapView implements MapView {
   readonly #answers = new Set<ReturnType<typeof setTimeout>>();
 
   readonly #retries = new Retries();
+  readonly #light: PixiMapLight;
   #picture: PixiPicture;
   readonly #grid = new PixiGrid();
   readonly #ghostLayer = new Container({ alpha: GHOST_ALPHA });
@@ -128,7 +130,8 @@ export class PixiMapView implements MapView {
     this.#options = options;
     this.#renderer = renderer;
     this.canvas = renderer.canvas;
-    this.#picture = new PixiPicture(renderer, this.#retries);
+    this.#light = new PixiMapLight(renderer);
+    this.#picture = new PixiPicture(renderer, this.#light, this.#retries);
     this.#tokenContext = {
       renderer,
       images: new TokenImages(renderer, this.#retries),
@@ -188,7 +191,7 @@ export class PixiMapView implements MapView {
     const now = performance.now();
     this.#model = model;
     this.#board.update(model, now);
-    const { image, grid, tokens, framing } = model;
+    const { image, grid, tokens, framing, light = null } = model;
     const isOtherMap = image.source !== last.image.source;
     if (isOtherMap && this.#options.isInteractive) this.#loadPicture();
     const isResized = image.width !== last.image.width || image.height !== last.image.height;
@@ -206,6 +209,7 @@ export class PixiMapView implements MapView {
       this.#frameSubject({ animate: !isNewPlace }, FRAMING_MS);
     }
 
+    this.#light.set(light);
     this.#grid.mesh.visible = grid.isShown;
     this.#grid.update(image, grid);
     const gone = new Set(this.#tokens.keys());
@@ -324,6 +328,7 @@ export class PixiMapView implements MapView {
     for (const drawing of this.#shapes.values()) drawing.destroy();
     this.#shapes.clear();
     this.#world.destroy({ children: true });
+    this.#light.destroy();
     this.#renderer.destroy({ removeView: true });
   }
 
@@ -543,6 +548,14 @@ export class PixiMapView implements MapView {
     this.#grid.setScale(camera.scale * resolution, resolution);
     for (const drawing of this.#shapes.values()) drawing.setScale(camera.scale, resolution);
     const isMoving = this.#placeTokens(now);
+    const { width, height } = this.canvas;
+    this.#light.prepare({
+      x: x * resolution,
+      y: y * resolution,
+      scale: camera.scale * resolution,
+      width,
+      height,
+    });
     this.#renderer.render({ container: this.#world });
     if (isMoving || this.#flight) this.#requestFrame();
     this.#reportCamera(camera);
@@ -615,7 +628,7 @@ export class PixiMapView implements MapView {
     const { image, tokens } = model;
     if (this.#next?.model.image.source !== image.source) {
       this.#dropNext();
-      const picture = new PixiPicture(this.#renderer, this.#retries);
+      const picture = new PixiPicture(this.#renderer, this.#light, this.#retries);
       const next: NextMap = { model, picture, images: [] };
       this.#next = next;
       const onFailure = (error: unknown) => this.#options.onImageError?.(error);
@@ -690,6 +703,7 @@ export class PixiMapView implements MapView {
   /** The browser took the graphics memory away, and the bitmaps copied there are closed. */
   readonly #restore = () => {
     this.#isLost = false;
+    this.#light.invalidate();
     const wanted = this.#next?.model ?? this.#model;
     this.#dropNext();
     this.#destroyTokens();
