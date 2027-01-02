@@ -93,7 +93,7 @@ let requests: { url: string; answer: (status?: number) => void }[] = [];
 let now = 0;
 let frames: FrameRequestCallback[] = [];
 let hasMotion = true;
-let fades: { onfinish?: () => void }[] = [];
+let fades: object[] = [];
 
 const bitmap = (width = 64, height = 64) => {
   const made = { width, height, close: () => void bitmaps.delete(made) };
@@ -169,8 +169,10 @@ async function open(isInteractive = false) {
   });
   const onImageShown = vi.fn();
   const onImageError = vi.fn();
-  const view = await PixiMapView.create(container, { isInteractive, onImageShown, onImageError });
-  return { view, container, onImageShown, onImageError };
+  const onImageLoading = vi.fn();
+  const options = { isInteractive, onImageShown, onImageError, onImageLoading };
+  const view = await PixiMapView.create(container, options);
+  return { view, container, onImageShown, onImageError, onImageLoading };
 }
 
 const token = (id: string, image: string | null, x = 50): MapToken => ({
@@ -207,16 +209,23 @@ test("nothing is drawn before the first map is complete", async () => {
   expect(world().visible).toBe(true);
   expect(shownTokens()).toEqual([50]);
   expect(onImageShown).toHaveBeenCalledOnce();
-  expect(fades).toHaveLength(0);
+  expect(fades).toHaveLength(1);
 });
 
-test("another map takes the place of the old one only when complete, with its own tokens", async () => {
-  const { view, container, onImageError } = await open();
+test("the old map goes at once, and the other one appears only when complete, with its own tokens", async () => {
+  const { view, container, onImageError, onImageLoading } = await open();
   view.update(map("a", [token("hero", null, 100)]));
   await answer("a");
+  onImageLoading.mockClear();
+  const expectNothing = () => {
+    expect(view.canvas.style.visibility).toBe("hidden");
+    expect(shownTokens()).toEqual([]);
+  };
   view.update(map("b", [token("boss", "boss.png", 700)]));
+  // Without waiting for a frame.
+  expectNothing();
+  expect(onImageLoading).toHaveBeenCalledOnce();
   pass(5000);
-  expect(shownTokens()).toEqual([100]);
   // The image fails once, and the scene changes while it is loading.
   await answer("b", 503);
   expect(onImageError).toHaveBeenCalledOnce();
@@ -224,47 +233,37 @@ test("another map takes the place of the old one only when complete, with its ow
   await answer("boss.png");
   view.retryImages();
   await settle();
-  expect(shownTokens()).toEqual([100]);
+  pass(50);
+  expectNothing();
   await answer("b");
+  expect(view.canvas.style.visibility).toBe("visible");
   expect(shownTokens()).toEqual([800]);
-
-  // The old one fades over it, and then goes.
-  expect(container.querySelectorAll("canvas")).toHaveLength(2);
-  expect(fades).toHaveLength(1);
-  fades[0]?.onfinish?.();
+  expect(onImageLoading).toHaveBeenCalledOnce();
   expect(container.querySelectorAll("canvas")).toHaveLength(1);
 });
 
-test("in a hidden page the map changes without a copy that would never go", async () => {
-  const { view, container } = await open();
-  view.update(map("a"));
+test("in a hidden page the map appears without a fade", async () => {
+  const { view } = await open();
+  vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  view.update(map("a", [token("hero", null, 300)]));
   await answer("a");
-  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
-  for (const source of ["b", "c", "d"]) {
-    view.update(map(source, [token("hero", null, 300)]));
-    await answer(source);
-    expect(shownTokens()).toEqual([300]);
-  }
-  expect(container.querySelectorAll("canvas")).toHaveLength(1);
-  hidden.mockReturnValue(false);
-  view.update(map("a"));
-  await answer("a");
-  expect(container.querySelectorAll("canvas")).toHaveLength(2);
+  expect(shownTokens()).toEqual([300]);
+  expect(fades).toHaveLength(0);
 });
 
-test("going back while the other map loads keeps the first one and forgets the other", async () => {
-  const { view, onImageShown } = await open();
+test("going back while the other map loads shows the first one again and forgets the other", async () => {
+  const { view } = await open();
   view.update(map("a", [token("hero", null, 100)]));
   await answer("a");
   const before = graphics.textures.size;
   view.update(map("b", [token("boss", "boss.png")]));
   await answer("boss.png");
   view.update(map("a", [token("hero", null, 300)]));
-  pass(500);
-  expect(shownTokens()).toEqual([300]);
   await answer("b");
+  expect(view.canvas.style.visibility).toBe("hidden");
+  await answer("a");
+  // At its place, without sliding there from the old one.
   expect(shownTokens()).toEqual([300]);
-  expect(onImageShown).toHaveBeenCalledOnce();
   expect(graphics.textures.size).toBe(before);
 });
 
@@ -532,7 +531,6 @@ test("2000 updates leave nothing behind", async () => {
     // Some images arrive when the scene has already changed.
     if (i % 3 === 0) await answerAll();
     pass(i % 5 === 0 ? 400 : 16);
-    for (const fade of fades.splice(0)) fade.onfinish?.();
     // The same scene with everything at rest, at the start and at the end.
     if (i % 120 === 39) {
       view.update(step(39));
