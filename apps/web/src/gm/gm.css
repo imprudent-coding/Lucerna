@@ -173,6 +173,16 @@
   background: var(--surface);
 }
 
+/* All in one row, in Italian too. */
+.gm-panel > .tabs > [role="tablist"] {
+  justify-content: space-between;
+}
+
+.gm-panel > .tabs > [role="tablist"] [role="tab"] {
+  padding-inline: 0.25rem;
+  font-size: 0.875rem;
+}
+
 /* Over the map: the panel has the buttons. */
 #root:has(.gm-panel) .notifications:not(.dialog *) {
   right: calc(var(--panel-width) + 1rem);
