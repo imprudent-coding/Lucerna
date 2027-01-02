@@ -10,16 +10,24 @@
     "label": "Lingua",
     "name": "Italiano"
   },
-  "server": {
-    "checking": "Server: verifica in corso…",
-    "reachable": "Server: raggiungibile",
-    "unreachable": "Server: non raggiungibile"
-  },
   "common": {
     "close": "Chiudi",
     "cancel": "Annulla",
     "retry": "Riprova",
-    "loading": "Caricamento…"
+    "loading": "Caricamento…",
+    "save": "Salva",
+    "actions": "Azioni",
+    "actionsFor": "Azioni per {{name}}"
+  },
+  "form": {
+    "showPassword": "Mostra la password",
+    "passwordRules": "Da {{min, number}} a {{max, number}} caratteri di qualsiasi tipo. Alcune parole di seguito sono facili da ricordare e difficili da indovinare.",
+    "tooShort": "Troppo corto: servono almeno {{min, number}} caratteri.",
+    "tooLong": "Troppo lungo: sono ammessi al massimo {{max, number}} caratteri.",
+    "tooManyAttempts_one": "Troppi tentativi: devi aspettare un secondo.",
+    "tooManyAttempts_many": "Troppi tentativi: devi aspettare {{count, number}} secondi.",
+    "tooManyAttempts_other": "Troppi tentativi: devi aspettare {{count, number}} secondi.",
+    "wait": "Riprova tra {{seconds, number}} s"
   },
   "page": {
     "notFound": {
@@ -33,7 +41,8 @@
     },
     "unavailable": {
       "title": "Lucerna non risponde"
-    }
+    },
+    "navigation": "Pagine"
   },
   "account": {
     "menu": "Account di {{name}}",
@@ -45,17 +54,99 @@
       "title": "Primo avvio",
       "intro": "Crea l'amministratore, che potrà poi aggiungere gli altri account.",
       "code": "Codice di configurazione",
-      "codeHint": "Si trova nella configurazione del container.",
-      "submit": "Crea l'amministratore"
+      "codeHint": "È il valore di LUCERNA_SETUP_CODE nel file .env del server.",
+      "submit": "Crea l'amministratore",
+      "missing": "Per creare l'amministratore, Lucerna chiede un codice che solo chi gestisce il server può conoscere. Questo server non ne ha ancora uno.",
+      "addCode": "Nella cartella da cui hai avviato Lucerna, esegui questi comandi. Aggiungono un codice al file .env e riavviano il server:",
+      "readCode": "Apri il file .env e copia quello che segue LUCERNA_SETUP_CODE=. Puoi anche scegliere tu il codice, di almeno 12 caratteri.",
+      "comeBack": "Torna su questa pagina.",
+      "checkAgain": "Controlla di nuovo"
     },
-    "passwordHint": "Almeno {{min, number}} caratteri."
+    "replaced": "In un'altra finestra di questo browser è stato usato l'account di {{name}}, che ora vale anche qui.",
+    "sessionEnded": "La tua sessione è terminata: è scaduta, oppure il tuo account è stato modificato. Accedi per tornare dov'eri."
+  },
+  "settings": {
+    "title": "Impostazioni",
+    "language": "Lingua dell'interfaccia",
+    "languageHint": "Vale per il tuo account su ogni dispositivo. Lo schermo dei giocatori ha la sua.",
+    "fromBrowser": "Come il browser",
+    "passwordHelp": "Dopo la modifica dovrai accedere di nuovo sugli altri dispositivi.",
+    "currentPassword": "Password attuale",
+    "newPassword": "Nuova password",
+    "changePassword": "Cambia la password",
+    "passwordChanged": "Password cambiata. Sugli altri dispositivi dovrai accedere di nuovo.",
+    "access": "Accesso",
+    "accessHelp": "Esci da tutti i dispositivi se ne hai usato uno non tuo o se ne hai perso uno.",
+    "logOutEverywhere": "Esci da tutti i dispositivi",
+    "confirmLogOut": "Vuoi uscire da tutti i dispositivi?",
+    "confirmLogOutHelp": "Dovrai accedere di nuovo ovunque, anche qui. Le campagne aperte in altre finestre si chiudono."
+  },
+  "users": {
+    "title": "Account",
+    "intro": "Chi può usare questo server. Nessuno può registrarsi da solo: gli account li crei tu.",
+    "create": "Nuovo account",
+    "createSubmit": "Crea l'account",
+    "created": "Account di {{name}} creato.",
+    "tellPassword": "Comunicala tu alla persona: potrà cambiarla nelle impostazioni.",
+    "role": "Ruolo",
+    "state": "Stato",
+    "isActive": "Attivo",
+    "isDisabled": "Disattivato",
+    "self": "{{name}} (tu)",
+    "unreadable": "Questo account è danneggiato e non può essere letto.",
+    "roles": {
+      "administrator": "Amministratore",
+      "gm": "Master",
+      "player": "Giocatore"
+    },
+    "roleHints": {
+      "administrator": "Gestisce gli account e fa tutto ciò che fa un Master.",
+      "gm": "Gestisce le proprie campagne e conduce le sessioni.",
+      "player": "In questa versione non può fare nulla."
+    },
+    "changeRole": "Cambia ruolo…",
+    "roleOf": "Ruolo di {{name}}",
+    "roleHelp": "Se il ruolo cambia, questa persona dovrà accedere di nuovo su ogni dispositivo.",
+    "changeRoleSubmit": "Cambia ruolo",
+    "roleChanged": "Ruolo di {{name}} cambiato.",
+    "setPassword": "Imposta una nuova password…",
+    "passwordOf": "Nuova password per {{name}}",
+    "passwordHelp": "La vecchia password smette di funzionare e questa persona dovrà accedere di nuovo su ogni dispositivo.",
+    "setPasswordSubmit": "Imposta la password",
+    "passwordSet": "Nuova password impostata per {{name}}.",
+    "disable": "Disattiva",
+    "enable": "Riattiva",
+    "confirmDisable": "Vuoi disattivare l'account di {{name}}?",
+    "disableHelp": "Questa persona viene disconnessa subito da ogni dispositivo e non potrà più accedere. Le sue campagne restano, e potrai riattivare l'account.",
+    "disabled": "Account di {{name}} disattivato.",
+    "enabled": "Account di {{name}} riattivato.",
+    "ownAccount": "Questo è il tuo account: la tua sessione terminerà."
   },
   "campaigns": {
     "title": "Campagne",
     "empty": "Non ci sono ancora campagne",
     "unreadable_one": "Una campagna è danneggiata e non può essere aperta.",
     "unreadable_many": "{{count, number}} campagne sono danneggiate e non possono essere aperte.",
-    "unreadable_other": "{{count, number}} campagne sono danneggiate e non possono essere aperte."
+    "unreadable_other": "{{count, number}} campagne sono danneggiate e non possono essere aperte.",
+    "emptyHelp": "Una campagna contiene le sue mappe, le pedine e i personaggi. Crea la prima per cominciare.",
+    "create": "Nuova campagna",
+    "createSubmit": "Crea la campagna",
+    "unit": "Distanze",
+    "unitHint": "Come vengono mostrate le distanze. Puoi cambiare quando vuoi.",
+    "units": {
+      "metres": "Metri ({{distance}} per casella)",
+      "feet": "Piedi ({{distance}} per casella)"
+    },
+    "perSquare": "{{distance}} per casella",
+    "change": "Nome e distanze…",
+    "changeTitle": "Modifica {{name}}",
+    "changed": "Campagna salvata.",
+    "delete": "Elimina…",
+    "confirmDelete": "Vuoi eliminare {{name}}?",
+    "deleteHelp": "Perderai le sue scene con mappe e immagini, le pedine, i personaggi, i mostri, le note e i consigli. Il link dello schermo dei giocatori smetterà di funzionare e chi ha la campagna aperta non potrà più usarla.",
+    "deleteWarning": "Non si può annullare.",
+    "deleteSubmit": "Elimina la campagna",
+    "deleted": "{{name}} eliminata."
   },
   "map": {
     "loading": "Caricamento della mappa…",
@@ -220,12 +311,11 @@
     "setup_not_configured": "Il server non ha un codice di configurazione. Aggiungilo alle sue impostazioni e riavvialo.",
     "setup_done": "Esiste già un amministratore.",
     "name_taken": "Questo nome è già in uso.",
-    "last_administrator": "È l'unico amministratore attivo. Creane prima un altro.",
+    "last_administrator": "È l'unico amministratore attivo, e senza nessuno potrebbe gestire gli account. Creane prima un altro, oppure assegna il ruolo a qualcuno.",
     "too_many_attempts": "Troppi tentativi. Riprova tra {{seconds, number}} s.",
     "connection_lost": "Il server non risponde. Controlla la connessione e riprova.",
     "cancelled": "L'operazione è stata annullata.",
-    "link_not_valid": "Questo link non è più valido. Chiedi al Master quello nuovo.",
-    "unsupported_image": "Questo file non è un'immagine che Lucerna può leggere."
+    "link_not_valid": "Questo link non è più valido. Chiedi al Master quello nuovo."
   },
   "errorTerms": {
     "expected": {

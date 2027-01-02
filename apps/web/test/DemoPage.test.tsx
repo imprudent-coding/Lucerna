@@ -5,7 +5,7 @@ import { userEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { App } from "../src/App.tsx";
+import DemoPage from "../src/demo/DemoPage.tsx";
 import { createI18n } from "../src/i18n/i18n.ts";
 import { createMapRenderer, type MapRenderer } from "../src/rendering/map-renderer.ts";
 
@@ -57,7 +57,7 @@ async function renderDemo(language: Language = "en") {
   const page = render(
     <StrictMode>
       <I18nextProvider i18n={createI18n(language)}>
-        <App backend={null} />
+        <DemoPage homeHref="/" />
       </I18nextProvider>
     </StrictMode>,
   );
@@ -151,7 +151,7 @@ test("without WebGL the page says so", async () => {
   vi.mocked(createMapRenderer).mockRejectedValue(new Error("no WebGL"));
   render(
     <I18nextProvider i18n={createI18n("en")}>
-      <App backend={null} />
+      <DemoPage homeHref="/" />
     </I18nextProvider>,
   );
   expect(

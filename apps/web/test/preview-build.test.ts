@@ -27,11 +27,15 @@ async function buildWith(configFile: string, root: string) {
   return { modules, files: result.output };
 }
 
-test("the application contains no code of the preview", { timeout: 60_000 }, async () => {
-  const { modules } = await buildWith("vite.config.ts", ".");
-  expect(modules).toContain("demo/DemoPage.tsx");
-  expect(modules.filter((id) => id.startsWith("preview/"))).toEqual([]);
-});
+test(
+  "the application contains no code of the preview and of its demo",
+  { timeout: 60_000 },
+  async () => {
+    const { modules } = await buildWith("vite.config.ts", ".");
+    expect(modules).toContain("App.tsx");
+    expect(modules.filter((id) => /^(preview|demo)\//.test(id))).toEqual([]);
+  },
+);
 
 test(
   "the preview has a file for each address and calls no server",
@@ -39,7 +43,8 @@ test(
   async () => {
     const { modules, files } = await buildWith("vite.preview.config.ts", "src/preview");
     expect(modules).toContain("preview/main.tsx");
-    expect(modules).not.toContain("ServerStatus.tsx");
+    expect(modules).toContain("demo/DemoPage.tsx");
+    expect(modules.filter((id) => id.startsWith("backend/"))).toEqual([]);
 
     const pages = files.filter(({ fileName }) => fileName.endsWith(".html"));
     expect(pages.map(({ fileName }) => fileName).sort()).toEqual([

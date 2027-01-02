@@ -200,6 +200,7 @@ export const playersServerMessageSchema = z.discriminatedUnion("type", [
     type: z.literal("welcome"),
     protocolVersion: z.literal(PROTOCOL_VERSION),
   }),
+  z.strictObject({ type: z.literal("alive") }),
   z.strictObject({ type: z.literal("view"), view: playersViewSchema }),
   z.strictObject({
     type: z.literal("error"),
@@ -210,6 +211,7 @@ export const playersServerMessageSchema = z.discriminatedUnion("type", [
       }),
       z.strictObject({ code: z.literal("hello_expected"), params: noParams }),
       z.strictObject({ code: z.literal("forbidden"), params: noParams }),
+      z.strictObject({ code: z.literal("internal_error"), params: noParams }),
     ]),
   }),
 ]);

@@ -631,17 +631,38 @@ test("a campaign that cannot be read does not stop changes of general tips, and 
   expect(listCampaigns(database, "ada").unreadable).toEqual([]);
 });
 
+test("the whole table is read with its lists, or not at all", () => {
+  const { database, ada } = openWithTwoOwners();
+  const { revision, state } = storage.loadTableState(database, ada);
+  expect(revision).toBe(1);
+  expect(state).toMatchObject(loadGameState(database, ada).state);
+  expect(state.scenes.map(({ id }) => id)).toEqual(["s1", "s2"]);
+  expect(state.explorations).toHaveLength(2);
+  expect(state.monsterTemplates).toEqual([template(ada.campaignId, "m1")]);
+  expect(state.scene).toBe(state.scenes[0]);
+  expect(state.exploration).toBe(state.explorations[0]);
+
+  // Not the one shown, which `loadGameState` would notice.
+  database.exec("UPDATE scenes SET data = json_remove(data, '$.name') WHERE id = 's2'");
+  captureErrors();
+  expect(() => storage.loadTableState(database, ada)).toThrow(error("unreadable_entity"));
+});
+
 // Ownership
 
 /** One call for each function of the module that works on a campaign. */
 const CAMPAIGN_CALLS: Record<string, (...args: Parameters<typeof readRevision>) => unknown> = {
   readRevision,
   loadGameState,
+  loadTableState: storage.loadTableState,
   deleteCampaign,
   readEntity: (database, ref) => readEntity(database, ref, "scenes", "s1"),
   listEntities: (database, ref) => listEntities(database, ref, "creatures"),
   saveChanges: (database, ref) => saveChanges(database, ref, 1, { deleted: { tokens: ["s1-k1"] } }),
-  renameCampaign: (database, ref) => storage.renameCampaign(database, ref, "New name"),
+  changeCampaign: (database, ref) => storage.changeCampaign(database, ref, { name: "New name" }),
+  readPlayersLink: storage.readPlayersLink,
+  createPlayersLink: storage.createPlayersLink,
+  deletePlayersLink: storage.deletePlayersLink,
   findImage: (database, ref) => storage.findImage(database, ref, "i1"),
   createImage: (database, ref) =>
     storage.createImage(database, ref, {
@@ -676,6 +697,8 @@ const OTHER_EXPORTS = [
   "readServerKey",
   "listImageIds",
   "releaseUnusedImages",
+  "findPlayersLink",
+  "findPlayersLinkById",
 ];
 
 test("the ownership tests cover every function", () => {

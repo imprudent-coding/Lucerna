@@ -2,18 +2,19 @@ import type {
   ApiError,
   CampaignsResponse,
   CampaignSummary,
+  ChangeCampaignRequest,
   ChangeOwnAccountRequest,
   ChangeOwnPasswordRequest,
   ChangeUserRequest,
   Command,
   CreateCampaignRequest,
   CreateUserRequest,
+  ImageKind,
   ImageSize,
   LoginRequest,
   PlayersView,
   ProtocolError,
   PublicUser,
-  RenameCampaignRequest,
   SetPasswordRequest,
   SetupRequest,
   SetupStatus,
@@ -28,7 +29,7 @@ import type { ImageSource } from "../rendering/map-view.ts";
 interface ClientError {
   code:
     /** There was no answer, so it is not known whether the request had an effect. */
-    "connection_lost" | "cancelled" | "link_not_valid" | "unsupported_image";
+    "connection_lost" | "cancelled";
   params: Record<string, never>;
 }
 
@@ -68,14 +69,24 @@ export interface Requests {
   /** Those of the current user. */
   listCampaigns(): Promise<Result<CampaignsResponse>>;
   createCampaign(input: CreateCampaignRequest): Promise<Result<CampaignSummary>>;
-  renameCampaign(id: string, input: RenameCampaignRequest): Promise<Result<CampaignSummary>>;
+  /** The name, the distance unit, or both. */
+  changeCampaign(id: string, changes: ChangeCampaignRequest): Promise<Result<CampaignSummary>>;
   deleteCampaign(id: string): Promise<Result>;
+
+  /** The key for the address of the players' screen, or null if the campaign has no link. */
+  getPlayersLink(campaignId: string): Promise<Result<string | null>>;
+  /** A new key. The old one stops working, and its screens close. */
+  createPlayersLink(campaignId: string): Promise<Result<string>>;
+  /** Its screens close. */
+  revokePlayersLink(campaignId: string): Promise<Result>;
 
   uploadImage(
     campaignId: string,
+    kind: ImageKind,
+    /** A `File` gives its name too, which can suggest the grid. */
     file: Blob,
     options?: {
-      /** From 0 to 1. */
+      /** The part that was sent, from 0 to 1. The conversion on the server comes after it. */
       onProgress?: (progress: number) => void;
       signal?: AbortSignal;
     },
@@ -116,11 +127,14 @@ export interface GmTable extends Table<TableState> {
 
 export type PlayersTable = Table<PlayersView>;
 
+/** `ended`: it expired, or the account changed. `replaced`: another window logged in as someone else. */
+export type SessionEndReason = "ended" | "replaced";
+
 export interface Backend {
   readonly requests: Requests;
   openGmTable(campaignId: string): GmTable;
   /** The key is a secret: it never goes into the address of a request. */
   openPlayersTable(key: string): PlayersTable;
-  /** The login ended without `logOut`: it expired, or the account changed. */
-  onSessionEnd(listener: () => void): () => void;
+  /** The login ended without `logOut`. */
+  onSessionEnd(listener: (reason: SessionEndReason) => void): () => void;
 }

@@ -32,6 +32,7 @@ test(
     });
     const names = modules.map((id) => path.relative(src, id).replaceAll(path.sep, "/"));
     expect(names).toContain("gm/tools/select/index.tsx");
+    expect(names).toContain("backend/server-backend.ts");
     expect(names.filter((name) => /^backend\/(memory|dev|sample)/.test(name))).toEqual([]);
   },
 );

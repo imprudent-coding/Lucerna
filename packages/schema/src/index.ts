@@ -95,15 +95,23 @@ export {
   type CommandResult,
   type CommandType,
 } from "./commands.ts";
-export { canSend, type ClientRole } from "./permissions.ts";
+export { canOpenTable, canSend, type ClientRole } from "./permissions.ts";
 export {
+  ALIVE_EVERY_MS,
   helloSchema,
   parseHello,
   PROTOCOL_VERSION,
   SESSION_ENDED,
+  TABLE_CLOSED,
   type Hello,
   type HelloResult,
 } from "./handshake.ts";
+export {
+  parseOpening,
+  stateRequestSchema,
+  type TableOpening,
+  type StateRequest,
+} from "./opening.ts";
 export {
   protocolErrorSchema,
   type ProtocolError,
@@ -130,6 +138,7 @@ export {
   campaignResponseSchema,
   campaignSummarySchema,
   campaignsResponseSchema,
+  changeCampaignRequestSchema,
   changeOwnAccountRequestSchema,
   changeOwnPasswordRequestSchema,
   changeUserRequestSchema,
@@ -138,7 +147,9 @@ export {
   errorResponseSchema,
   imageResponseSchema,
   loginRequestSchema,
-  renameCampaignRequestSchema,
+  openPlayersScreenRequestSchema,
+  playersLinkResponseSchema,
+  playersScreenResponseSchema,
   setPasswordRequestSchema,
   setupRequestSchema,
   setupStatusSchema,
@@ -150,6 +161,7 @@ export {
   type CampaignResponse,
   type CampaignSummary,
   type CampaignsResponse,
+  type ChangeCampaignRequest,
   type ChangeOwnAccountRequest,
   type ChangeOwnPasswordRequest,
   type ChangeUserRequest,
@@ -158,7 +170,9 @@ export {
   type ErrorResponse,
   type ImageResponse,
   type LoginRequest,
-  type RenameCampaignRequest,
+  type OpenPlayersScreenRequest,
+  type PlayersLinkResponse,
+  type PlayersScreenResponse,
   type SetPasswordRequest,
   type SetupRequest,
   type SetupStatus,

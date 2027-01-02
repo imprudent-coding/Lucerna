@@ -48,7 +48,7 @@ Other refusals, such as 404, have only the HTTP status and no body.
 
 ### Socket
 
-The path is `/ws`.
+The paths are `/ws` and `/ws/players`.
 
 - **Origin.** Browsers let any site open a socket to any address, but always send the `Origin` of the
   page. Its host must be the same as the `Host` header, and a request without it is refused.
@@ -58,16 +58,13 @@ The path is `/ws`.
   - Only hosts are compared, not `http` with `https`, because the proxy usually ends TLS.
     `X-Forwarded-*` headers are ignored.
   - It does not stop DNS rebinding, where a hostile site makes its own name point to this server: then
-    `Origin` and `Host` agree. Only the list of origins stops it. Now there is nothing to steal, but this
-    must be decided again with accounts.
-- **Handshake.** A hello within 5 seconds, or the error code and close code 1008.
-- **Role.** Without accounts, every client is treated as `players_screen`, the role that can do least.
-  It gets the welcome of that screen, and everything it sends later is answered `forbidden` without
-  being read. So no reply has a `requestId`, which that screen does not have in its messages.
-- **Limits.** 64 KiB for each message, enough for a turn order of 500 creatures: beyond that `ws`
-  closes with the standard code 1009 and no message. 100 connections: beyond that, 503. A ping every
-  30 seconds, which must be answered before the next. A client with more than 1 MiB of unread answers
-  is dropped.
+    `Origin` and `Host` agree. Only the list of origins stops it, but there is nothing to gain (note 0015).
+- **Handshake.** A hello and the opening of a table within 5 seconds, or the error code and close code 1008.
+- **Role.** `/ws` needs the session of a GM (note 0015), and `/ws/players` the key of a link (note 0019). What
+  a players' screen sends after that is answered `forbidden` without being read. So no reply has a
+  `requestId`, which that screen does not have in its messages.
+- **Limits.** 100 connections: beyond that, 503. A ping every 15 seconds, which must be answered before the
+  next. The others are in note 0018.
 - **Closing.** A client silent until the timeout is cut at once. Any other has one second to answer the
   close, so that it cannot keep its place.
 
@@ -93,7 +90,7 @@ network share.
 - SQLite calls are synchronous and block the server while they run. Queries must stay small.
 - A new build of the interface is served after a restart. In development, Vite serves it and passes
   `/health` and `/ws` to the server.
-- Anyone who reaches the server can take all 100 connections. Accounts must come with limits of their own.
+- Who has neither a session nor a key can take 20 of the 100 connections (note 0019).
 - zod checks at startup if it can generate code. The policy blocks it and zod goes on without, but browsers
   count a policy violation. `z.config({ jitless: true })` would avoid the check.
 - A command to back up while running, with the `backup` function of `better-sqlite3`, can be added when needed.

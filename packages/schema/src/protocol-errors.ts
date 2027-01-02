@@ -9,7 +9,7 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
     code: z.literal("unsupported_protocol_version"),
     params: z.strictObject({ supported: z.number(), received: z.number() }),
   }),
-  /** The first message is not a valid hello. */
+  /** The connection does not start with a valid hello, and then with the table to open. */
   z.strictObject({ code: z.literal("hello_expected"), params: noParams }),
   z.strictObject({
     code: z.literal("invalid_message"),

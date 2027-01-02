@@ -1,6 +1,7 @@
 import {
   campaignSchema,
   canSend,
+  changeCampaignRequestSchema,
   changeOwnAccountRequestSchema,
   changeOwnPasswordRequestSchema,
   changeUserRequestSchema,
@@ -9,7 +10,6 @@ import {
   loginRequestSchema,
   parseCommand,
   parseEntity,
-  renameCampaignRequestSchema,
   sessionSchema,
   setPasswordRequestSchema,
   setupRequestSchema,
@@ -88,7 +88,7 @@ export function createMemoryBackend(
   let userId = data.currentUserId ?? null;
   let isOnline = true;
   const openTables = new Set<MemoryTable<unknown>>();
-  const sessionListeners = new Set<() => void>();
+  const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const newId = () => crypto.randomUUID();
 
   const refresh = () => {
@@ -107,13 +107,20 @@ export function createMemoryBackend(
     );
     refresh();
   };
+  const replaceKey = (id: string, key?: string) => {
+    for (const [old, campaignId] of [...data.playersKeys]) {
+      if (campaignId === id) data.playersKeys.delete(old);
+    }
+    if (key !== undefined) data.playersKeys.set(key, id);
+    refresh();
+  };
   const replaceUser = (user: MemoryUser) => {
     data.users = data.users.map((other) => (other.id === user.id ? user : other));
   };
   const endSession = () => {
     userId = null;
     refresh();
-    for (const listener of sessionListeners) listener();
+    for (const listener of sessionListeners) listener("ended");
   };
 
   /** Runs a request later, as a server does, and only for those who can make it. */
@@ -264,13 +271,13 @@ export function createMemoryBackend(
         data.tables = [...data.tables, state];
         return succeed(summary(state.campaign));
       }),
-    renameCampaign: (id, input) =>
+    changeCampaign: (id, input) =>
       request("gm", () => {
-        const body = validate(renameCampaignRequestSchema, input);
+        const body = validate(changeCampaignRequestSchema, input);
         if (!body.ok) return body;
         const state = ownTable(id);
         if (!state) return notFound("campaign", id);
-        const campaign = { ...state.campaign, name: body.value.name };
+        const campaign = { ...state.campaign, ...body.value };
         replaceTable({ ...state, campaign });
         return succeed(summary(campaign));
       }),
@@ -282,7 +289,27 @@ export function createMemoryBackend(
         return succeed(undefined);
       }),
 
-    uploadImage: (campaignId, file, { onProgress, signal } = {}) =>
+    getPlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        const link = [...data.playersKeys].find(([, campaignId]) => campaignId === id);
+        return succeed(link?.[0] ?? null);
+      }),
+    createPlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        const key = newId();
+        replaceKey(id, key);
+        return succeed(key);
+      }),
+    revokePlayersLink: (id) =>
+      request("gm", () => {
+        if (!ownTable(id)) return notFound("campaign", id);
+        replaceKey(id);
+        return succeed(undefined);
+      }),
+
+    uploadImage: (campaignId, _kind, file, { onProgress, signal } = {}) =>
       request("gm", async () => {
         if (!ownTable(campaignId)) return notFound("campaign", campaignId);
         onProgress?.(0);

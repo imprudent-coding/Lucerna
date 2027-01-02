@@ -14,12 +14,12 @@ tokens to move and the light and vision demo.
 
 ## Status
 
-Early. You cannot play with it yet: there are no accounts, campaigns, map uploads or table.
+Early. You cannot play with it yet.
 
-What exists: the data schemas and the client-server message contract, the light and vision engine
-with a demo page, a map view with tokens that only the preview uses, an interface shell in English and Italian, a server with a health endpoint and a
-WebSocket handshake, and a Docker image. Smoothness of the demo with a graphics card has not been
-measured. The [specification](docs/SPEC.md) describes what is planned.
+What works: the first start, accounts, campaigns, and the GM screen, which follows the server and recovers after a
+restart. The server can already store images, scenes and tokens and has the link of the players' screen, but
+the interface has no way to add them yet. Light and vision are only in the preview.
+The [specification](docs/SPEC.md) describes what is planned.
 
 ## Start with Docker
 
@@ -33,8 +33,8 @@ docker compose up -d --build --wait
 Then open http://localhost:3000. Only the computer that runs it can connect.
 
 - **The first start** asks for the setup code, which the first command wrote in `.env`, to create the
-  administrator. Once an administrator exists the code does nothing, and you can remove it. The pages
-  for this are not ready yet.
+  administrator. Once an administrator exists the code does nothing, and you can remove it. The
+  administrator creates the accounts of the others.
 - **Data** is in a Docker volume, mounted at `/data` in the container.
 - **Stop** with `docker compose down`. The data stays. Adding `--volumes` deletes it.
 - **Change the port** by putting `LUCERNA_PORT=8080` in a file named `.env`, then start again.
@@ -90,12 +90,6 @@ pnpm --filter @lucerna/server start
 
 Then open http://127.0.0.1:3000. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get pnpm, how to
 work with reloading and how to run the checks.
-
-## Demo page
-
-`/demo` shows light and vision on a generated map with 500 wall segments. Drag the tokens, open and
-close doors, change the ambient light and choose whose view to see. `/demo?seed=7` opens another
-map. It is not part of the game.
 
 ## More
 

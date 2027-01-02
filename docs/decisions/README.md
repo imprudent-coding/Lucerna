@@ -28,3 +28,7 @@ One note for each relevant choice: context, decision, consequences.
 - [0016: Application shell](0016-application-shell.md): the interface to the backend, addresses, and how
   to add a tool or a panel.
 - [0017: Images](0017-images.md): library, limits, formats, cleaning and who can open an image.
+- [0018: Synchronization](0018-synchronization.md): order of the messages, recovery and limits of the
+  running tables.
+- [0019: Link of the players' screen](0019-players-link.md): its key, how it opens the socket and the images,
+  and its limits.

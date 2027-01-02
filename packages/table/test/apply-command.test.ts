@@ -279,6 +279,20 @@ describe("what is on the map stays on the same point of the drawing", () => {
 });
 
 describe("framing", () => {
+  test("the same framing again changes nothing", () => {
+    // The first is the one of the fixture, which was read and not set by a command.
+    for (const area of [tableState().session.framing, { x: 1, y: 2, width: 9, height: 9 }, null]) {
+      const { state } = apply(tableState(), "set_framing", { sceneId: "s1", area });
+      const again = apply(state, "set_framing", { sceneId: "s1", area });
+      expect(again.changes).toEqual({});
+      expect(again.state).toBe(state);
+    }
+    const { framing } = tableState().session;
+    expect(apply(tableState(), "set_framing", { sceneId: "s1", area: framing }).changes).toEqual(
+      {},
+    );
+  });
+
   const area = { x: -50, y: 200, width: 150, height: 300 };
 
   test("keeps the part of the area on the image, until the GM goes back to the map", () => {

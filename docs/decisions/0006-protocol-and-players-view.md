@@ -10,18 +10,18 @@ network traffic would notice. Leaks must be hard to add by accident when the ent
 
 ### Messages
 
-The server answers the hello and refuses all that follows (note 0009). It does not yet run commands or
-send state and views: what follows is the contract for that.
+What follows is the form of the messages. Their order, the recovery after a lost connection and the
+limits are in note 0018.
 
 **Handshake.** The first client message is `hello` with `protocolVersion`, one integer. `parseHello`
 looks at the version before anything else, because a hello of another version may have other fields.
-The server answers `welcome`, or an `error` with `unsupported_protocol_version`. There is no ping
-message: WebSocket has its own.
+The server answers `welcome`, or an `error` with `unsupported_protocol_version`. The second message says
+which table to open (note 0018).
 
 **Commands.** `commandSchema` is a union on `type`, read with `parseCommand`. Each command has a
 `requestId` chosen by the client, which the server repeats in `accepted` or `rejected`. Commands
 say what the GM did, not which fields to write, so the server applies the rules, such as what happens
-at 0 hit points. Creating, editing and deleting entities is not covered yet.
+at 0 hit points. Those that create, edit and delete entities are described in note 0013.
 
 **To add a command:** add it to `commandSchema`, add its roles to `COMMAND_ROLES` in
 `permissions.ts` (without them it does not compile), and add a valid example and a row of expected
@@ -31,7 +31,8 @@ could no longer understand each other.
 **Errors** are `{ code, params }`, without sentences. `invalid_message` carries the errors of note 0002.
 
 **To the GM** the server sends the whole `state`, then `changes`: entities that replace the one with
-the same id, grouped by command. Showing another scene sends the whole state again.
+the same id, grouped by command. Showing another scene is a change of the session like any other, because
+the state has all the scenes.
 
 **To the players' screen** it sends only whole views. A difference between two views would be one more
 thing to keep free of leaks, and a view is small.

@@ -10,16 +10,23 @@
     "label": "Language",
     "name": "English"
   },
-  "server": {
-    "checking": "Server: checking…",
-    "reachable": "Server: reachable",
-    "unreachable": "Server: unreachable"
-  },
   "common": {
     "close": "Close",
     "cancel": "Cancel",
     "retry": "Try again",
-    "loading": "Loading…"
+    "loading": "Loading…",
+    "save": "Save",
+    "actions": "Actions",
+    "actionsFor": "Actions for {{name}}"
+  },
+  "form": {
+    "showPassword": "Show the password",
+    "passwordRules": "From {{min, number}} to {{max, number}} characters of any kind. A few words in a row are easy to remember and hard to guess.",
+    "tooShort": "Too short: at least {{min, number}} characters are needed.",
+    "tooLong": "Too long: at most {{max, number}} characters are allowed.",
+    "tooManyAttempts_one": "Too many attempts: you need to wait a second.",
+    "tooManyAttempts_other": "Too many attempts: you need to wait {{count, number}} seconds.",
+    "wait": "Try again in {{seconds, number}} s"
   },
   "page": {
     "notFound": {
@@ -33,7 +40,8 @@
     },
     "unavailable": {
       "title": "Lucerna does not answer"
-    }
+    },
+    "navigation": "Pages"
   },
   "account": {
     "menu": "Account of {{name}}",
@@ -45,16 +53,98 @@
       "title": "First start",
       "intro": "Create the administrator, who can then add the other accounts.",
       "code": "Setup code",
-      "codeHint": "It is in the configuration of the container.",
-      "submit": "Create the administrator"
+      "codeHint": "It is the value of LUCERNA_SETUP_CODE in the .env file of the server.",
+      "submit": "Create the administrator",
+      "missing": "To create the administrator, Lucerna asks for a code that only whoever manages the server can know. This server does not have one yet.",
+      "addCode": "In the folder where you started Lucerna, run these commands. They add a code to the .env file and restart the server:",
+      "readCode": "Open the .env file and copy what comes after LUCERNA_SETUP_CODE=. You can also choose the code yourself, with at least 12 characters.",
+      "comeBack": "Come back to this page.",
+      "checkAgain": "Check again"
     },
-    "passwordHint": "At least {{min, number}} characters."
+    "replaced": "Another window of this browser logged in as {{name}}, so this one did too.",
+    "sessionEnded": "Your session has ended: it expired, or your account was changed. Log in to go back to where you were."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language of the interface",
+    "languageHint": "It follows your account on every device. The players' screen has its own.",
+    "fromBrowser": "Same as the browser",
+    "passwordHelp": "After the change, your other devices must log in again.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "changePassword": "Change the password",
+    "passwordChanged": "Password changed. Your other devices must log in again.",
+    "access": "Access",
+    "accessHelp": "Log out everywhere if you used a device that is not yours, or if you lost one.",
+    "logOutEverywhere": "Log out everywhere",
+    "confirmLogOut": "Log out everywhere?",
+    "confirmLogOutHelp": "All your devices, this one too, must log in again. The campaigns open in other windows close."
+  },
+  "users": {
+    "title": "Accounts",
+    "intro": "Who can use this server. Nobody can sign up alone: you create the accounts.",
+    "create": "New account",
+    "createSubmit": "Create the account",
+    "created": "Account of {{name}} created.",
+    "tellPassword": "Give it to the person yourself: they can change it in the settings.",
+    "role": "Role",
+    "state": "State",
+    "isActive": "Active",
+    "isDisabled": "Disabled",
+    "self": "{{name}} (you)",
+    "unreadable": "This account is damaged and cannot be read.",
+    "roles": {
+      "administrator": "Administrator",
+      "gm": "GM",
+      "player": "Player"
+    },
+    "roleHints": {
+      "administrator": "Manages the accounts, and does everything that a GM does.",
+      "gm": "Manages their own campaigns and runs the sessions.",
+      "player": "Cannot do anything in this version."
+    },
+    "changeRole": "Change the role…",
+    "roleOf": "Role of {{name}}",
+    "roleHelp": "If the role changes, this person must log in again on every device.",
+    "changeRoleSubmit": "Change the role",
+    "roleChanged": "Role of {{name}} changed.",
+    "setPassword": "Set a new password…",
+    "passwordOf": "New password for {{name}}",
+    "passwordHelp": "The old password stops working, and this person must log in again on every device.",
+    "setPasswordSubmit": "Set the password",
+    "passwordSet": "New password set for {{name}}.",
+    "disable": "Disable",
+    "enable": "Enable",
+    "confirmDisable": "Disable the account of {{name}}?",
+    "disableHelp": "This person is logged out at once on every device and cannot log in. Their campaigns are kept, and you can enable the account again.",
+    "disabled": "Account of {{name}} disabled.",
+    "enabled": "Account of {{name}} enabled.",
+    "ownAccount": "This is your account: you will be logged out too."
   },
   "campaigns": {
     "title": "Campaigns",
     "empty": "There are no campaigns yet",
     "unreadable_one": "A campaign is damaged and cannot be opened.",
-    "unreadable_other": "{{count, number}} campaigns are damaged and cannot be opened."
+    "unreadable_other": "{{count, number}} campaigns are damaged and cannot be opened.",
+    "emptyHelp": "A campaign holds its maps, tokens and characters. Create the first one to begin.",
+    "create": "New campaign",
+    "createSubmit": "Create the campaign",
+    "unit": "Distances",
+    "unitHint": "How distances are shown. You can change it at any time.",
+    "units": {
+      "metres": "Metres ({{distance}} per square)",
+      "feet": "Feet ({{distance}} per square)"
+    },
+    "perSquare": "{{distance}} per square",
+    "change": "Name and distances…",
+    "changeTitle": "Change {{name}}",
+    "changed": "Campaign saved.",
+    "delete": "Delete…",
+    "confirmDelete": "Delete {{name}}?",
+    "deleteHelp": "You lose its scenes with their maps and images, tokens, characters, monsters, notes and tips. The link of the players' screen stops working, and whoever has the campaign open can no longer use it.",
+    "deleteWarning": "This cannot be undone.",
+    "deleteSubmit": "Delete the campaign",
+    "deleted": "{{name}} deleted."
   },
   "map": {
     "loading": "Loading the map…",
@@ -219,12 +309,11 @@
     "setup_not_configured": "The server has no setup code. Add one to its settings and start it again.",
     "setup_done": "An administrator already exists.",
     "name_taken": "This name is already used.",
-    "last_administrator": "This is the only active administrator. Create another one first.",
+    "last_administrator": "This is the only active administrator, and without one nobody could manage the accounts. Create another one first, or give the role to someone else.",
     "too_many_attempts": "Too many attempts. Try again in {{seconds, number}} s.",
     "connection_lost": "The server does not answer. Check the connection and try again.",
     "cancelled": "The operation was cancelled.",
-    "link_not_valid": "This link is no longer valid. Ask the GM for the new one.",
-    "unsupported_image": "This file is not an image that Lucerna can read."
+    "link_not_valid": "This link is no longer valid. Ask the GM for the new one."
   },
   "errorTerms": {
     "expected": {

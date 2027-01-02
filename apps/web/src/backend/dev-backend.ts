@@ -4,7 +4,7 @@ import type { Backend } from "./backend.ts";
 import { createMemoryBackend } from "./memory-backend.ts";
 import { createSampleData } from "./sample.ts";
 
-/** Only for `pnpm dev`. The address `/?empty` starts without an administrator. */
+/** Only for `pnpm dev`, at the addresses `/?sample` and `/?empty`, which has no administrator yet. */
 export async function createDevBackend(): Promise<Backend> {
   const data = await createSampleData(drawMap);
   if (new URLSearchParams(window.location.search).has("empty")) {

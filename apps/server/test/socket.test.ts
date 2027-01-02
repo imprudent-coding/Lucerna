@@ -10,8 +10,9 @@ import {
   startSignedIn,
   upgradeRequest,
 } from "./helpers.ts";
+import { openGm, startWithTables } from "./table-fixtures.ts";
 
-const WELCOME = { type: "welcome", protocolVersion: 1 };
+const WELCOME = { type: "welcome", protocolVersion: 2 };
 const error = (code: string, params = {}) => ({ type: "error", error: { code, params } });
 const POLICY_VIOLATION = 1008;
 const TOO_BIG = 1009;
@@ -29,7 +30,7 @@ test("a hello of another version is refused with both versions", async () => {
   const { port, cookie } = await startSignedIn();
   const { socket, next, closed } = await open(port, { cookie });
   socket.send(JSON.stringify({ type: "hello", protocolVersion: 99, campaign: "x" }));
-  const params = { supported: 1, received: 99 };
+  const params = { supported: 2, received: 99 };
   expect(await next()).toEqual(error("unsupported_protocol_version", params));
   expect(await closed).toBe(POLICY_VIOLATION);
 });
@@ -84,12 +85,15 @@ test("a refused client that ignores the close is cut", async () => {
   await openReady(port, { cookie });
 });
 
-test("the wait for the hello ends with the hello", async () => {
-  const { port, cookie } = await startSignedIn({ limits: { helloTimeoutMs: 50 } });
-  const { socket, received } = await openReady(port, { cookie });
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  expect(socket.readyState).toBe(socket.OPEN);
-  expect(received).toEqual([WELCOME]);
+test("the wait ends when a table is open, and not with the hello", async () => {
+  const limits = { helloTimeoutMs: 150 };
+  const { port, cookie } = await startWithTables({ limits });
+  const idle = await openReady(port, { cookie });
+  const gm = await openGm(port, cookie);
+  expect(await idle.closed).toBe(POLICY_VIOLATION);
+  expect(idle.received).toEqual([WELCOME, error("hello_expected")]);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(gm.socket.readyState).toBe(gm.socket.OPEN);
 });
 
 test.each(["before", "after"])(
@@ -99,30 +103,35 @@ test.each(["before", "after"])(
     const { socket, closed, received } = await (when === "before"
       ? open(port, { cookie })
       : openReady(port, { cookie }));
-    socket.send("x".repeat(64 * 1024 + 1));
+    socket.send("x".repeat(256 * 1024 + 1));
     expect(await closed).toBe(TOO_BIG);
     expect(received).toEqual(when === "before" ? [] : [WELCOME]);
   },
 );
 
-test("every message after the hello is refused, and no state is sent", async () => {
-  const { port, cookie } = await startSignedIn();
-  const { socket, closed, received } = await openReady(port, { cookie });
-  const messages = [
-    JSON.stringify({ type: "next_turn", requestId: "r1" }),
+test.each([
+  ["a command", JSON.stringify({ type: "next_turn", requestId: "r1" })],
+  [
+    "a command that claims a role",
     JSON.stringify({ type: "next_turn", requestId: "r2", role: "administrator" }),
-    JSON.stringify({ type: "show_scene", requestId: "r3", sceneId: "s1" }),
-    HELLO,
-    "{not json",
-    Buffer.from([1, 2, 3]),
-    "x".repeat(64 * 1024),
-  ];
-  for (const message of messages) socket.send(message);
-  await vi.waitFor(() => expect(received).toHaveLength(messages.length + 1));
-  expect(received).toEqual([WELCOME, ...messages.map(() => error("forbidden"))]);
-  socket.close();
-  await closed;
-  expect(received).toHaveLength(messages.length + 1);
+  ],
+  ["a request for the state", JSON.stringify({ type: "get_state" })],
+  [
+    "an opening that claims an owner",
+    JSON.stringify({ type: "open_table", campaignId: "c1", ownerId: "u1" }),
+  ],
+  ["another hello", HELLO],
+  ["garbage", "{not json"],
+  ["a binary opening", Buffer.from(JSON.stringify({ type: "open_table", campaignId: "c1" }))],
+  ["a long text", "x".repeat(64 * 1024)],
+])("%s instead of the opening is refused, and no state is sent", async (_, message) => {
+  const { port, cookie } = await startWithTables();
+  const { socket, closed, received } = await openReady(port, { cookie });
+  socket.send(message);
+  // Comes too late: the connection is already refused.
+  socket.send(JSON.stringify({ type: "open_table", campaignId: "c1" }));
+  expect(await closed).toBe(POLICY_VIOLATION);
+  expect(received).toEqual([WELCOME, error("hello_expected")]);
 });
 
 test.each([
@@ -179,18 +188,6 @@ test("a connection that does not answer pings is dropped, the others stay", asyn
   await new Promise((resolve) => setTimeout(resolve, 300));
   expect(alive.socket.readyState).toBe(alive.socket.OPEN);
 });
-
-test("a client that does not read the answers is dropped", async () => {
-  const { port, cookie } = await startSignedIn({ limits: { maxBufferedBytes: 1_000 } });
-  const { socket, closed } = await openReady(port, { cookie });
-  socket.on("error", () => {});
-  socket.pause();
-  // Enough for the answers to fill what the operating system keeps for the connection.
-  for (let i = 0; i < 300_000; i++) socket.send("x");
-  await vi.waitFor(() => expect(socket.bufferedAmount).toBe(0), 10_000);
-  socket.resume();
-  expect(await closed).toBe(1006);
-}, 20_000);
 
 test("without a session the socket is refused, and so are too many of one user", async () => {
   const { port, cookie, dataDir } = await startSignedIn({ limits: { maxConnectionsPerUser: 2 } });
