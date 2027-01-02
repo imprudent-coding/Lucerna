@@ -44,14 +44,13 @@ test(
     const { modules, files } = await buildWith("vite.preview.config.ts", "src/preview");
     expect(modules).toContain("preview/main.tsx");
     expect(modules).toContain("demo/DemoPage.tsx");
-    expect(modules.filter((id) => id.startsWith("backend/"))).toEqual([]);
+    expect(modules).toContain("gm/GmPage.tsx");
+    expect(modules).toContain("players/PlayersPage.tsx");
+    const server = /^backend\/(server|http|table-connection|dev|sample)/;
+    expect(modules.filter((id) => server.test(id))).toEqual([]);
 
     const pages = files.filter(({ fileName }) => fileName.endsWith(".html"));
-    expect(pages.map(({ fileName }) => fileName).sort()).toEqual([
-      "demo/index.html",
-      "index.html",
-      "map/index.html",
-    ]);
+    expect(pages.map(({ fileName }) => fileName).sort()).toEqual(["demo/index.html", "index.html"]);
     const names = new Set(files.map(({ fileName }) => `/Lucerna/${fileName}`));
     for (const page of pages) {
       const html = page.type === "asset" ? String(page.source) : "";

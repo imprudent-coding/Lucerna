@@ -9,8 +9,8 @@ map in minutes, with light and vision computed from the walls.
 
 ## Preview
 
-https://imprudent-coding.github.io/Lucerna/ shows, without installing anything, a generated map with
-tokens to move and the light and vision demo.
+https://imprudent-coding.github.io/Lucerna/ shows, without installing anything, the GM screen and the
+players' screen on a sample campaign that stays in your browser, and the light and vision demo.
 
 ## Status
 

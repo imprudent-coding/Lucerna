@@ -8,18 +8,49 @@
   font-size: 0.875rem;
 }
 
-.preview-pages {
-  padding: 0;
-  list-style: none;
+/* A row over the GM screen, which takes the rest of the window. */
+.preview-notice:has(~ .gm) {
+  margin: 0;
+  padding: 0.125rem 0.75rem;
+  border-width: 0 0 1px;
+  border-color: var(--line);
+  border-radius: 0;
+  font-size: 0.75rem;
 }
 
-.preview-pages p {
-  margin: 0 0 1rem;
+.preview-start {
+  padding-block: 1.5rem;
+}
+
+.preview-start h2 {
+  margin-block: 2rem 0.5rem;
+  font-size: 1.25rem;
+}
+
+.preview-start .button {
+  text-decoration: none;
+}
+
+.preview-start li {
+  margin-block: 0.5rem;
+}
+
+.preview-help {
   color: var(--muted);
+  font-size: 0.875rem;
 }
 
-.preview-zoom {
+.preview-players-note {
+  position: fixed;
+  bottom: 0.5rem;
+  left: 0.5rem;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0 0.5rem;
+  border-radius: var(--radius);
+  background: rgb(21 18 15 / 60%);
+  color: var(--muted);
+  font-size: 0.75rem;
 }

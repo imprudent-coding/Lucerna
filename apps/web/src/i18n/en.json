@@ -538,26 +538,45 @@
   },
   "preview": {
     "notice": "This is a preview. It runs only in your browser, and your changes are not saved.",
-    "intro": "This preview shows the parts that are ready. The map is generated, and nothing is sent to a server.",
+    "label": "Preview",
+    "menu": "Preview: language and start again",
+    "startPage": "Start page",
+    "intro": "Try the GM screen and the players' screen on a sample campaign. Everything stays in your browser, also the images you choose, and nothing is sent to a server.",
+    "openGm": "Open the GM screen",
+    "openPlayers": "Open the players' screen",
+    "openPlayersHelp": "It opens in another tab, or from the \"Players\" panel of the GM screen in its own window.",
     "demoSummary": "What each character sees, computed from the walls, the doors and the lights.",
-    "map": {
-      "title": "Map with tokens",
-      "summary": "Move the tokens over a map with a grid, zoom and look around.",
-      "help": "Drag a token to move it, or the map to look around. Use the wheel to zoom.",
-      "tokens": "Tokens",
-      "tokensHelp": "Select a token, then move it by one square with the arrow keys. When the map has the keyboard focus, the arrow keys move the view.",
-      "position": "{{name}}: column {{column, number}}, row {{row, number}}",
-      "view": "View",
-      "zoomIn": "Zoom in",
-      "zoomOut": "Zoom out",
-      "fit": "Whole map"
+    "noGm": "This screen follows the GM screen, which is not open in this browser.",
+    "preparing": "Preparing the image…",
+    "preparingNamed": "Preparing {{name}}",
+    "steps": {
+      "title": "What to try",
+      "screens": "Open the GM screen, then the players' screen in a second window beside it.",
+      "token": "Drag a token on the GM screen: it moves on the other one too. The translucent token is hidden, and the players do not receive it.",
+      "scene": "In the \"Scenes\" panel, open another scene and show it to the players, or frame a part of it for them.",
+      "image": "Add a map of yours with \"New scene\", or set the scale of the scene that has no grid yet.",
+      "rule": "The GM screen keeps the campaign while it is open. Reload it or close it, and the sample starts again."
     },
-    "tokens": {
-      "fighter": "Fighter",
-      "wizard": "Wizard",
-      "cleric": "Cleric",
-      "rogue": "Rogue",
-      "ogre": "Ogre"
+    "reset": {
+      "action": "Start again",
+      "title": "Start again from the sample?",
+      "help": "What you changed and the images you chose are forgotten.",
+      "done": "The sample campaign is as at the beginning."
+    },
+    "sample": {
+      "campaign": "The sunken road",
+      "inn": "The old inn",
+      "cave": "The cave under the hill",
+      "clearing": "The clearing",
+      "mira": "Mira",
+      "tobin": "Tobin",
+      "sela": "Sela",
+      "goblin1": "Goblin 1",
+      "goblin2": "Goblin 2",
+      "ogre": "Ogre",
+      "shade": "Shade",
+      "usual": "Usual",
+      "wolf": "Wolf"
     }
   },
   "errors": {
