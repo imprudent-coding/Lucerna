@@ -1,4 +1,4 @@
-import { distance, prepareObstacles } from "@lucerna/engine";
+import { distance, pointSegmentDistance, prepareObstacles, segment } from "@lucerna/engine";
 import {
   isOnWall,
   listSegments,
@@ -18,6 +18,7 @@ import {
   joinWalls,
   moveCorner,
   moveElements,
+  removedOpenings,
   resizeOpening,
   slideOpening,
   snapPoint,
@@ -79,7 +80,42 @@ describe("moving a corner", () => {
     const short = endsOf(moveCorner(scene, [400, 100], [120, 100])).flat();
     expect(short.map(([x]) => x)).toEqual([0, 50, 50, 100]);
     const shorter = endsOf(moveCorner(scene, [400, 100], [40, 100])).flat();
-    expect(shorter.map(([x]) => x)).toEqual([0, 5, 6, 11]);
+    expect(shorter.map(([x]) => x)).toEqual([0, 20, 20, 40]);
+  });
+
+  test("makes an opening smaller only by what is missing", () => {
+    const shortened = (length: number, width: number, to: number) =>
+      moveCorner(
+        make({
+          walls: [wall("w", [0, 100], [length, 100])],
+          openings: [door("d", [200, 100], [200 + width, 100])],
+        }),
+        [length, 100],
+        [to, 100],
+      ).openings;
+    expect(shortened(700, 50, 49)).toMatchObject([{ from: [0, 100], to: [49, 100] }]);
+    expect(shortened(800, 70, 56)).toMatchObject([{ from: [0, 100], to: [56, 100] }]);
+    expect(shortened(800, 70, 3)).toEqual([]);
+  });
+
+  test("takes along a wall that ends on one of its walls, and what ends on that", () => {
+    const scene = make({
+      walls: [
+        wall("w", [100, 100], [500, 100]),
+        wall("t", [300, 100], [300, 300]),
+        wall("on t", [300, 200], [400, 200]),
+      ],
+    });
+    // The end at 300 is still on the wall when this only gets longer.
+    expect(moveCorner(scene, [500, 100], [600, 100]).walls.slice(1)).toEqual(scene.walls.slice(1));
+    expect(pointsOf(moveCorner(scene, [500, 100], [500, 200])).slice(1)).toEqual([
+      [[300, 150], [300, 300]],
+      [[300, 200], [400, 200]],
+    ]); // prettier-ignore
+    expect(pointsOf(moveCorner(scene, [300, 300], [400, 300])).slice(1)).toEqual([
+      [[300, 100], [400, 300]],
+      [[350, 200], [400, 200]],
+    ]); // prettier-ignore
   });
 
   test("onto the next corner takes the wall away with its opening", () => {
@@ -102,6 +138,73 @@ describe("whole elements", () => {
     const joined = moveElements(corner(), new Set(["w1"]), [0, 50], { stretch: true });
     expect(joined.walls[1]?.points[0]).toEqual([300, 150]);
     expect(joined.walls[2]?.points[0]).toEqual([300, 150]);
+  });
+
+  test("walls that end along one that moves follow it, unless they end on one that stays too", () => {
+    const scene = make({
+      walls: [
+        wall("w", [100, 100], [500, 100]),
+        wall("t", [300, 100], [300, 300]),
+        wall("other", [400, 50], [400, 300]),
+        wall("on both", [400, 100], [450, 300]),
+      ],
+    });
+    const move = (stretch: boolean) =>
+      pointsOf(moveElements(scene, new Set(["w"]), [0, -30], { stretch })).map(([first]) => first);
+    expect(move(true)).toEqual([[100, 70], [300, 70], [400, 50], [400, 100]]); // prettier-ignore
+    expect(move(false)).toEqual([[100, 70], [300, 100], [400, 50], [400, 100]]); // prettier-ignore
+  });
+
+  test("walls joined within a rounding error still move together", () => {
+    const random = makeRandom(1);
+    const at = (): Point => [50 + random.next() * 700, 100 + random.next() * 400];
+    for (let run = 0; run < 2_000; run++) {
+      const before = make({ walls: [wall("w", at(), at())] });
+      const snapped = snapPoint(before, at(), { distance: 999, zoom: 1 });
+      if (snapped.to !== "wall") continue;
+      const joined = addWall(before, [snapped.point, at()], "v");
+      const split = splitWall(joined, "w", snapped.point, ids());
+      const after = moveElements(split, new Set(["w"]), [0, -30], { stretch: true });
+      const [w, v, half] = after.walls;
+      expect(after.walls).toHaveLength(3);
+      for (const end of [v?.points[0], half?.points[0]]) expect(end).toEqual(w?.points.at(-1));
+    }
+  });
+
+  test("no wall that ended on another comes off it, whatever moves", () => {
+    let attached = 0;
+    for (let seed = 0; seed < 300; seed++) {
+      const random = makeRandom(seed);
+      const at = (): Point => [200 + random.next() * 400, 150 + random.next() * 300];
+      const along = ([a, b]: Point[]): Point => {
+        const t = 0.1 + random.next() * 0.8;
+        return a && b ? [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])] : [0, 0];
+      };
+      const lines: Point[][] = [[at(), at()]];
+      const onto = [0];
+      for (let next = 1; next < 8; next++) {
+        const other = Math.floor(random.next() * next);
+        lines.push([along(lines[other] ?? []), at()]);
+        onto.push(other);
+      }
+      const scene = make({ walls: lines.map((points, i) => wall(`w${i}`, ...points)) });
+      const moved = Math.floor(random.next() * 8);
+      const by: Point = [random.next() * 200 - 100, random.next() * 200 - 100];
+      const end = lines[moved]?.[1] ?? [0, 0];
+      const after = random.chance(0.5)
+        ? moveElements(scene, new Set([`w${moved}`]), by, { stretch: true })
+        : moveCorner(scene, end, [end[0] + by[0], end[1] + by[1]]);
+      for (const [index, other] of onto.entries()) {
+        // One that is moved leaves the wall it ended on.
+        if (index === 0 || index === moved) continue;
+        const [start] = after.walls[index]?.points ?? [];
+        const [a, b] = after.walls[other]?.points ?? [];
+        if (!start || !a || !b) throw new Error("A wall is missing");
+        expect(pointSegmentDistance(start[0], start[1], segment(a, b))).toBeLessThan(1e-6);
+        attached++;
+      }
+    }
+    expect(attached).toBeGreaterThan(1_000);
   });
 
   test("they move together only as far as all are inside the image", () => {
@@ -127,6 +230,13 @@ describe("whole elements", () => {
     expect(after.openings.map(({ id }) => id)).toEqual(["d2"]);
     const doubled = { ...corner(), walls: [...corner().walls, wall("same", [0, 100], [400, 100])] };
     expect(deleteElements(doubled, new Set(["w1"])).openings).toHaveLength(3);
+  });
+
+  test("the window can tell which openings went away", () => {
+    const before = corner();
+    const after = deleteElements(before, new Set(["w1", "d3"]));
+    expect(removedOpenings(before, after).map(({ id }) => id)).toEqual(["d1", "d3"]);
+    expect(removedOpenings(before, before)).toEqual([]);
   });
 
   test("an opening that was already off the walls stays", () => {
@@ -229,7 +339,7 @@ describe("openings", () => {
     const resize = (end: "from" | "to", x: number) =>
       endsAfter(resizeOpening(first.scene, "new", end, [x, 7]));
     expect(resize("to", 999)).toMatchObject({ from: [125, 100], to: [180, 100] });
-    expect(resize("to", 0)).toMatchObject({ from: [125, 100], to: [126, 100] });
+    expect(resize("to", 0)).toMatchObject({ from: [125, 100], to: [129, 100] });
     expect(resize("from", 0)).toMatchObject({ from: [100, 100], to: [175, 100] });
     // This one was drawn from the bottom up.
     const up = resizeOpening(corner(), "d2", "from", [300, 250]).openings[1];

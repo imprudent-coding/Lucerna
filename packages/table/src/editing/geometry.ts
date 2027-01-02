@@ -1,6 +1,7 @@
 import { distance, EPSILON, pointSegmentDistance, segment } from "@lucerna/engine";
 import {
   isInsideImage,
+  WALL_TOLERANCE,
   type ImageSize,
   type Light,
   type Opening,
@@ -15,8 +16,11 @@ export type Geometry = Pick<Scene, "image" | "walls" | "openings" | "lights" | "
 export type Element = Wall | Opening | Light | Zone;
 export type NewId = () => string;
 
-/** Openings narrower than this, in pixels, are taken away instead of made. */
-export const MIN_OPENING_WIDTH = 1;
+/**
+ * Openings narrower than this, in pixels, are taken away instead of made. At twice the tolerance, one that
+ * counts as on a wall has at least half of it there.
+ */
+export const MIN_OPENING_WIDTH = 2 * WALL_TOLERANCE;
 
 /** A straight piece of a wall. */
 export interface Stretch {

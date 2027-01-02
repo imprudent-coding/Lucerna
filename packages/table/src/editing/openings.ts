@@ -79,7 +79,7 @@ export interface Moved extends Stretch {
 /**
  * The openings after some stretches of wall moved. On a wall that becomes longer or shorter they keep
  * their width, and their place in proportion, moved aside as needed. If they no longer fit, they shrink
- * in proportion. One that stays without a wall is not there any more.
+ * only as much as it takes to fill it. One that stays without a wall is not there any more.
  */
 export function carryOpenings(
   openings: Opening[],
@@ -128,16 +128,20 @@ const toSegments = (stretches: readonly Stretch[]) =>
 
 /** The intervals are sorted, on a line that changes length. */
 function layOut(intervals: readonly Interval[], before: number, after: number): Interval[] {
-  const scale = after / before;
-  const total = intervals.reduce((sum, { start, end }) => sum + end - start, 0);
-  const overlap = intervals.some(({ start }, i) => start < (intervals[i - 1]?.end ?? 0) - EPSILON);
-  if (overlap || total > after) {
-    return intervals.map(({ start, end }) => ({ start: start * scale, end: end * scale }));
-  }
+  // Openings that already overlap move and shrink as one.
+  const blocks: Interval[] = [];
+  const blockOf = intervals.map(({ start, end }) => {
+    const last = blocks.at(-1);
+    if (last && start < last.end - EPSILON) last.end = Math.max(last.end, end);
+    else blocks.push({ start, end });
+    return blocks.length - 1;
+  });
+  const total = blocks.reduce((sum, { start, end }) => sum + end - start, 0);
+  const shrink = Math.min(1, after / total);
   let free = 0;
-  const laid = intervals.map(({ start, end }) => {
-    const width = end - start;
-    const wanted = Math.max(free, ((start + end) / 2) * scale - width / 2);
+  const laid = blocks.map(({ start, end }) => {
+    const width = (end - start) * shrink;
+    const wanted = Math.max(free, (((start + end) / 2) * after) / before - width / 2);
     free = wanted + width;
     return { start: wanted, end: free };
   });
@@ -148,7 +152,11 @@ function layOut(intervals: readonly Interval[], before: number, after: number): 
     interval.end -= excess;
     limit = interval.start;
   }
-  return laid;
+  return intervals.map(({ start, end }, index) => {
+    const from = blocks[blockOf[index] ?? 0]?.start ?? 0;
+    const to = laid[blockOf[index] ?? 0]?.start ?? 0;
+    return { start: to + (start - from) * shrink, end: to + (end - from) * shrink };
+  });
 }
 
 /**
@@ -178,11 +186,37 @@ export function keepOnWalls(
   });
 }
 
+/**
+ * The part of a wall where nothing else fits because of an opening, also one of another wall that is
+ * almost parallel. It is as wide as what a secret door hides of the others on the players' screen.
+ */
+function takenBy(opening: Opening, stretch: Stretch): Interval | undefined {
+  const from = project(stretch, opening.from);
+  const to = project(stretch, opening.to);
+  const run = to.along - from.along;
+  const rise = to.across - from.across;
+  if (Math.abs(run) <= Math.abs(rise)) return undefined;
+  // The distance counts from the other line too, where it is a little shorter.
+  const reach = (2 * WALL_TOLERANCE * Math.hypot(run, rise)) / Math.abs(run) + EPSILON;
+  const bounds = [from.along, to.along];
+  const near =
+    rise === 0
+      ? Math.abs(from.across) <= reach
+        ? bounds
+        : []
+      : [-reach, reach].map((across) => from.along + ((across - from.across) / rise) * run);
+  // So does the place along it.
+  const aside = Math.abs(rise / run) * reach;
+  const start = Math.max(0, Math.min(...bounds) - aside, Math.min(...near));
+  const length = distance(stretch.a, stretch.b);
+  const end = Math.min(length, Math.max(...bounds) + aside, Math.max(...near));
+  return end - start > EPSILON ? { start, end } : undefined;
+}
+
 /** The parts of the stretch without openings. */
 function freeParts(stretch: Stretch, openings: readonly Opening[]): Interval[] {
   const taken = openings
-    .map((opening) => coverOf(opening, stretch))
-    .filter((cover) => cover !== null)
+    .flatMap((opening) => takenBy(opening, stretch) ?? [])
     .sort((a, b) => a.start - b.start);
   const free: Interval[] = [];
   let reached = 0;
@@ -298,4 +332,13 @@ export function resizeOpening<Scene extends Geometry>(
     : { start: host.start, end: Math.min(room.end, Math.max(host.start + MIN_OPENING_WIDTH, along)) }; // prettier-ignore
   const resized = placeOn(opening, host.stretch, to, host.reversed);
   return { ...scene, openings: replaceById(scene.openings, resized) };
+}
+
+/** The openings that an edit took away, asked for or not, so that the window can tell the GM. */
+export function removedOpenings(
+  before: Pick<Geometry, "openings">,
+  after: Pick<Geometry, "openings">,
+): Opening[] {
+  const left = new Set(after.openings.map(({ id }) => id));
+  return before.openings.filter(({ id }) => !left.has(id));
 }
