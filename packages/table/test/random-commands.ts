@@ -63,6 +63,8 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
   const openings = state.scenes.find(({ id }) => id === sceneId)?.openings ?? [];
   const openingId = idOf(openings);
   const creatureIds = [creatureId];
+  const tipId = idOf(state.campaign.tips);
+  const turn = state.session.turn ?? { round: 1, creatureId };
   // Those that can be placed on the scene.
   const here = new Set(state.tokens.filter((token) => token.sceneId === sceneId).map((token) => token.creatureId)); // prettier-ignore
   const absent = state.creatures.filter(({ id }) => !here.has(id));
@@ -143,8 +145,43 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     add_marker: () => ({ creatureIds, marker: { type: "dead", visibility: "everyone" } }),
     remove_marker: () => ({ creatureIds, marker: { type: "dead" } }),
     set_active_appearance: () => ({ creatureId, appearanceId: idOf(creature?.appearances ?? []) }),
-    next_turn: () => ({}),
+    next_turn: () => ({ from: turn }),
     reorder_initiative: () => ({ creatureIds }),
+    add_combatants: () => ({ combatants: [{ creatureId, result: 3 }] }),
+    remove_combatants: () => ({ creatureIds: [creatureId] }),
+    set_initiative: () => ({ results: [{ creatureId, result: 3 }] }),
+    start_combat: () => ({}),
+    previous_turn: () => ({ from: turn }),
+    end_combat: () => ({}),
+    set_temporary_hit_points: () => ({ creatureIds: [creatureId], amount: 3 }),
+    set_hit_points: () => ({ creatureId, current: 3 }),
+    set_death_saves: () => ({ creatureId, successes: 1, failures: 0 }),
+    add_quick_card: () => ({
+      owner: { kind: "creature", id: creatureId },
+      card: { name: "N", text: "" },
+    }),
+    edit_quick_card: () => ({
+      owner: { kind: "creature", id: creatureId },
+      cardId: "q1",
+      changes: {},
+    }),
+    remove_quick_card: () => ({ owner: { kind: "creature", id: creatureId }, cardId: "q1" }),
+    reorder_quick_cards: () => ({ owner: { kind: "creature", id: creatureId }, cardIds: ["q1"] }),
+    set_quick_card_uses: () => ({ creatureId, cardId: "q1", remaining: 0 }),
+    take_rest: () => ({ creatureIds: [creatureId], rest: "long_rest" }),
+    add_tip: () => ({ tip: { scope: "scene", sceneId, text: "T" } }),
+    edit_tip: () => ({ tipId, tip: { scope: "general", text: "T" } }),
+    remove_tip: () => ({ tipId }),
+    reorder_tips: () => ({ tipIds: [tipId] }),
+    prepare_scene: () => ({ sceneId }),
+    paint_fog: () => ({
+      sceneId,
+      action: "cover",
+      shape: { type: "brush", points: [[1, 1]], radius: 9 },
+    }),
+    clear_fog: () => ({ sceneId }),
+    clear_exploration: () => ({ sceneId }),
+    undo: () => ({ stepId: 1 }),
   };
   return fields[type]();
 }

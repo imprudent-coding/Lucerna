@@ -81,7 +81,7 @@ function captureLog(): string[] {
   return lines;
 }
 
-const WELCOME = '{"type":"welcome","protocolVersion":5}';
+const WELCOME = '{"type":"welcome","protocolVersion":6}';
 const refusedKey = { code: TABLE_CLOSED, reason: "", texts: [WELCOME] };
 const notValid = { error: { code: "link_not_valid", params: {} } };
 const noImage = (id: string) => ({ error: { code: "not_found", params: { of: "file", id } } });
@@ -372,9 +372,10 @@ describe("images", () => {
     await run("set_token_hidden", { tokenId: "t-hero", hidden: true });
     expect(await allowed()).not.toContain("look-1");
     await run("set_curtain", { curtain: { lowered: true, imageId: "curtain" } });
-    expect(await allowed()).toEqual(["curtain"]);
+    // The map behind the curtain can load, without the images of its tokens.
+    expect(await allowed()).toEqual(["map-1", "curtain"]);
     await run("show_scene", { sceneId: "s2" });
-    expect(await allowed()).toEqual(["curtain"]);
+    expect(await allowed()).toEqual(["map-2", "curtain"]);
     await run("set_curtain", { curtain: { lowered: false } });
     // The hero has a token there too, which is not hidden.
     expect(await allowed()).toEqual(["map-2", "look-1"]);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { newTipSchema } from "./campaign.ts";
 import { idSchema, languageSchema, nameSchema, uniqueList } from "./common.ts";
 import { creatureChangesSchema, newAppearanceSchema, newCreatureFields } from "./creature.ts";
 import {
@@ -17,12 +18,29 @@ import {
   MAX_COPIES,
   MAX_EDITED_ELEMENTS,
   MAX_HIT_POINTS,
+  MAX_IMAGE_SIDE,
+  MAX_QUICK_CARDS,
   MAX_SCENES,
+  MAX_STROKE_POINTS,
+  MAX_TIPS,
+  MIN_BRUSH_RADIUS,
 } from "./limits.ts";
 import { parseEntity } from "./parse-entity.ts";
 import type { ProtocolError } from "./protocol-errors.ts";
-import { areaSchema, curtainSchema, visionModeSchema } from "./session.ts";
-import { conditionSchema, statusMarkerSchema } from "./status-marker.ts";
+import {
+  newQuickCardSchema,
+  quickCardChangesSchema,
+  remainingUsesSchema,
+  restSchema,
+} from "./quick-card.ts";
+import {
+  areaSchema,
+  curtainSchema,
+  initiativeSchema,
+  turnSchema,
+  visionModeSchema,
+} from "./session.ts";
+import { conditionSchema, deathSavesFields, newMarkerSchema } from "./status-marker.ts";
 import { tokenSizeSchema } from "./token.ts";
 
 /** Chosen by the client, which finds it in the reply. */
@@ -32,6 +50,7 @@ const creatureIdsSchema = uniqueList(idSchema, MAX_COMBATANTS, (id) => id);
 /** The creatures that a command changes together. */
 const targets = { creatureIds: creatureIdsSchema.min(1, { abort: true }) };
 const amountSchema = z.int().min(1).max(MAX_HIT_POINTS);
+const hitPointsAmountSchema = z.int().min(0).max(MAX_HIT_POINTS);
 
 /** Which marker to remove: a creature has at most one that matches. */
 const markerRefSchema = z.discriminatedUnion("type", [
@@ -44,12 +63,25 @@ const markerRefSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("custom"), id: idSchema }),
 ]);
 
-/** Who has the appearance. */
-const appearanceOwnerSchema = z.strictObject({
+/** Who has the appearance or the quick card. */
+const ownerSchema = z.strictObject({
   kind: z.enum(["creature", "monster_template"]),
   id: idSchema,
 });
-export type AppearanceOwner = z.infer<typeof appearanceOwnerSchema>;
+export type AppearanceOwner = z.infer<typeof ownerSchema>;
+
+const combatantsSchema = initiativeSchema.min(1, { abort: true });
+
+/** In pixels of the image. The server turns it into cells, and keeps no stroke. */
+const fogShapeSchema = z.discriminatedUnion("type", [
+  /** A line as wide as the brush. With one point, a disc. */
+  z.strictObject({
+    type: z.literal("brush"),
+    points: z.array(pointSchema).min(1, { abort: true }).max(MAX_STROKE_POINTS, { abort: true }),
+    radius: z.number().min(MIN_BRUSH_RADIUS).max(MAX_IMAGE_SIDE),
+  }),
+  z.strictObject({ type: z.literal("rectangle"), area: areaSchema }),
+]);
 
 const tokenMovesSchema = uniqueList(
   z.strictObject({ tokenId: idSchema, position: pointSchema }),
@@ -127,9 +159,9 @@ export const commandSchema = z.discriminatedUnion("type", [
     templateId: idSchema,
     count: z.int().min(1).max(MAX_COPIES),
   }),
-  command("add_appearance", { owner: appearanceOwnerSchema, appearance: newAppearanceSchema }),
+  command("add_appearance", { owner: ownerSchema, appearance: newAppearanceSchema }),
   command("edit_appearance", {
-    owner: appearanceOwnerSchema,
+    owner: ownerSchema,
     appearanceId: idSchema,
     changes: z.strictObject({
       name: nameSchema.exactOptional(),
@@ -139,7 +171,7 @@ export const commandSchema = z.discriminatedUnion("type", [
       size: tokenSizeSchema.nullable().exactOptional(),
     }),
   }),
-  command("remove_appearance", { owner: appearanceOwnerSchema, appearanceId: idSchema }),
+  command("remove_appearance", { owner: ownerSchema, appearanceId: idSchema }),
   /** A creature that is already on the scene is refused, with all the others. */
   command("place_tokens", {
     sceneId: idSchema,
@@ -194,13 +226,81 @@ export const commandSchema = z.discriminatedUnion("type", [
   command("set_players_screen_language", { language: languageSchema }),
   command("apply_damage", { ...targets, amount: amountSchema }),
   command("apply_healing", { ...targets, amount: amountSchema }),
-  /** Replaces the marker of the same kind, if the creature has one. */
-  command("add_marker", { ...targets, marker: statusMarkerSchema }),
+  /**
+   * Replaces the marker of the same kind, if the creature has one. That of a custom one is the id. A
+   * vital state replaces another, so this also makes a creature stable, or brings it back from the dead.
+   */
+  command("add_marker", { ...targets, marker: newMarkerSchema }),
   command("remove_marker", { ...targets, marker: markerRefSchema }),
   command("set_active_appearance", { creatureId: idSchema, appearanceId: idSchema }),
-  command("next_turn", {}),
+  /** `from` is the turn that the sender sees, so that two windows, or a second click, pass it only once. */
+  command("next_turn", { from: turnSchema }),
   /** The whole new order, with the same creatures. */
   command("reorder_initiative", { creatureIds: creatureIdsSchema }),
+  /**
+   * Each goes after those with the same result or a higher one, and at the end without a result. Those already
+   * in the order stay as they are. The page of the GM rolls for the monsters and sends the results.
+   */
+  command("add_combatants", { combatants: combatantsSchema }),
+  /** The turn passes to the next one, if it was of one of them. */
+  command("remove_combatants", targets),
+  /** Results typed or rolled, for creatures in the order. Each goes to its place, like a new one. */
+  command("set_initiative", { results: combatantsSchema }),
+  /** Gives the first turn to the first in the order. */
+  command("start_combat", {}),
+  /** Back in the order only: what ended with that turn does not return. For that there is `undo`. */
+  command("previous_turn", { from: turnSchema }),
+  /** Empties the order. Markers stay. */
+  command("end_combat", {}),
+  /** In place of those that there were: they never add up. */
+  command("set_temporary_hit_points", { ...targets, amount: hitPointsAmountSchema }),
+  /** A correction by hand, which does not touch the temporary ones. */
+  command("set_hit_points", { creatureId: idSchema, current: hitPointsAmountSchema }),
+  /** Both counts as they will be: 0 and 0 to clear them. Three successes or failures have their effect. */
+  command("set_death_saves", { creatureId: idSchema, ...deathSavesFields }),
+  command("add_quick_card", { owner: ownerSchema, card: newQuickCardSchema }),
+  command("edit_quick_card", {
+    owner: ownerSchema,
+    cardId: idSchema,
+    changes: quickCardChangesSchema,
+  }),
+  command("remove_quick_card", { owner: ownerSchema, cardId: idSchema }),
+  /** The whole new order, with the same cards. */
+  command("reorder_quick_cards", {
+    owner: ownerSchema,
+    cardIds: uniqueList(idSchema, MAX_QUICK_CARDS, (id) => id),
+  }),
+  /** To spend or to give back: as they will be, so that a second click does not count twice. */
+  command("set_quick_card_uses", {
+    creatureId: idSchema,
+    cardId: idSchema,
+    remaining: remainingUsesSchema,
+  }),
+  /**
+   * Short: the cards that recover with it. Long: all the cards, all hit points, no temporary ones and one level
+   * of exhaustion less, except for a creature at 0 hit points or dead, which gains nothing.
+   */
+  command("take_rest", { ...targets, rest: restSchema }),
+  command("add_tip", { tip: newTipSchema }),
+  /** In its place, whatever its scope becomes. */
+  command("edit_tip", { tipId: idSchema, tip: newTipSchema }),
+  command("remove_tip", { tipId: idSchema }),
+  /** The whole new order of the tips written in this campaign. */
+  command("reorder_tips", { tipIds: uniqueList(idSchema, MAX_TIPS, (id) => id) }),
+  /** The players' screen loads the image of this scene and learns nothing else. Null to stop. */
+  command("prepare_scene", { sceneId: idSchema.nullable() }),
+  /** `erase` takes away both the cover and what was revealed, and leaves what the party explored. */
+  command("paint_fog", {
+    sceneId: idSchema,
+    action: z.enum(["cover", "reveal", "erase"]),
+    shape: fogShapeSchema,
+  }),
+  /** All that the GM painted on the scene. */
+  command("clear_fog", { sceneId: idSchema }),
+  /** What the party explored. What the GM painted stays. */
+  command("clear_exploration", { sceneId: idSchema }),
+  /** `stepId` is the last step that the sender sees. If it is no longer the last, nothing is undone. */
+  command("undo", { stepId: z.int().min(1) }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 export type CommandType = Command["type"];

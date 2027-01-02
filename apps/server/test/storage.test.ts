@@ -17,6 +17,7 @@ import {
   listEntities,
   listUsers,
   loadGameState,
+  loadTableState,
   readEntity,
   readRevision,
   readUser,
@@ -43,6 +44,7 @@ import {
   user,
 } from "./storage-fixtures.ts";
 import storedByVersion2 from "./fixtures/version-2.json" with { type: "json" };
+import storedByVersion6 from "./fixtures/version-6.json" with { type: "json" };
 
 const KINDS: EntityKind[] = ["scenes", "creatures", "monsterTemplates", "tokens", "explorations"];
 
@@ -92,11 +94,13 @@ test("a database of phase 1 keeps its installation", () => {
   expect(readUser(database, "u1")).toEqual(user("u1"));
 });
 
-/** The file is what version 2 wrote. Never change it: see docs/decisions/0012-storage.md. */
-test("what version 2 of the database stored can still be read", () => {
+type StoredRows = Record<string, ({ data: object } & Record<string, unknown>)[]>;
+
+/** A database of an older version with these rows, left closed. */
+function storeOld(version: number, stored: StoredRows): string {
   const folder = temporaryFolder();
-  const old = openDatabase(folder, MIGRATIONS.slice(0, 2));
-  for (const [table, rows] of Object.entries(storedByVersion2)) {
+  const old = openDatabase(folder, MIGRATIONS.slice(0, version));
+  for (const [table, rows] of Object.entries(stored)) {
     for (const row of rows) {
       const values = Object.values({ ...row, data: JSON.stringify(row.data) });
       const columns = Object.keys(row);
@@ -108,18 +112,63 @@ test("what version 2 of the database stored can still be read", () => {
     }
   }
   old.close();
+  return folder;
+}
 
+// The files are what those versions wrote. Never change them: see docs/decisions/0012-storage.md.
+test.each<[number, StoredRows, number, number[]]>([
+  [2, storedByVersion2, 7, [2, 3, 1, 2, 1]],
+  [6, storedByVersion6, 2, [2, 2, 1, 2, 1]],
+])("what version %i of the database stored can still be read", (version, stored, saved, kinds) => {
+  const folder = storeOld(version, stored);
   const errors = captureErrors();
   const database = open(folder);
   const ref = { ownerId: "u1", campaignId: "c1" };
   expect(listUsers(database).entities).toHaveLength(1);
   expect(listCampaigns(database, "u1").entities).toHaveLength(1);
   const counts = KINDS.map((kind) => listEntities(database, ref, kind).entities.length);
-  expect(counts).toEqual([2, 3, 1, 2, 1]);
+  expect(counts).toEqual(kinds);
   const { revision, state } = loadGameState(database, ref);
-  expect(revision).toBe(7);
+  expect(revision).toBe(saved);
   expect(state).toMatchObject({ scene: { id: "s1" }, exploration: { sceneId: "s1" } });
   expect(errors).toEqual([]);
+});
+
+test("a database of version 6 loses nothing, and what it stored can be saved again", () => {
+  const database = open(storeOld(6, storedByVersion6));
+  const ref = { ownerId: "u1", campaignId: "c1" };
+  const dataOf = (table: keyof typeof storedByVersion6) =>
+    storedByVersion6[table].map(({ data }) => data);
+  const { revision, state } = loadTableState(database, ref);
+  expect(state.campaign).toEqual(dataOf("campaigns")[0]);
+  expect(state.scenes).toEqual(dataOf("scenes"));
+  expect(state.creatures).toEqual(dataOf("creatures"));
+  expect(state.monsterTemplates).toEqual(dataOf("monster_templates"));
+  expect(state.tokens).toEqual(dataOf("tokens"));
+  expect(state.explorations).toEqual(dataOf("explorations"));
+  expect(state.session).toEqual({ ...dataOf("sessions")[0], knownCreatureIds: [] });
+  expect(database.prepare("SELECT * FROM undo_steps").all()).toEqual([]);
+
+  const { session, creatures, scenes, explorations } = state;
+  saveChanges(database, ref, revision, { session, creatures, scenes, explorations });
+  expect(loadTableState(database, ref)).toEqual({ revision: revision + 1, state });
+});
+
+test("the monsters seen and the scene to prepare must exist, and go away when deleted", () => {
+  const { database, ada } = openWithTwoOwners();
+  const { revision, state } = loadGameState(database, ada);
+  const session = { ...state.session, knownCreatureIds: ["k1", "k3"], preparedSceneId: "s2" };
+  for (const broken of [{ knownCreatureIds: ["gone"] }, { preparedSceneId: "gone" }]) {
+    const changes = { session: { ...session, ...broken } };
+    expect(() => saveChanges(database, ada, revision, changes)).toThrow(error("broken_reference"));
+  }
+  saveChanges(database, ada, revision, { session });
+  saveChanges(database, ada, revision + 1, { deleted: { creatures: ["k3"], scenes: ["s2"] } });
+  const after = loadGameState(database, ada).state.session;
+  expect(after.knownCreatureIds).toEqual(["k1"]);
+  expect(after.preparedSceneId).toBeUndefined();
+  saveChanges(database, ada, revision + 2, { deleted: { scenes: ["s1"] } });
+  expect(loadGameState(database, ada).state.session.knownCreatureIds).toEqual([]);
 });
 
 test("a migration can bring stored entities to a new schema", () => {

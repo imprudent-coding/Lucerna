@@ -45,5 +45,7 @@ One note for each relevant choice: context, decision, consequences.
   again, and what sight will add.
 - [0026: Editor of the map](0026-map-editor.md): the editing mode, how another tool joins it, edits before their
   answer, and the use without a mouse.
+- [0027: Contracts for vision, combat and staging](0027-vision-and-combat-contracts.md): commands that can be repeated,
+  durations, undo in play, fog, and what each mode sends to the players.
 - [0028: Measuring](0028-measuring.md): how squares are counted from wide tokens, on the diagonal and over
   several legs.

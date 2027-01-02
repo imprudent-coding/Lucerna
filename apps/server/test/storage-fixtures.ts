@@ -43,6 +43,7 @@ export const session = (campaignId: string): Session => ({
   campaignId,
   visionMode: "party",
   initiative: [],
+  knownCreatureIds: [],
   curtain: { lowered: false },
   playersScreenLanguage: "it",
 });

@@ -88,6 +88,7 @@ try {
       campaignId: ref.campaignId,
       visionMode: "party",
       initiative: [],
+      knownCreatureIds: [],
       curtain: { lowered: false },
       playersScreenLanguage: "en",
     },

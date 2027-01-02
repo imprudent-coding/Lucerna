@@ -20,7 +20,7 @@ import { makeRandom, randomFields } from "./random-commands.ts";
 
 /** Long random sequences of valid and invalid commands, from the same seeds each time. */
 const SEEDS = 20;
-const STEPS = 250;
+const STEPS = 400;
 
 /** Each list of ids has no repetition, and each reference between entities has its target. */
 function expectConsistent(state: TableState): void {
@@ -38,6 +38,7 @@ function expectConsistent(state: TableState): void {
   ];
   const toCreatures = [
     ...[...tokens, ...session.initiative].map(({ creatureId }) => creatureId),
+    ...session.knownCreatureIds,
     ...scenes.flatMap(({ effects }) => effects.flatMap((effect) => effect.attachedCreatureId ?? [])),
   ]; // prettier-ignore
   expect(toScenes.filter((id) => !sceneIds.has(id))).toEqual([]);
@@ -59,7 +60,9 @@ function expectNoSecret(state: TableState): void {
 
   const files = playersFileIds(data);
   if (state.session.curtain.lowered) {
-    expect([...files]).toEqual([state.session.curtain.imageId]);
+    const { curtain } = state.session;
+    const expected = [state.scene?.image.fileId, curtain.imageId].filter((id) => id !== undefined);
+    expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
   }
   const { sceneId } = state.session;
@@ -135,6 +138,30 @@ describe("any sequence of commands", () => {
       "remove_marker",
       "next_turn",
       "reorder_initiative",
+      "add_combatants",
+      "remove_combatants",
+      "set_initiative",
+      "start_combat",
+      "previous_turn",
+      "end_combat",
+      "set_temporary_hit_points",
+      "set_hit_points",
+      "set_death_saves",
+      "add_quick_card",
+      "edit_quick_card",
+      "remove_quick_card",
+      "reorder_quick_cards",
+      "set_quick_card_uses",
+      "take_rest",
+      "add_tip",
+      "edit_tip",
+      "remove_tip",
+      "reorder_tips",
+      "prepare_scene",
+      "paint_fog",
+      "clear_fog",
+      "clear_exploration",
+      "undo",
     ]);
   });
 });

@@ -141,6 +141,11 @@ export function duplicateTemplate(state: TableState, id: string, context: Comman
   return { monsterTemplates: [{ ...template, id: idMaker(state, context)(), name }] };
 }
 
+const withoutCreature = (session: Session, creatureId: string): Session => ({
+  ...withoutCombatant(session, creatureId),
+  knownCreatureIds: session.knownCreatureIds.filter((id) => id !== creatureId),
+});
+
 /**
  * Without a creature, as note 0012 says: its turn passes to the next one in the order, in the next
  * round if it was the last.
@@ -165,7 +170,7 @@ function withoutCombatant(session: Session, creatureId: string): Session {
 export function deleteCreature(state: TableState, id: string): Changes {
   findCreature(state, id);
   return {
-    session: withoutCombatant(state.session, id),
+    session: withoutCreature(state.session, id),
     // Detached instead, the effect of a hidden creature would appear to the players.
     scenes: state.scenes
       .filter(({ effects }) => effects.some((effect) => effect.attachedCreatureId === id))

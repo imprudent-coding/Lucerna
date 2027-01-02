@@ -6,6 +6,7 @@ import { explorationSchema } from "./exploration.ts";
 import { sceneSchema } from "./scene.ts";
 import { sessionSchema } from "./session.ts";
 import { tokenSchema } from "./token.ts";
+import { stepSummarySchema } from "./undo-step.ts";
 
 const idsSchema = z.array(idSchema).exactOptional();
 
@@ -21,6 +22,8 @@ export const changesSchema = z.strictObject({
   monsterTemplates: z.array(monsterTemplateSchema).exactOptional(),
   tokens: z.array(tokenSchema).exactOptional(),
   explorations: z.array(explorationSchema).exactOptional(),
+  /** What `undo` would take back from now on. Null when there is nothing. */
+  lastStep: stepSummarySchema.nullable().exactOptional(),
   /** Ids. Those of `explorations` are ids of scenes. */
   deleted: z
     .strictObject({

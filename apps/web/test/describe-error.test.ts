@@ -193,15 +193,22 @@ test("glossary terms are those of the specification", () => {
   }
 });
 
-test.each(["changed_elsewhere", "zone_crosses_itself", "opening_off_wall"] as const)(
-  "the reason %s has a text of its own",
-  (reason) => {
-    const code = "not_applicable";
-    for (const language of ["en", "it"] as const) {
-      const i18n = createI18n(language);
-      const usual = describeError(i18n, { code, params: {} });
-      expect(describeError(i18n, { code, params: { reason, id: "x" } })).not.toBe(usual);
-      expect(describeError(i18n, { code, params: { reason: "not_supported" } })).toBe(usual);
-    }
-  },
-);
+test.each([
+  "changed_elsewhere",
+  "zone_crosses_itself",
+  "opening_off_wall",
+  "no_combat",
+  "combat_already_started",
+  "no_combatants",
+  "first_turn",
+  "not_down",
+  "unlimited_uses",
+] as const)("the reason %s has a text of its own", (reason) => {
+  const code = "not_applicable";
+  for (const language of ["en", "it"] as const) {
+    const i18n = createI18n(language);
+    const usual = describeError(i18n, { code, params: {} });
+    expect(describeError(i18n, { code, params: { reason, id: "x" } })).not.toBe(usual);
+    expect(describeError(i18n, { code, params: { reason: "not_supported" } })).toBe(usual);
+  }
+});

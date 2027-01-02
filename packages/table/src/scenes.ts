@@ -71,7 +71,7 @@ export function deleteScene(state: TableState, id: string): Changes {
   const tips = campaign.tips.filter((tip) => tip.scope !== "scene" || tip.sceneId !== id);
   return {
     campaign: { ...campaign, tips },
-    session: session.sceneId === id ? withScene(session, undefined) : session,
+    session: withoutScene(session, id),
     deleted: {
       scenes: [id],
       tokens: state.tokens.filter(ofScene).map((token) => token.id),
@@ -80,11 +80,18 @@ export function deleteScene(state: TableState, id: string): Changes {
   };
 }
 
-/** The framing is of one scene, so it goes away with it. */
+function withoutScene(session: Session, id: string): Session {
+  const kept = { ...(session.sceneId === id ? withScene(session, undefined) : session) };
+  if (kept.preparedSceneId === id) delete kept.preparedSceneId;
+  return kept;
+}
+
+/** The framing and what the players have seen are of one scene, so they go away with it. */
 function withScene(session: Session, sceneId: string | undefined): Session {
-  const changed = { ...session };
+  const changed = { ...session, knownCreatureIds: [] };
   delete changed.framing;
   delete changed.sceneId;
+  if (session.preparedSceneId === sceneId) delete changed.preparedSceneId;
   return sceneId === undefined ? changed : { ...changed, sceneId };
 }
 

@@ -103,7 +103,7 @@ A large file does not fit in one message: see below.
 
 ## Consequences
 
-- `PROTOCOL_VERSION` is 4.
+- `PROTOCOL_VERSION` became 4.
 - A message has at most 256 KiB, and a larger one closes the connection. That is about 1,000 simple walls changed at once,
   undo included. The interface must check the length before sending.
 - The reasons have no text yet: the interface shows the one of `not_applicable` until it adds them.

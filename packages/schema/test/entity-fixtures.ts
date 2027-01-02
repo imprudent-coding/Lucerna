@@ -49,7 +49,14 @@ export const character = {
   hitPoints: { current: 0, max: 20, temporary: 3 },
   markers: [
     { type: "condition", condition: "unconscious", visibility: "everyone" },
-    { type: "condition", condition: "prone", visibility: "everyone", roundsLeft: 2 },
+    {
+      type: "condition",
+      condition: "prone",
+      visibility: "everyone",
+      roundsLeft: 2,
+      turnOf: "k2",
+      addedInTurn: true,
+    },
     { type: "exhaustion", level: 6, visibility: "gm_only" },
     { type: "down", deathSaves: { successes: 2, failures: 3 }, visibility: "everyone" },
     { type: "concentration", visibility: "gm_only", roundsLeft: 10 },
@@ -154,6 +161,8 @@ export const session = {
     { creatureId: "k1", result: 17 },
   ],
   turn: { round: 1, creatureId: "k1" },
+  knownCreatureIds: ["k2"],
+  preparedSceneId: "s2",
   curtain: { lowered: true, imageId: "f4" },
   playersScreenLanguage: "it",
 };

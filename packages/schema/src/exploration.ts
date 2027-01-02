@@ -2,15 +2,14 @@ import { z } from "zod";
 import { idSchema } from "./common.ts";
 import { customIssue } from "./errors.ts";
 import { MAX_EXPLORATION_CELLS, MAX_IMAGE_SIDE } from "./limits.ts";
+import { checkMask, maskSchema } from "./mask.ts";
 
 const cellCountSchema = z.int().min(1, { abort: true }).max(MAX_EXPLORATION_CELLS, { abort: true });
 
-/** Length of `byteCount` bytes in base64, with padding. */
-const encodedLength = (byteCount: number) => 4 * Math.ceil(byteCount / 3);
-
 /**
- * What the party has already seen of one scene: a mask of square cells over the image, starting
- * at its top left corner and independent of the grid.
+ * What the party has already seen of one scene, and the fog that the GM painted on it: masks of square
+ * cells over the image, starting at its top left corner and independent of the grid. Each place is as the
+ * first of these says: covered, seen now, explored or revealed, never seen. See docs/decisions/0027.
  */
 export const explorationSchema = z
   .strictObject({
@@ -19,31 +18,29 @@ export const explorationSchema = z
     cellSize: z.int().min(1).max(MAX_IMAGE_SIDE),
     columns: cellCountSchema,
     rows: cellCountSchema,
-    /**
-     * One bit per cell, 1 if seen, row by row and from the highest bit of each byte, in base64.
-     * The bits left over in the last byte have no meaning.
-     */
-    seen: z
-      .string()
-      .max(encodedLength(MAX_EXPLORATION_CELLS / 8), { abort: true })
-      .regex(/^[A-Za-z0-9+/]*={0,2}$/, { error: "bad_encoding", abort: true }),
+    seen: maskSchema,
+    /** Painted by the GM: the players see nothing there, even where a character looks. */
+    covered: maskSchema.optional(),
+    /** Painted by the GM: as if it had been explored. It never shows a token. */
+    revealed: maskSchema.optional(),
   })
-  .superRefine(({ columns, rows, seen }, ctx) => {
+  .superRefine((exploration, ctx) => {
+    const { columns, rows } = exploration;
     const cells = columns * rows;
     if (cells > MAX_EXPLORATION_CELLS) {
       const max = Math.floor(MAX_EXPLORATION_CELLS / columns);
       ctx.addIssue(customIssue("out_of_range", ["rows"], { of: "value", max }));
       return;
     }
-    const byteCount = Math.ceil(cells / 8);
-    const length = encodedLength(byteCount);
-    const padding = (3 - (byteCount % 3)) % 3;
-    if (seen.length !== length) {
-      ctx.addIssue(
-        customIssue("out_of_range", ["seen"], { of: "length", min: length, max: length }),
-      );
-    } else if (seen.replace(/=+$/, "").length !== length - padding) {
-      ctx.addIssue(customIssue("bad_encoding", ["seen"], {}));
+    for (const key of ["seen", "covered", "revealed"] as const) {
+      const mask = exploration[key];
+      if (mask === undefined) continue;
+      const { length, isPadded } = checkMask(mask, cells);
+      if (mask.length !== length) {
+        ctx.addIssue(
+          customIssue("out_of_range", [key], { of: "length", min: length, max: length }),
+        );
+      } else if (!isPadded) ctx.addIssue(customIssue("bad_encoding", [key], {}));
     }
   });
 export type Exploration = z.infer<typeof explorationSchema>;

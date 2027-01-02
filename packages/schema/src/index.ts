@@ -86,6 +86,7 @@ export {
   type VisionMode,
 } from "./session.ts";
 export { explorationSchema, type Exploration } from "./exploration.ts";
+export { decodeMask, encodeMask } from "./mask.ts";
 export { imageKindSchema, imageSchema, type Image, type ImageKind } from "./image.ts";
 export { parseEntity, type EntityResult } from "./parse-entity.ts";
 export { isOnWall, listSegments, WALL_TOLERANCE } from "./opening-on-wall.ts";
@@ -125,6 +126,7 @@ export {
   type GameState,
   type TableState,
 } from "./game-state.ts";
+export { stepSummarySchema, undoStepSchema, type StepSummary, type UndoStep } from "./undo-step.ts";
 export { changesSchema, type Changes } from "./changes.ts";
 export { gmServerMessageSchema, type GmServerMessage } from "./gm-messages.ts";
 export {
@@ -134,7 +136,13 @@ export {
   type PlayersView,
 } from "./players-view.ts";
 export { toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
-export { toPlayersView } from "./to-players-view.ts";
+export { parsePlayersMessage, type PlayersMessage } from "./players-messages.ts";
+export {
+  listWatchers,
+  toPlayersView,
+  type PlayersVision,
+  type Watchers,
+} from "./to-players-view.ts";
 export {
   apiErrorSchema,
   campaignResponseSchema,
