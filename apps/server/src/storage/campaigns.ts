@@ -6,6 +6,7 @@ import {
   type TableState,
   type Tip,
 } from "@lucerna/schema";
+import { summarizeStep } from "@lucerna/table";
 import type { Database } from "../database.ts";
 import {
   putEntity,
@@ -24,6 +25,7 @@ import {
 } from "./entities.ts";
 import { explainConstraints, StorageError } from "./errors.ts";
 import { checkReferences } from "./references.ts";
+import { readLastSteps } from "./undo-steps.ts";
 
 const TABLE = "campaigns";
 
@@ -206,6 +208,7 @@ export function loadTableState(
       );
     const scenes = readAll("scenes");
     const explorations = readAll("explorations");
+    const [step] = readLastSteps(database, ref, 1);
     const { sceneId: shown } = state.session;
     return {
       revision,
@@ -213,6 +216,7 @@ export function loadTableState(
         ...state,
         scenes,
         explorations,
+        ...(step && { lastStep: summarizeStep(step) }),
         monsterTemplates: readAll("monsterTemplates"),
         // The same objects as in the lists, as `applyCommand` keeps them.
         scene: scenes.find(({ id }) => id === shown),

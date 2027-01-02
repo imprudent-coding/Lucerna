@@ -246,6 +246,28 @@ test("a players' screen that closes and opens again finds the table as it is", a
   expect(second.positions()).toContainEqual([105, 35]);
 });
 
+test("a players' screen that opens while it is frozen shows the moment before, and nothing since", async () => {
+  const gm = await openGm();
+  const first = openPlayers();
+  await first.isConnected();
+  valueOf(await gm.table.send(move(105)));
+  await vi.waitFor(() => expect(first.positions()).toContainEqual([105, 35]));
+  valueOf(await gm.table.send({ type: "set_vision_mode", visionMode: "frozen" }));
+  valueOf(await gm.table.send(move(175)));
+  const second = openPlayers();
+  await vi.waitFor(() => expect(second.table.getSnapshot().content?.stage).toBe("frozen"));
+  const [before = "", now = ""] = second.tab.received
+    .map(({ text }) => text)
+    .filter((text) => text.includes("stage"))
+    .slice(-2);
+  expect(before).toContain("[105,35]");
+  expect(now).toContain("frozen");
+  for (const { tab } of [first, second]) {
+    expect(tab.received.some(({ text }) => text.includes("[175,35]"))).toBe(false);
+  }
+  expect(second.table.imageSource("sample-inn-1")).toBe(PICTURE);
+});
+
 test("two GM screens share one campaign, and the second goes on when the first closes", async () => {
   const first = await openGm();
   const second = await openGm();
@@ -296,6 +318,30 @@ test("start again forgets the changes and the images of the visitor, in every GM
     expect(table.imageSource("sample-inn-1")).toBe(PICTURE);
   }
   await vi.waitFor(() => expect(players.table.imageSource("sample-inn-1")).toBe(PICTURE));
+});
+
+test("what happened in play can be undone in another GM screen, and not after starting again", async () => {
+  const first = await openGm();
+  const second = await openGm();
+  const contentOf = ({ table }: typeof first) => table.getSnapshot().content;
+  const before = contentOf(first)?.creatures;
+  const creatureIds = [before?.[0]?.id ?? ""];
+  const damage: CommandInput = { type: "apply_damage", creatureIds, amount: 1 };
+  valueOf(await first.table.send(damage));
+  await vi.waitFor(() => expect(contentOf(second)?.lastStep).toBeDefined());
+  closeTab(first.tab);
+  await settle();
+  const stepId = contentOf(second)?.lastStep?.id ?? 0;
+  valueOf(await second.table.send({ type: "undo", stepId }));
+  expect(contentOf(second)?.creatures).toEqual(before);
+
+  valueOf(await second.table.send(damage));
+  const old = contentOf(second)?.lastStep?.id ?? 0;
+  valueOf(await second.backend.reset("en"));
+  expect(contentOf(second)?.lastStep).toBeUndefined();
+  valueOf(await second.table.send(damage));
+  expect(contentOf(second)?.lastStep?.id).toBeGreaterThan(old);
+  expect(codeOf(await second.table.send({ type: "undo", stepId: old }))).toBe("not_applicable");
 });
 
 test("a screen of the players left open gets the new map of another version of the sample", async () => {

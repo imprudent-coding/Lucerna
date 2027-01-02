@@ -469,7 +469,6 @@ const bobLook = { name: "Look", imageId: "bob-look-1" };
 const written = { name: "N", armorClass: 1, speed: 6, maxHitPoints: 1, appearances: [bobLook] };
 const owner = { kind: "creature", id: "bob-hero" };
 const missing = (of: string, id: string) => rejected("not_found", { of, id });
-const notYet = rejected("not_applicable", { reason: "not_supported" });
 const noReference = { type: "accepted", createdIds: [] };
 
 /**
@@ -516,47 +515,42 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   // They name nothing: they act on the campaign of the connection, already as they ask.
   set_players_screen_language: [{ language: "en" }, noReference],
   set_active_appearance: [{ creatureId: "bob-hero", appearanceId: "a1" }, missing("creature", "bob-hero")], // prettier-ignore
-  // When these are supported, each must answer as the others.
-  set_vision_mode: [{ visionMode: "party" }, notYet],
-  apply_damage: [{ creatureIds: ["bob-hero"], amount: 1 }, notYet],
-  apply_healing: [{ creatureIds: ["bob-hero"], amount: 1 }, notYet],
-  add_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead", visibility: "everyone" } }, notYet], // prettier-ignore
-  remove_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead" } }, notYet],
-  next_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, notYet],
-  reorder_initiative: [{ creatureIds: ["bob-hero"] }, notYet],
-  add_combatants: [{ combatants: [{ creatureId: "bob-hero", result: 3 }] }, notYet],
-  remove_combatants: [{ creatureIds: ["bob-hero"] }, notYet],
-  set_initiative: [{ results: [{ creatureId: "bob-hero", result: 3 }] }, notYet],
-  start_combat: [{}, notYet],
-  previous_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, notYet],
-  end_combat: [{}, notYet],
-  set_temporary_hit_points: [{ creatureIds: ["bob-hero"], amount: 3 }, notYet],
-  set_hit_points: [{ creatureId: "bob-hero", current: 3 }, notYet],
-  set_death_saves: [{ creatureId: "bob-hero", successes: 1, failures: 0 }, notYet],
-  add_quick_card: [
-    { owner: { kind: "creature", id: "bob-hero" }, card: { name: "N", text: "" } },
-    notYet,
-  ],
-  edit_quick_card: [
-    { owner: { kind: "creature", id: "bob-hero" }, cardId: "q1", changes: {} },
-    notYet,
-  ],
-  remove_quick_card: [{ owner: { kind: "creature", id: "bob-hero" }, cardId: "q1" }, notYet],
-  reorder_quick_cards: [{ owner: { kind: "creature", id: "bob-hero" }, cardIds: ["q1"] }, notYet],
-  set_quick_card_uses: [{ creatureId: "bob-hero", cardId: "q1", remaining: 0 }, notYet],
-  take_rest: [{ creatureIds: ["bob-hero"], rest: "long_rest" }, notYet],
-  add_tip: [{ tip: { scope: "scene", sceneId: "bob-s1", text: "T" } }, notYet],
-  edit_tip: [{ tipId: "bob-t1", tip: { scope: "general", text: "T" } }, notYet],
-  remove_tip: [{ tipId: "bob-t1" }, notYet],
-  reorder_tips: [{ tipIds: ["bob-t1"] }, notYet],
-  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
+  apply_damage: [{ creatureIds: ["hero", "bob-hero"], amount: 1 }, missing("creature", "bob-hero")], // prettier-ignore
+  apply_healing: [{ creatureIds: ["hero", "bob-hero"], amount: 1 }, missing("creature", "bob-hero")], // prettier-ignore
+  add_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead", visibility: "everyone" } }, missing("creature", "bob-hero")], // prettier-ignore
+  remove_marker: [{ creatureIds: ["bob-hero"], marker: { type: "dead" } }, missing("creature", "bob-hero")], // prettier-ignore
+  reorder_initiative: [{ creatureIds: ["bob-hero"] }, missing("creature", "bob-hero")],
+  add_combatants: [{ combatants: [{ creatureId: "bob-hero", result: 3 }] }, missing("creature", "bob-hero")], // prettier-ignore
+  remove_combatants: [{ creatureIds: ["bob-hero"] }, missing("creature", "bob-hero")],
+  set_initiative: [{ results: [{ creatureId: "bob-hero", result: 3 }] }, missing("creature", "bob-hero")], // prettier-ignore
+  set_temporary_hit_points: [{ creatureIds: ["bob-hero"], amount: 3 }, missing("creature", "bob-hero")], // prettier-ignore
+  set_hit_points: [{ creatureId: "bob-hero", current: 3 }, missing("creature", "bob-hero")],
+  set_death_saves: [{ creatureId: "bob-hero", successes: 1, failures: 0 }, missing("creature", "bob-hero")], // prettier-ignore
+  add_quick_card: [{ owner, card: { name: "N", text: "" } }, missing("creature", "bob-hero")],
+  edit_quick_card: [{ owner, cardId: "q1", changes: {} }, missing("creature", "bob-hero")],
+  remove_quick_card: [{ owner, cardId: "q1" }, missing("creature", "bob-hero")],
+  reorder_quick_cards: [{ owner, cardIds: ["q1"] }, missing("creature", "bob-hero")],
+  set_quick_card_uses: [{ creatureId: "bob-hero", cardId: "q1", remaining: 0 }, missing("creature", "bob-hero")], // prettier-ignore
+  take_rest: [{ creatureIds: ["bob-hero"], rest: "long_rest" }, missing("creature", "bob-hero")],
+  add_tip: [{ tip: { scope: "scene", sceneId: "bob-s1", text: "T" } }, missing("scene", "bob-s1")],
+  edit_tip: [{ tipId: "bob-t1", tip: { scope: "general", text: "T" } }, missing("tip", "bob-t1")],
+  remove_tip: [{ tipId: "bob-t1" }, missing("tip", "bob-t1")],
+  reorder_tips: [{ tipIds: ["bob-t1"] }, missing("tip", "bob-t1")],
+  // Ada's table has no combat when they are sent, and a step that is not this one.
+  start_combat: [{}, rejected("not_applicable", { reason: "no_combatants" })],
+  next_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, rejected("not_applicable", { reason: "no_combat" })], // prettier-ignore
+  previous_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, rejected("not_applicable", { reason: "no_combat" })], // prettier-ignore
+  end_combat: [{}, noReference],
+  undo: [{ stepId: 1 }, rejected("not_applicable", { reason: "changed_elsewhere" })],
+  // It names nothing either, and the mode is already this one.
+  set_vision_mode: [{ visionMode: "active_highlighted" }, noReference],
+  prepare_scene: [bobScene, missing("scene", "bob-s1")],
   paint_fog: [
     { sceneId: "bob-s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } },
-    notYet,
+    missing("scene", "bob-s1"),
   ],
-  clear_fog: [{ sceneId: "bob-s1" }, notYet],
-  clear_exploration: [{ sceneId: "bob-s1" }, notYet],
-  undo: [{ stepId: 1 }, notYet],
+  clear_fog: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
+  clear_exploration: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
 };
 
 test("no command reaches the campaign of another owner", async () => {
@@ -564,6 +558,7 @@ test("no command reaches the campaign of another owner", async () => {
   const { port, database, cookie, bobCookie } = await startWithTables();
   const ada = await openGm(port, cookie);
   const bob = await openGm(port, bobCookie, "bob-c1");
+  await ada.run("end_combat");
   const before = dump(database);
   for (const [type, [fields, answer]] of Object.entries(CROSSED)) {
     expect(await ada.run(type, fields), type).toMatchObject(answer);

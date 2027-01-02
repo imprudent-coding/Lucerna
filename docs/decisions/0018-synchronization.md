@@ -133,5 +133,5 @@ Opening a table takes 63 ms for a GM, with 682 kB of state, and 20 ms more for t
 - Saving blocks the server, as note 0009 says. With a database locked by another program, commands wait without
   blocking it. The routes of the API that write, which are rare, still block it for up to 5 seconds.
 - Changing one's own password ends the session of the page too. The table comes back by itself with the new one.
-- With the vision mode `frozen` of phase 4, `Tables` must keep the last view and send it first to a screen that
-  reconnects.
+- With the vision mode `frozen`, `Tables` keeps the last view and sends it first to a screen that reconnects. On a
+  slow line the views still waiting give way to the newest (note 0030).

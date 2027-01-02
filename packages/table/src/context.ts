@@ -1,5 +1,6 @@
-import type { ImageSize, TableState } from "@lucerna/schema";
+import type { ImageSize, TableState, UndoStep } from "@lucerna/schema";
 import { notFound, Refusal } from "./refusal.ts";
+import type { Sight } from "./sight.ts";
 
 /** What a command needs and the state does not have. */
 export interface CommandContext {
@@ -7,6 +8,17 @@ export interface CommandContext {
   newId: () => string;
   /** Size of an uploaded image, or nothing if it is missing or this campaign cannot use it. */
   findImage: (id: string) => ImageSize | undefined;
+  /** Needed by `undo` and by the commands that it takes back, which fail without it. */
+  history?: StepHistory;
+  /** What was computed before for the same table, which makes it faster and changes nothing. */
+  sight?: Sight;
+}
+
+export interface StepHistory {
+  /** Of the campaign, before the command. A step has the one after it as its id. */
+  revision: number;
+  /** The last steps of the campaign that were not undone, from the newest. */
+  readLast: (count: number) => readonly UndoStep[];
 }
 
 export function findImage(context: CommandContext, id: string): ImageSize {

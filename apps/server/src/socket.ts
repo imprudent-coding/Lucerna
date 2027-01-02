@@ -282,7 +282,7 @@ function talk(
     finish();
     socket.close(code);
   };
-  const sendText = (text: string) => {
+  const sendText = (text: string, done?: () => void) => {
     if (isOver) return;
     // One whole state can be larger than the limit, and takes time on a slow line.
     if (socket.bufferedAmount > limits.maxBufferedBytes + largest) {
@@ -291,7 +291,23 @@ function talk(
       return socket.terminate();
     }
     largest = Math.max(largest, Buffer.byteLength(text));
-    socket.send(text);
+    socket.send(text, done);
+  };
+  /** The views for a players' screen whose line is still busy with the one before. */
+  let views: string[] = [];
+  let isSendingView = false;
+  const flushViews = () => {
+    const text = isSendingView ? undefined : views.shift();
+    if (text === undefined) return;
+    isSendingView = true;
+    sendText(text, () => {
+      isSendingView = false;
+      flushViews();
+    });
+  };
+  const sendView: Screen["send"] = (text, replaces = false) => {
+    views = replaces ? [text] : [...views, text];
+    flushViews();
   };
   const send = (message: GmServerMessage | PlayersServerMessage) =>
     sendText(JSON.stringify(message));
@@ -299,7 +315,7 @@ function talk(
     send({ type: "error", error });
     close(code);
   };
-  const screen: Screen = { send: sendText, close };
+  const screen: Screen = { send: (text) => sendText(text), close };
 
   const onHello = (input: unknown) => {
     const result = parseHello(input);
@@ -344,7 +360,7 @@ function talk(
       log.warn("Socket closed: too many players' screens of one owner");
       return close(TRY_AGAIN_LATER);
     }
-    leaveTable = tables.openForPlayers(ref, screen);
+    leaveTable = tables.openForPlayers(ref, { send: sendView, close });
     playersOwner = ref.ownerId;
     // That screen has no requests, so there is nothing to read in what it sends.
     read = () => send({ type: "error", error: { code: "forbidden", params: {} } });

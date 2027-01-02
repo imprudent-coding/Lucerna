@@ -1,4 +1,9 @@
-import type { CommandType, TableState } from "@lucerna/schema";
+import {
+  conditionSchema,
+  type CommandType,
+  type StatusMarker,
+  type TableState,
+} from "@lucerna/schema";
 import { makeStep } from "../src/index.ts";
 import { randomEdit } from "./editing-fixtures.ts";
 import { IMAGES, SECRET } from "./fixtures.ts";
@@ -21,6 +26,11 @@ export type Random = ReturnType<typeof makeRandom>;
 
 let count = 0;
 const secret = () => `${SECRET} ${++count}`;
+
+const markerRef = (marker: StatusMarker) => {
+  if (marker.type === "condition") return { type: marker.type, condition: marker.condition };
+  return marker.type === "custom" ? { type: marker.type, id: marker.id } : { type: marker.type };
+};
 
 /** The fields of a random command, which often refer to something that exists. */
 export function randomFields(type: CommandType, state: TableState, random: Random): object {
@@ -62,7 +72,40 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
   const appearanceId = idOf(owned?.appearances ?? []);
   const openings = state.scenes.find(({ id }) => id === sceneId)?.openings ?? [];
   const openingId = idOf(openings);
-  const creatureIds = [creatureId];
+  const creatureIds = [creatureId, ...state.creatures.map(({ id }) => id).filter((id) => id !== creatureId && chance(0.2))]; // prettier-ignore
+  const fighter = () =>
+    pick(
+      state.session.initiative.map((item) => item.creatureId),
+      "missing",
+    );
+  const cards = owned?.quickCards ?? [];
+  const cardId = idOf(cards);
+  const uses = () => ({ max: integer(1, 3), recovery: pick(["short_rest", "long_rest"], "") });
+  // Tips are public while the curtain is lowered.
+  const tip = () => ({
+    text: `Tip ${++count}`,
+    ...pick<object>([{ scope: "general" }, { scope: "campaign" }, { scope: "scene", sceneId }], {}),
+  });
+  const marker = () => ({
+    visibility: pick(["everyone", "gm_only"], ""),
+    ...(chance(0.6) && {
+      roundsLeft: integer(1, 3),
+      ...(chance(0.5) && { turnOf: creatureId }),
+      ...(chance(0.4) && { countsAt: "start" }),
+    }),
+    ...pick<object>(
+      [
+        ...conditionSchema.options.map((condition) => ({ type: "condition", condition })),
+        { type: "exhaustion", level: integer(1, 6) },
+        { type: "down", deathSaves: { successes: integer(0, 3), failures: integer(0, 3) } },
+        { type: "stable" },
+        { type: "dead" },
+        { type: "concentration" },
+        { type: "custom", name: `Mark ${++count}`, color: "#00aa00" },
+      ],
+      {},
+    ),
+  });
   const tipId = idOf(state.campaign.tips);
   const turn = state.session.turn ?? { round: 1, creatureId };
   // Those that can be placed on the scene.
@@ -137,51 +180,80 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     },
     set_door_state: () => ({ sceneId, openingId, state: pick(["open", "closed", "ajar"], "") }),
     set_ambient_light: () => ({ sceneId, ambientLight: pick(["day", "night"], "") }),
-    set_vision_mode: () => ({ visionMode: pick(["party", "frozen"], "") }),
+    set_vision_mode: () => ({
+      visionMode: pick(["everything", "party", "active_only", "active_highlighted", "frozen"], ""),
+    }),
     set_curtain: () => ({ curtain: { lowered: chance(0.3), imageId: image() } }),
     set_players_screen_language: () => ({ language: pick(["en", "it"], "") }),
     apply_damage: () => ({ creatureIds, amount: integer(0, 9) }),
     apply_healing: () => ({ creatureIds, amount: integer(0, 9) }),
-    add_marker: () => ({ creatureIds, marker: { type: "dead", visibility: "everyone" } }),
-    remove_marker: () => ({ creatureIds, marker: { type: "dead" } }),
+    add_marker: () => ({ creatureIds, marker: marker() }),
+    remove_marker: () => ({
+      creatureIds,
+      marker: markerRef(pick(creature?.markers ?? [], { type: "dead", visibility: "everyone" })),
+    }),
     set_active_appearance: () => ({ creatureId, appearanceId: idOf(creature?.appearances ?? []) }),
     next_turn: () => ({ from: turn }),
-    reorder_initiative: () => ({ creatureIds }),
-    add_combatants: () => ({ combatants: [{ creatureId, result: 3 }] }),
-    remove_combatants: () => ({ creatureIds: [creatureId] }),
-    set_initiative: () => ({ results: [{ creatureId, result: 3 }] }),
+    reorder_initiative: () => ({
+      creatureIds: state.session.initiative.map((item) => item.creatureId).sort(() => next() - 0.5).slice(chance(0.1) ? 1 : 0), // prettier-ignore
+    }),
+    add_combatants: () => ({
+      combatants: state.creatures
+        .filter(() => chance(0.5))
+        .map(({ id }) => ({ creatureId: id, result: chance(0.1) ? null : integer(-3, 25) })),
+    }),
+    remove_combatants: () => ({ creatureIds: [fighter()] }),
+    set_initiative: () => ({ results: [{ creatureId: fighter(), result: integer(-3, 25) }] }),
     start_combat: () => ({}),
     previous_turn: () => ({ from: turn }),
     end_combat: () => ({}),
-    set_temporary_hit_points: () => ({ creatureIds: [creatureId], amount: 3 }),
-    set_hit_points: () => ({ creatureId, current: 3 }),
-    set_death_saves: () => ({ creatureId, successes: 1, failures: 0 }),
+    set_temporary_hit_points: () => ({ creatureIds, amount: integer(0, 9) }),
+    set_hit_points: () => ({ creatureId, current: integer(0, creature?.hitPoints.max ?? 1) }),
+    set_death_saves: () => {
+      const dying = state.creatures.filter(({ markers }) => markers.some((item) => item.type === "down")); // prettier-ignore
+      return { creatureId: idOf(dying), successes: integer(0, 3), failures: integer(0, 3) };
+    },
     add_quick_card: () => ({
-      owner: { kind: "creature", id: creatureId },
-      card: { name: "N", text: "" },
+      owner,
+      card: { name: secret(), text: secret(), ...(chance(0.7) && { uses: uses() }) },
     }),
     edit_quick_card: () => ({
-      owner: { kind: "creature", id: creatureId },
-      cardId: "q1",
-      changes: {},
+      owner,
+      cardId,
+      changes: {
+        ...(chance(0.5) && { name: secret() }),
+        ...(chance(0.7) && { uses: chance(0.2) ? null : uses() }),
+        ...(chance(0.3) && { link: chance(0.5) ? null : `https://example.org/${SECRET}` }),
+      },
     }),
-    remove_quick_card: () => ({ owner: { kind: "creature", id: creatureId }, cardId: "q1" }),
-    reorder_quick_cards: () => ({ owner: { kind: "creature", id: creatureId }, cardIds: ["q1"] }),
-    set_quick_card_uses: () => ({ creatureId, cardId: "q1", remaining: 0 }),
-    take_rest: () => ({ creatureIds: [creatureId], rest: "long_rest" }),
-    add_tip: () => ({ tip: { scope: "scene", sceneId, text: "T" } }),
-    edit_tip: () => ({ tipId, tip: { scope: "general", text: "T" } }),
+    remove_quick_card: () => ({ owner, cardId }),
+    reorder_quick_cards: () => ({
+      owner,
+      cardIds: cards.map(({ id }) => id).sort(() => next() - 0.5),
+    }),
+    set_quick_card_uses: () => ({
+      creatureId,
+      cardId: idOf((creature?.quickCards ?? []).filter((card) => card.uses)),
+      remaining: integer(0, 3),
+    }),
+    take_rest: () => ({ creatureIds, rest: pick(["short_rest", "long_rest"], "") }),
+    add_tip: () => ({ tip: tip() }),
+    edit_tip: () => ({ tipId, tip: tip() }),
     remove_tip: () => ({ tipId }),
-    reorder_tips: () => ({ tipIds: [tipId] }),
-    prepare_scene: () => ({ sceneId }),
+    reorder_tips: () => ({
+      tipIds: state.campaign.tips.map(({ id }) => id).sort(() => next() - 0.5),
+    }),
+    prepare_scene: () => ({ sceneId: chance(0.3) ? null : sceneId }),
     paint_fog: () => ({
       sceneId,
-      action: "cover",
-      shape: { type: "brush", points: [[1, 1]], radius: 9 },
+      action: pick(["cover", "reveal", "erase"], ""),
+      shape: chance(0.5)
+        ? { type: "brush", points: Array.from({ length: integer(1, 4) }, point), radius: number(1, 90) } // prettier-ignore
+        : { type: "rectangle", area: { x: number(-50, 500), y: number(-50, 400), width: number(0, 300), height: 90 } }, // prettier-ignore
     }),
     clear_fog: () => ({ sceneId }),
     clear_exploration: () => ({ sceneId }),
-    undo: () => ({ stepId: 1 }),
+    undo: () => ({ stepId: chance(0.1) ? 1 : (state.lastStep?.id ?? 1) }),
   };
   return fields[type]();
 }

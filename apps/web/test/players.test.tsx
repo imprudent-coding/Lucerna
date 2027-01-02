@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { commandSchema, type PlayersView, type TableState } from "@lucerna/schema";
+import { playersView } from "@lucerna/table";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -322,9 +323,15 @@ test.each([1, 2, 3, 4])(
 
       const visible = tokens.filter(({ sceneId, hidden }) => sceneId === scene?.id && !hidden);
       const model = models.at(-1);
-      if (session.curtain.lowered || !scene || !document.querySelector(".scene-map")) continue;
+      // A frozen screen shows what was there before.
+      if (session.curtain.lowered || session.visionMode === "frozen") continue;
+      if (!scene || !document.querySelector(".scene-map")) continue;
       compared++;
-      expect(model?.tokens.map(({ id }) => id)).toEqual(visible.map(({ id }) => id));
+      const view = playersView(state());
+      const inSight = view.stage === "table" ? view.scene?.tokens : undefined;
+      const isInSight = ({ id }: { id: string }) => inSight?.some((token) => token.id === id);
+      const drawn = session.visionMode === "everything" ? visible : visible.filter(isInSight);
+      expect(model?.tokens.map(({ id }) => id)).toEqual(drawn.map(({ id }) => id));
       expect(model?.framing).toEqual(session.framing ?? null);
       const shownIds = new Set(visible.map(({ creatureId }) => creatureId));
       const sent = JSON.stringify(model) + (received.at(-1) ?? "");

@@ -43,7 +43,7 @@ export function hideTokens(
 }
 
 /** In squares, as it is on the map. */
-const shownSize = (token: Token, { appearances, activeAppearanceId }: Creature): number =>
+export const shownSize = (token: Token, { appearances, activeAppearanceId }: Creature): number =>
   appearances.find(({ id }) => id === activeAppearanceId)?.size ?? token.size;
 
 /** `after` in the place of `before`. If it looks larger or smaller, it goes on the grid and inside the map. */

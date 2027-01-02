@@ -1,4 +1,6 @@
 import {
+  MAX_UNDO_LENGTH,
+  MAX_UNDO_STEPS,
   campaignSchema,
   canSend,
   changeCampaignRequestSchema,
@@ -21,8 +23,16 @@ import {
   type PlayersView,
   type PublicUser,
   type TableState,
+  type Tip,
+  type UndoStep,
 } from "@lucerna/schema";
-import { applyCommand, playersFileIds, playersView } from "@lucerna/table";
+import {
+  applyCommand,
+  playersFileIds,
+  playersView,
+  Sight,
+  type HistoryChange,
+} from "@lucerna/table";
 import { defaultDistanceUnit } from "../i18n/format.ts";
 import type {
   Backend,
@@ -39,11 +49,20 @@ import type {
 /** The password is in clear: nothing here is a real account. */
 export type MemoryUser = PublicUser & { password: string };
 
+export interface MemoryHistory {
+  /** Of the campaign. It only grows, because a step has it as its id. */
+  revision: number;
+  /** From the oldest. */
+  steps: readonly UndoStep[];
+}
+
 export interface MemoryData {
   /** Without one, the administrator cannot be created. */
   setupCode?: string;
   users: MemoryUser[];
   tables: TableState[];
+  /** What `undo` can take back in each campaign. Empty at the start. */
+  histories?: Map<string, MemoryHistory>;
   images: Map<string, ImageSize & { source: Blob }>;
   /** Campaign of each key of a players' screen. */
   playersKeys: Map<string, string>;
@@ -92,6 +111,14 @@ export function createMemoryBackend(
   const openTables = new Set<MemoryTable<unknown>>();
   const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const newId = () => crypto.randomUUID();
+  /** Of each campaign: what was computed, and what the players see while their screen is frozen. */
+  const sights = new Map<string, Sight>();
+  const kept = new Map<string, PlayersView>();
+  const sightOf = (campaignId: string) => {
+    const sight = sights.get(campaignId) ?? new Sight();
+    sights.set(campaignId, sight);
+    return sight;
+  };
 
   const refresh = () => {
     for (const table of openTables) table.refresh();
@@ -104,10 +131,23 @@ export function createMemoryBackend(
     return table && table.campaign.ownerId === currentUser()?.id ? table : undefined;
   };
   const replaceTable = (state: TableState) => {
-    data.tables = data.tables.map((table) =>
-      table.campaign.id === state.campaign.id ? state : table,
+    data.tables = shareTips(
+      data.tables.map((table) => (table.campaign.id === state.campaign.id ? state : table)),
     );
     refresh();
+  };
+  const historyOf = (campaignId: string): MemoryHistory =>
+    data.histories?.get(campaignId) ?? { revision: 0, steps: [] };
+  const changeHistory = (campaignId: string, change?: HistoryChange) => {
+    const { revision, steps } = historyOf(campaignId);
+    const next =
+      change && "added" in change
+        ? trimSteps([...steps, change.added])
+        : steps.filter(({ id }) => id !== change?.undoneId);
+    data.histories = new Map(data.histories).set(campaignId, {
+      revision: revision + 1,
+      steps: next,
+    });
   };
   const replaceKey = (id: string, key?: string) => {
     for (const [old, campaignId] of [...data.playersKeys]) {
@@ -270,7 +310,7 @@ export function createMemoryBackend(
           newId(),
           language,
         );
-        data.tables = [...data.tables, state];
+        data.tables = shareTips([...data.tables, state]);
         return succeed(summary(state.campaign));
       }),
     changeCampaign: (id, input) =>
@@ -286,7 +326,7 @@ export function createMemoryBackend(
     deleteCampaign: (id) =>
       request("gm", () => {
         if (!ownTable(id)) return notFound("campaign", id);
-        data.tables = data.tables.filter(({ campaign }) => campaign.id !== id);
+        data.tables = shareTips(data.tables.filter(({ campaign }) => campaign.id !== id));
         refresh();
         return succeed(undefined);
       }),
@@ -347,9 +387,18 @@ export function createMemoryBackend(
       if (!user || !canSend(user.role, parsed.command.type)) return fail(FORBIDDEN);
       if (!state) return notFound("campaign", campaignId);
       const findImage = (id: string) => data.images.get(id);
-      const result = applyCommand(state, parsed.command, { newId, findImage });
+      const { revision, steps } = historyOf(campaignId);
+      const readLast = (count: number) => steps.slice(-count).reverse();
+      const history = { revision, readLast };
+      const sight = sightOf(campaignId);
+      const result = applyCommand(state, parsed.command, { newId, findImage, history, sight });
       if (!result.ok) return fail(result.error);
-      if (result.state !== state) replaceTable(result.state);
+      if (result.state !== state) {
+        if (!isFrozen(result.state)) kept.delete(campaignId);
+        else if (!isFrozen(state)) kept.set(campaignId, playersView(state, sight));
+        changeHistory(campaignId, result.history);
+        replaceTable(result.state);
+      }
       return succeed({ createdIds: result.createdIds });
     };
     return {
@@ -362,14 +411,21 @@ export function createMemoryBackend(
 
   const openPlayersTable = (key: string): PlayersTable => {
     let allowed = new Set<string>();
-    const table = connect<PlayersView>(
+    const table: MemoryTable<PlayersView> = connect<PlayersView>(
       () => {
         const state = findTable(data.playersKeys.get(key) ?? "");
         if (!state) {
           allowed = new Set();
           return fail({ code: "link_not_valid", params: {} });
         }
-        const view = playersView(state);
+        const { id } = state.campaign;
+        let view = playersView(state, sightOf(id));
+        const last = kept.get(id);
+        if (view.stage === "frozen" && last && !table.getSnapshot().content) {
+          // As the server does for a screen that opens now. Later, so that the page has shown the first one.
+          view = last;
+          setTimeout(() => table.refresh());
+        }
         // A frozen screen keeps its last image.
         if (view.stage !== "frozen") allowed = playersFileIds(view);
         return succeed(view);
@@ -468,6 +524,35 @@ class MemoryTable<Content> implements Omit<Table<Content>, "imageSource"> {
     for (const listener of [...this.#listeners]) listener();
   }
 }
+
+/** As many as the server keeps, and always the last one. */
+function trimSteps(steps: readonly UndoStep[]): UndoStep[] {
+  const kept: UndoStep[] = [];
+  let length = 0;
+  for (const step of steps.slice(-MAX_UNDO_STEPS).reverse()) {
+    length += JSON.stringify(step).length;
+    if (kept.length > 0 && length > MAX_UNDO_LENGTH) break;
+    kept.unshift(step);
+  }
+  return kept;
+}
+
+/** The general tips of a campaign are also for the others of its owner. */
+const shareTips = (tables: readonly TableState[]): TableState[] =>
+  tables.map((table) => {
+    const otherGeneralTips: Tip[] = tables
+      .filter(
+        ({ campaign: { id, ownerId } }) =>
+          id !== table.campaign.id && ownerId === table.campaign.ownerId,
+      )
+      .flatMap(({ campaign }) => campaign.tips.filter(({ scope }) => scope === "general"));
+    const isSame = JSON.stringify(otherGeneralTips) === JSON.stringify(table.otherGeneralTips);
+    return isSame ? table : { ...table, otherGeneralTips };
+  });
+
+/** As on the server. */
+const isFrozen = ({ session }: TableState) =>
+  session.visionMode === "frozen" && !session.curtain.lowered;
 
 const publicUser = (user: MemoryUser): PublicUser =>
   toPublicUser({ ...user, passwordHash: "none" });

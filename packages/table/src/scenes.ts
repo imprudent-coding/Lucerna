@@ -14,6 +14,7 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { findImage, idMaker, type CommandContext } from "./context.ts";
+import { rescaleExploration } from "./fog.ts";
 import type { CommandOf } from "./handlers.ts";
 import { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
 import { findById, findInCampaign, notApplicable, Refusal } from "./refusal.ts";
@@ -101,6 +102,15 @@ export function showScene(state: TableState, sceneId: string): Changes {
   return { session: withScene(state.session, sceneId) };
 }
 
+/** The one that the players already see needs no preparation. */
+export function prepareScene({ session, ...state }: TableState, id: string | null): Changes {
+  const changed = { ...session };
+  delete changed.preparedSceneId;
+  if (id === null) return { session: changed };
+  findScene({ session, ...state }, id);
+  return { session: id === session.sceneId ? changed : { ...changed, preparedSceneId: id } };
+}
+
 export function reorderScenes(state: TableState, ids: readonly string[]): Changes {
   const scenes = ids.map((id) => findScene(state, id));
   // The client did not know a scene that was just added.
@@ -150,12 +160,9 @@ export function setSceneImage(
       session.sceneId === sceneId && session.framing
         ? { ...session, framing: scaleArea(session.framing) }
         : session,
-    // Its cells are whole pixels, so it cannot be scaled exactly.
-    deleted: {
-      explorations: state.explorations
-        .filter((exploration) => exploration.sceneId === sceneId)
-        .map((exploration) => exploration.sceneId),
-    },
+    explorations: state.explorations
+      .filter((exploration) => exploration.sceneId === sceneId)
+      .map((exploration) => rescaleExploration(exploration, from, size)),
   };
 }
 

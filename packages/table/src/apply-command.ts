@@ -11,11 +11,18 @@ import {
   type Command,
   type ProtocolError,
   type TableState,
+  type UndoStep,
 } from "@lucerna/schema";
 import { applyChanges } from "./apply-changes.ts";
 import type { CommandContext } from "./context.ts";
-import { HANDLERS } from "./handlers.ts";
+import { HANDLERS, type Outcome } from "./handlers.ts";
+import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
+import { isSame } from "./same.ts";
+import { Sight } from "./sight.ts";
+import { makeStep, summarizeStep } from "./undo-steps.ts";
+
+export type HistoryChange = { added: UndoStep } | { undoneId: number };
 
 export type ApplyResult =
   | {
@@ -26,6 +33,8 @@ export type ApplyResult =
       changes: Changes;
       /** Ids of the entities in `changes` that are new, in the order of the command. */
       createdIds: string[];
+      /** What to do with the history of the steps, together with the changes. */
+      history?: HistoryChange;
     }
   | { ok: false; error: ProtocolError };
 
@@ -39,19 +48,54 @@ export function applyCommand(
   context: CommandContext,
 ): ApplyResult {
   try {
-    const handler = HANDLERS[command.type] as (...args: unknown[]) => Changes;
-    const changes = findDifferences(state, handler(state, command, context));
+    const handler = HANDLERS[command.type] as (...args: unknown[]) => Outcome;
+    const {
+      expired = [],
+      concentrationChecks = [],
+      lastStep,
+      ...outcome
+    } = handler(state, command, context);
+    const differences = withObserved(
+      state,
+      findDifferences(state, outcome),
+      context.sight ?? new Sight(),
+    );
+    const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
+    const changes: Changes = {
+      ...differences,
+      ...(lastStep !== undefined && { lastStep }),
+      ...(step && { lastStep: summarizeStep(step) }),
+    };
     if (Object.keys(changes).length === 0) return { ok: true, state, changes, createdIds: [] };
     return {
       ok: true,
       state: applyChanges(state, changes),
       changes,
       createdIds: listCreated(state, changes),
+      ...(step && { history: { added: step } }),
+      ...(command.type === "undo" && { history: { undoneId: command.stepId } }),
     };
   } catch (error) {
     if (error instanceof Refusal) return { ok: false, error: error.error };
     throw error;
   }
+}
+
+/**
+ * With what the players learn from the new state, so that it is saved with the command and no view is ever
+ * made from a state in between.
+ */
+function withObserved(before: TableState, changes: Changes, sight: Sight): Changes {
+  const after = applyChanges(before, changes);
+  const { state } = observe(after, sight);
+  if (state === after) return changes;
+  const { session, exploration } = state;
+  const { explorations = [], ...others } = changes;
+  delete others.session;
+  const all = explorations.filter(({ sceneId }) => sceneId !== exploration?.sceneId);
+  // Compared again with the state before: what was cleared and is still seen has not changed.
+  const learned = { session, explorations: exploration ? [...all, exploration] : all };
+  return { ...others, ...findDifferences(before, learned) };
 }
 
 /** Leaves out what stays the same, and refuses what does not follow its schema. */
@@ -96,7 +140,7 @@ function checkChanged<Entity extends object>(
   return after.filter((entity): entity is Entity => {
     if (!entity) return false;
     const previous = old.get(idOf(entity));
-    if (previous && JSON.stringify(previous) === JSON.stringify(entity)) return false;
+    if (previous && isSame(previous, entity)) return false;
     const result = parseEntity(schema, entity);
     if (result.ok) return true;
     const { errors, truncated } = result;

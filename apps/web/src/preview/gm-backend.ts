@@ -47,6 +47,7 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
     users: [{ id: "gm", name: "GM", role: "gm", disabled: false, password: "" }],
     currentUserId: "gm",
     tables: [],
+    histories: new Map(),
     images: new Map(),
     playersKeys: new Map(),
   };
@@ -65,17 +66,18 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
     pending.clear();
   };
 
-  const adopt = ({ tables, images, playersKeys }: Campaign) => {
+  const adopt = ({ tables, histories, images, playersKeys }: Campaign) => {
     const known = data.images;
     data.tables = tables;
+    data.histories = histories;
     data.playersKeys = playersKeys;
     // The same file again would be another map for the view.
     data.images = new Map([...images].map(([id, image]) => [id, known.get(id) ?? image]));
     memory.refresh();
   };
   const share = () => {
-    const { tables, images, playersKeys } = data;
-    post({ type: "campaign", from: self, campaign: { tables, images, playersKeys } });
+    const { tables, histories, images, playersKeys } = data;
+    post({ type: "campaign", from: self, campaign: { tables, histories, images, playersKeys } });
   };
 
   const perform = async (operation: Operation): Promise<Result<unknown>> => {
@@ -97,6 +99,10 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
         const images = await sample.drawImages();
         adopt({
           tables: [sample.createTable(operation.language, images)],
+          // The revision goes on, so that a window cannot ask to undo a step with the same number.
+          histories: new Map(
+            [...data.histories].map(([id, { revision }]) => [id, { revision, steps: [] }]),
+          ),
           images,
           // That of the start page, and a newer one that a players' screen may be using.
           playersKeys: new Map([...sampleKeys(), ...data.playersKeys]),
@@ -118,8 +124,14 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
     return answer;
   };
 
-  const screens = new Map<string, { table: PlayersTable; close: () => void }>();
-  const sendView = (key: string) => {
+  interface PlayersTab {
+    table: PlayersTable;
+    close: () => void;
+    /** Before the screen was frozen, for a tab that opens now. */
+    last?: PlayersMessage;
+  }
+  const screens = new Map<string, PlayersTab>();
+  const sendView = (key: string, isNew = false) => {
     const screen = screens.get(key);
     const { content: view, error } = screen?.table.getSnapshot() ?? {};
     if (error) {
@@ -132,13 +144,16 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
         const source = screen.table.imageSource(id);
         if (source instanceof Blob) images.set(id, source);
       }
-      postToPlayers({ type: "view", key, view, images });
+      const message: PlayersMessage = { type: "view", key, view, images };
+      if (view.stage !== "frozen") screen.last = message;
+      else if (isNew && screen.last) postToPlayers(screen.last);
+      postToPlayers(message);
     }
   };
   playersChannel.onmessage = ({ data: message }: MessageEvent<PlayersMessage>) => {
     if (message.type !== "hello" || !hasCampaign) return;
     const { key } = message;
-    if (screens.has(key)) return sendView(key);
+    if (screens.has(key)) return sendView(key, true);
     const table = memory.openPlayersTable(key);
     screens.set(key, { table, close: table.subscribe(() => sendView(key)) });
   };
@@ -199,6 +214,7 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
         const images = await sample.drawImages();
         adopt({
           tables: [sample.createTable(language, images)],
+          histories: new Map(),
           images,
           playersKeys: sampleKeys(),
         });

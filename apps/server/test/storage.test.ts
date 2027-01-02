@@ -704,6 +704,7 @@ const CAMPAIGN_CALLS: Record<string, (...args: Parameters<typeof readRevision>) 
   readRevision,
   loadGameState,
   loadTableState: storage.loadTableState,
+  readLastSteps: (database, ref) => storage.readLastSteps(database, ref, 1),
   deleteCampaign,
   readEntity: (database, ref) => readEntity(database, ref, "scenes", "s1"),
   listEntities: (database, ref) => listEntities(database, ref, "creatures"),

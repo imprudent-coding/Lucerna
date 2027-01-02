@@ -94,6 +94,26 @@ test("the players' table has nothing private, and is silent about private change
   expect(listener).toHaveBeenCalledOnce();
 });
 
+test("a players' table opened while it is frozen has the view before, and then only that it is frozen", async () => {
+  const { backend } = await setUp();
+  const gm = backend.openGmTable("sample");
+  await open(gm);
+  valueOf(await gm.send(MOVE));
+  valueOf(await gm.send({ type: "set_vision_mode", visionMode: "frozen" }));
+  valueOf(await gm.send({ ...MOVE, position: [175, 105] }));
+
+  const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
+  const seen: (string | undefined)[] = [];
+  players.subscribe(() => seen.push(JSON.stringify(players.getSnapshot().content)));
+  await vi.waitFor(() => expect(players.getSnapshot().content?.stage).toBe("frozen"));
+  expect(seen).toHaveLength(2);
+  expect(seen[0]).toContain("[105,105]");
+  expect(seen.join()).not.toContain("[175,105]");
+  expect(players.imageSource("sample-map")).toBeInstanceOf(Blob);
+  valueOf(await gm.send({ type: "set_vision_mode", visionMode: "party" }));
+  expect(seen[2]).toContain("[175,105]");
+});
+
 test("a wrong key or the campaign of another GM closes the table", async () => {
   const { backend } = await setUp((data) => {
     for (const { campaign } of data.tables) campaign.ownerId = "someone";
@@ -253,4 +273,40 @@ test("an upload can be cancelled or refused", async () => {
   expect(codeOf(await requests.uploadImage("sample", "map", file, { signal }))).toBe("cancelled");
   const other = createMemoryBackend(data, () => Promise.reject(new Error("not an image")));
   expect(codeOf(await other.requests.uploadImage("sample", "map", file))).toBe("unsupported_image");
+});
+
+test("what happens in play can be undone once, from any window", async () => {
+  const { backend } = await setUp();
+  const [first, second] = [backend.openGmTable("sample"), backend.openGmTable("sample")];
+  await open(first);
+  await open(second);
+  const contentOf = (table: typeof first) => table.getSnapshot().content;
+  // The first command also saves what the characters have in sight.
+  valueOf(await first.send({ type: "set_players_screen_language", language: "it" }));
+  const before = contentOf(first);
+  expect(before?.exploration?.seen).toMatch(/[^A=]/);
+  const creatureIds = before?.creatures.slice(0, 2).map(({ id }) => id) ?? [];
+  valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 2 }));
+  valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 1 }));
+  for (const expected of [1, 0]) {
+    const stepId = contentOf(second)?.lastStep?.id ?? 0;
+    valueOf(await second.send({ type: "undo", stepId }));
+    expect(codeOf(await first.send({ type: "undo", stepId }))).toBe("not_applicable");
+    expect(contentOf(first)?.lastStep === undefined).toBe(expected === 0);
+  }
+  expect(contentOf(first)).toEqual(before);
+});
+
+test("a general tip is in the other campaigns too, until its campaign is deleted", async () => {
+  const { backend, requests } = await setUp();
+  const { id } = valueOf(await requests.createCampaign({ name: "Second" }));
+  const sample = backend.openGmTable("sample");
+  const second = backend.openGmTable(id);
+  await open(sample);
+  await open(second);
+  const before = sample.getSnapshot().content?.otherGeneralTips ?? [];
+  valueOf(await second.send({ type: "add_tip", tip: { scope: "general", text: "Share." } }));
+  expect(sample.getSnapshot().content?.otherGeneralTips).toMatchObject([...before, { text: "Share." }]); // prettier-ignore
+  valueOf(await requests.deleteCampaign(id));
+  expect(sample.getSnapshot().content?.otherGeneralTips).toEqual(before);
 });

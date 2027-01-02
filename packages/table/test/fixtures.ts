@@ -5,8 +5,9 @@ import {
   type Command,
   type CommandType,
   type TableState,
+  type UndoStep,
 } from "@lucerna/schema";
-import { applyCommand, type CommandContext } from "../src/index.ts";
+import { applyCommand, type ApplyResult, type CommandContext } from "../src/index.ts";
 
 /** In every text that must never reach the players, whatever the GM does. */
 export const SECRET = "SECRET";
@@ -30,6 +31,7 @@ export function makeContext(): CommandContext {
   return {
     newId: () => `new-${++count}`,
     findImage: (id) => (Object.hasOwn(IMAGES, id) ? IMAGES[id] : undefined),
+    history: { revision: 0, readLast: () => [] },
   };
 }
 
@@ -120,6 +122,8 @@ const input = {
       { creatureId: "boss", result: 3 },
     ],
     turn: { round: 2, creatureId: "boss" },
+    // The hero sees it.
+    knownCreatureIds: ["guard"],
     curtain: { lowered: false, imageId: "curtain" },
     playersScreenLanguage: "en",
   },
@@ -194,6 +198,53 @@ export function refuse(state: TableState, type: CommandType, fields: object = {}
   const result = applyCommand(state, makeCommand(type, fields), makeContext());
   if (result.ok) throw new Error("The command was accepted");
   return result.error;
+}
+
+/** A table that goes on, with its history as the server keeps it. */
+export class Game {
+  state: TableState;
+  revision = 0;
+  steps: UndoStep[] = [];
+  readonly #context = makeContext();
+
+  constructor(state = tableState()) {
+    this.state = state;
+  }
+
+  try(command: Command): ApplyResult {
+    const readLast = (count: number) => this.steps.slice(-count).reverse();
+    const history = { revision: this.revision, readLast };
+    const result = applyCommand(this.state, command, { ...this.#context, history });
+    if (!result.ok || result.state === this.state) return result;
+    const { history: change } = result;
+    this.state = result.state;
+    this.revision++;
+    if (change && "added" in change) this.steps.push(change.added);
+    if (change && "undoneId" in change) this.steps.pop();
+    return result;
+  }
+
+  /** Applies a command that must be accepted, and returns what it changed. */
+  run(type: CommandType, fields: object = {}): Changes {
+    const result = this.try(makeCommand(type, fields));
+    if (!result.ok) throw new Error(`Refused: ${JSON.stringify(result.error)}`);
+    return result.changes;
+  }
+
+  /** The error of a command that must be refused. */
+  refuse(type: CommandType, fields: object = {}): unknown {
+    const result = this.try(makeCommand(type, fields));
+    if (result.ok) throw new Error("The command was accepted");
+    return result.error;
+  }
+
+  undo(): void {
+    this.run("undo", { stepId: this.state.lastStep?.id });
+  }
+
+  next(): void {
+    this.run("next_turn", { from: this.state.session.turn });
+  }
 }
 
 export function find<Item extends { id: string }>(items: readonly Item[], id: string): Item {

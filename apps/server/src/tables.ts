@@ -1,22 +1,21 @@
 import { randomUUID } from "node:crypto";
 import {
   TABLE_CLOSED,
-  toPlayersWalls,
   type Changes,
   type Command,
   type GmServerMessage,
   type PlayersServerMessage,
   type PlayersView,
-  type PlayersWalls,
   type ProtocolError,
   type TableState,
 } from "@lucerna/schema";
-import { applyChanges, applyCommand, playersView } from "@lucerna/table";
+import { applyChanges, applyCommand, playersView, Sight } from "@lucerna/table";
 import { isBusy, isDiskFull, withoutWaiting, type Database } from "./database.ts";
 import { log } from "./log.ts";
 import {
   findImage,
   loadTableState,
+  readLastSteps,
   saveChanges,
   StorageError,
   type CampaignRef,
@@ -32,7 +31,11 @@ const DISK_FULL: ProtocolError = { code: "disk_full", params: {} };
 
 /** One connection, as the table sees it. */
 export interface Screen {
-  send: (text: string) => void;
+  /**
+   * `replaces` is for a view that makes those before it useless: on a slow line, the ones still waiting are
+   * not sent.
+   */
+  send: (text: string, replaces?: boolean) => void;
   /** After this, the screen is no longer at the table. */
   close: (code: number) => void;
 }
@@ -48,15 +51,23 @@ export interface GmSeat {
   leave: () => void;
 }
 
+/** A view, and the message it is in. */
+interface Sent {
+  readonly view: PlayersView;
+  readonly text: string;
+}
+
 interface Table {
   readonly ref: CampaignRef;
   revision: number;
   state: TableState;
   readonly gms: Set<Screen>;
   readonly players: Set<Screen>;
-  walls?: PlayersWalls;
-  /** The last view sent to the players, and the message it was in. */
-  shown?: { view: PlayersView; text: string };
+  readonly sight: Sight;
+  /** The last view sent to the players. */
+  shown?: Sent;
+  /** While the screen is frozen: what it goes on showing. It is never made from the state of now. */
+  kept?: Sent;
 }
 
 const toText = (message: GmServerMessage | PlayersServerMessage) => JSON.stringify(message);
@@ -94,8 +105,9 @@ export class Tables {
     const table = this.#open(ref);
     table.players.add(screen);
     try {
-      table.shown ??= this.#makeView(table);
-      screen.send(table.shown.text);
+      table.shown ??= makeView(table);
+      if (table.kept) screen.send(table.kept.text);
+      screen.send(table.shown.text, replacesOthers(table.shown));
     } catch (error) {
       this.#leave(table, screen);
       throw error;
@@ -131,10 +143,13 @@ export class Tables {
     }
   }
 
-  /** What the players' screens of this campaign show now, or nothing if none is open. */
+  /**
+   * What the players' screens of this campaign show now, or nothing if none is open. While they are frozen it is
+   * the view before.
+   */
   viewOfPlayers(campaignId: string): PlayersView | undefined {
     const table = this.#running.get(campaignId);
-    return table && table.players.size > 0 ? table.shown?.view : undefined;
+    return table && table.players.size > 0 ? (table.kept ?? table.shown)?.view : undefined;
   }
 
   #open(ref: CampaignRef): Table {
@@ -144,7 +159,7 @@ export class Tables {
       throw new StorageError("not_found", `Campaign ${ref.campaignId} does not exist`);
     }
     const loaded = loadTableState(this.#database, ref);
-    const table: Table = { ref, ...loaded, gms: new Set(), players: new Set() };
+    const table: Table = { ref, ...loaded, gms: new Set(), players: new Set(), sight: new Sight() }; // prettier-ignore
     this.#running.set(ref.campaignId, table);
     return table;
   }
@@ -160,7 +175,7 @@ export class Tables {
   }
 
   #run(table: Table, command: Command): CommandOutcome | "busy" {
-    const { ref, state, revision } = table;
+    const { ref, state, revision, sight } = table;
     let otherIds: string[];
     let createdIds: string[];
     let changes: Changes;
@@ -168,14 +183,17 @@ export class Tables {
       const result = applyCommand(state, command, {
         newId: randomUUID,
         findImage: (id) => findImage(this.#database, ref, id),
+        sight,
+        history: { revision, readLast: (count) => readLastSteps(this.#database, ref, count) },
       });
       if (!result.ok) return result;
       if (result.state === state) return { ok: true, createdIds: [] };
       const saved = withoutWaiting(this.#database, () =>
-        saveChanges(this.#database, ref, revision, result.changes),
+        saveChanges(this.#database, ref, revision, result.changes, result.history),
       );
       // From what was stored, so that the memory cannot differ from it.
-      changes = toChanges(saved.changes);
+      const { lastStep } = result.changes;
+      changes = { ...toChanges(saved.changes), ...(lastStep !== undefined && { lastStep }) };
       table.state = applyChanges(state, changes);
       table.revision = saved.revision;
       createdIds = result.createdIds;
@@ -189,14 +207,14 @@ export class Tables {
     }
     const text = toText({ type: "changes", revision: table.revision, changes });
     for (const screen of [...table.gms]) screen.send(text);
-    this.#sendView(table);
+    this.#sendView(table, state);
     this.reload(otherIds);
     return { ok: true, createdIds };
   }
 
   /** Reads the table again. The screens receive it only if it is not what they have. */
   #reload(table: Table): void {
-    const before = table.revision;
+    const { revision: before, state } = table;
     try {
       Object.assign(table, loadTableState(this.#database, table.ref));
     } catch (error) {
@@ -207,23 +225,24 @@ export class Tables {
     if (table.revision === before) return;
     const text = stateOf(table);
     for (const screen of [...table.gms]) screen.send(text);
-    this.#sendView(table);
+    this.#sendView(table, state);
   }
 
   /**
    * Only if the players would see something new: even an identical message would tell them that
-   * something happened.
+   * something happened. `before` is the state that they were seeing.
    */
-  #sendView(table: Table): void {
-    if (table.players.size === 0) {
-      delete table.shown;
-      return;
-    }
+  #sendView(table: Table, before: TableState): void {
     try {
-      const next = this.#makeView(table);
+      this.#keepView(table, before);
+      if (table.players.size === 0) {
+        delete table.shown;
+        return;
+      }
+      const next = makeView(table);
       if (next.text === table.shown?.text) return;
       table.shown = next;
-      for (const screen of [...table.players]) screen.send(next.text);
+      for (const screen of [...table.players]) screen.send(next.text, replacesOthers(next));
     } catch (error) {
       // The command is already saved. The players' screen comes back by itself.
       log.error("The view of the players failed", { cause: String(error) });
@@ -232,17 +251,28 @@ export class Tables {
     }
   }
 
-  #makeView(table: Table): NonNullable<Table["shown"]> {
-    const { state, walls } = table;
-    if (state.scene) table.walls = toPlayersWalls(state.scene, walls);
-    const view = playersView(state, table.walls);
-    return { view, text: toText({ type: "view", view }) };
+  /** Also without a players' screen: one that opens later shows the moment when it was frozen. */
+  #keepView(table: Table, before: TableState): void {
+    if (!isFrozen(table.state)) delete table.kept;
+    else if (!isFrozen(before)) table.kept = table.shown ?? makeView({ ...table, state: before });
   }
 
   #close(table: Table, code: number): void {
     this.#running.delete(table.ref.campaignId);
     for (const screen of [...table.gms, ...table.players]) screen.close(code);
   }
+}
+
+/** Under the curtain the players see the curtain, whatever the mode. */
+const isFrozen = ({ session }: TableState) =>
+  session.visionMode === "frozen" && !session.curtain.lowered;
+
+/** A frozen screen goes on showing the view before, so it must receive that one too. */
+const replacesOthers = ({ view }: Sent) => view.stage !== "frozen";
+
+function makeView({ state, sight }: Table): Sent {
+  const view = playersView(state, sight);
+  return { view, text: toText({ type: "view", view }) };
 }
 
 const stateOf = ({ revision, state }: Table) => toText({ type: "state", revision, state });

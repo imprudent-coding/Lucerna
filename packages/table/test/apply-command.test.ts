@@ -1,10 +1,4 @@
-import {
-  changesSchema,
-  commandSchema,
-  MAX_SCENES,
-  tableStateSchema,
-  type CommandType,
-} from "@lucerna/schema";
+import { changesSchema, MAX_SCENES, tableStateSchema, type CommandType } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
 import {
   applyChanges,
@@ -13,7 +7,16 @@ import {
   provisionalGrid,
   sortScenes,
 } from "../src/index.ts";
-import { apply, find, IMAGES, makeCommand, makeContext, refuse, tableState } from "./fixtures.ts";
+import {
+  apply,
+  find,
+  Game,
+  IMAGES,
+  makeCommand,
+  makeContext,
+  refuse,
+  tableState,
+} from "./fixtures.ts";
 
 const notFound = (of: string, id: string) => ({ code: "not_found", params: { of, id } });
 const notApplicable = { code: "not_applicable", params: {} };
@@ -278,7 +281,8 @@ describe("what is on the map stays on the same point of the drawing", () => {
     expect(state.session.framing).toEqual({ x: 200, y: 100, width: 400, height: 200 });
     expect(find(state.tokens, "t-hero")).toMatchObject({ position: [200, 300], size: 1 });
     expect(find(state.tokens, "t-hero-2").position).toEqual([100, 150]);
-    expect(state.explorations.map(({ sceneId }) => sceneId)).toEqual(["s3"]);
+    expect(state.explorations.map(({ sceneId }) => sceneId)).toEqual(["s1", "s3"]);
+    expect(state.exploration).toMatchObject({ cellSize: 3, columns: 267, rows: 200 });
   });
 
   test("an image with other proportions is refused if something is traced on the old one", () => {
@@ -753,6 +757,7 @@ describe("a token that looks larger or smaller goes on the grid and inside the m
 
 test("what the players know of a scene goes with it, and with its creatures", () => {
   const state = tableState();
+  find(state.tokens, "t-boss").hidden = false;
   state.session.knownCreatureIds = ["guard", "boss"];
   state.session.preparedSceneId = "s3";
   const sessionAfter = (type: CommandType, fields: object) => apply(state, type, fields).state.session; // prettier-ignore
@@ -784,46 +789,20 @@ test("the settings of the table change only the session", () => {
   expect(apply(tableState(), "set_ambient_light", day).state.scene?.ambientLight).toBe("day");
 });
 
-test("the commands of the next phases are refused as not supported yet", () => {
-  const creatureIds = ["hero"];
-  const later: [CommandType, object][] = [
-    ["set_vision_mode", { visionMode: "party" }],
-    ["apply_damage", { creatureIds, amount: 1 }],
-    ["apply_healing", { creatureIds, amount: 1 }],
-    ["add_marker", { creatureIds, marker: { type: "dead", visibility: "everyone" } }],
-    ["remove_marker", { creatureIds, marker: { type: "dead" } }],
-    ["next_turn", { from: { round: 1, creatureId: "hero" } }],
-    ["reorder_initiative", { creatureIds }],
-    ["add_combatants", { combatants: [{ creatureId: "hero", result: 3 }] }],
-    ["remove_combatants", { creatureIds: ["hero"] }],
-    ["set_initiative", { results: [{ creatureId: "hero", result: 3 }] }],
-    ["start_combat", {}],
-    ["previous_turn", { from: { round: 1, creatureId: "hero" } }],
-    ["end_combat", {}],
-    ["set_temporary_hit_points", { creatureIds: ["hero"], amount: 3 }],
-    ["set_hit_points", { creatureId: "hero", current: 3 }],
-    ["set_death_saves", { creatureId: "hero", successes: 1, failures: 0 }],
-    ["add_quick_card", { owner: { kind: "creature", id: "hero" }, card: { name: "N", text: "" } }], // prettier-ignore
-    ["edit_quick_card", { owner: { kind: "creature", id: "hero" }, cardId: "q1", changes: {} }],
-    ["remove_quick_card", { owner: { kind: "creature", id: "hero" }, cardId: "q1" }],
-    ["reorder_quick_cards", { owner: { kind: "creature", id: "hero" }, cardIds: ["q1"] }],
-    ["set_quick_card_uses", { creatureId: "hero", cardId: "q1", remaining: 0 }],
-    ["take_rest", { creatureIds: ["hero"], rest: "long_rest" }],
-    ["add_tip", { tip: { scope: "scene", sceneId: "s1", text: "T" } }],
-    ["edit_tip", { tipId: "t1", tip: { scope: "general", text: "T" } }],
-    ["remove_tip", { tipId: "t1" }],
-    ["reorder_tips", { tipIds: ["t1"] }],
-    ["prepare_scene", { sceneId: "s1" }],
-    ["paint_fog", { sceneId: "s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } }], // prettier-ignore
-    ["clear_fog", { sceneId: "s1" }],
-    ["clear_exploration", { sceneId: "s1" }],
-    ["undo", { stepId: 1 }],
-  ];
-  expect(commandSchema.options).toHaveLength(66);
-  for (const [type, fields] of later) {
-    expect(refuse(tableState(), type, fields), type).toEqual({
-      code: "not_applicable",
-      params: { reason: "not_supported" },
-    });
-  }
+test("the GM prepares a scene, another one in its place, or none", () => {
+  const game = new Game();
+  const prepare = (sceneId: string | null) => {
+    game.run("prepare_scene", { sceneId });
+    return game.state.session.preparedSceneId;
+  };
+  expect(prepare("s2")).toBe("s2");
+  expect(prepare("s3")).toBe("s3");
+  expect(game.run("prepare_scene", { sceneId: "s3" })).toEqual({});
+  expect(prepare(null)).toBeUndefined();
+  // The players already have the image of the scene that they see.
+  expect(prepare("s1")).toBeUndefined();
+  expect(game.refuse("prepare_scene", { sceneId: "nowhere" })).toEqual({
+    code: "not_found",
+    params: { of: "scene", id: "nowhere" },
+  });
 });

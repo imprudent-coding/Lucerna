@@ -8,14 +8,8 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
-import {
-  applyChanges,
-  applyCommand,
-  playersFileIds,
-  playersView,
-  type CommandContext,
-} from "../src/index.ts";
-import { makeContext, SECRET, tableState } from "./fixtures.ts";
+import { applyChanges, playersFileIds, playersView, Sight, summarizeStep } from "../src/index.ts";
+import { Game, SECRET } from "./fixtures.ts";
 import { makeRandom, randomFields } from "./random-commands.ts";
 
 /** Long random sequences of valid and invalid commands, from the same seeds each time. */
@@ -49,8 +43,11 @@ function expectConsistent(state: TableState): void {
 }
 
 /** Checks the view against what is visible, worked out here without using its code. */
-function expectNoSecret(state: TableState): void {
-  const view = JSON.parse(JSON.stringify(playersView(state))) as unknown;
+function expectNoSecret(state: TableState, sight: Sight): void {
+  const text = JSON.stringify(playersView(state));
+  // What was computed before changes nothing, and neither does learning again what was just learned.
+  expect(JSON.stringify(playersView(state, sight))).toBe(text);
+  const view = JSON.parse(text) as unknown;
   const { data, error } = playersViewSchema.safeParse(view);
   expect(error).toBeUndefined();
   const json = JSON.stringify(view);
@@ -59,13 +56,21 @@ function expectNoSecret(state: TableState): void {
   if (!data) return;
 
   const files = playersFileIds(data);
-  if (state.session.curtain.lowered) {
-    const { curtain } = state.session;
-    const expected = [state.scene?.image.fileId, curtain.imageId].filter((id) => id !== undefined);
+  const { curtain, preparedSceneId, visionMode } = state.session;
+  const preparedFile = state.scenes.find(({ id }) => id === preparedSceneId)?.image.fileId;
+  if (curtain.lowered) {
+    // While the screen is frozen, not even what it could load in advance.
+    const toLoad = visionMode === "frozen" ? [] : [state.scene?.image.fileId, preparedFile];
+    const expected = [curtain.imageId, ...toLoad].filter((id) => id !== undefined);
     expect([...files].sort()).toEqual([...new Set(expected)].sort());
     return;
   }
-  const { sceneId } = state.session;
+  if (data.stage !== "table") {
+    expect(visionMode).toBe("frozen");
+    expect(files.size).toBe(0);
+    return;
+  }
+  const { sceneId, knownCreatureIds } = state.session;
   const shown = state.tokens.filter((token) => token.sceneId === sceneId && !token.hidden);
   const inView = state.creatures.filter(
     ({ id, kind }) =>
@@ -88,7 +93,20 @@ function expectNoSecret(state: TableState): void {
       creature.appearances.find(({ id }) => id === creature.activeAppearanceId)?.imageId ?? [],
   );
   if (state.scene) expected.push(state.scene.image.fileId);
-  expect([...files].sort()).toEqual([...new Set(expected)].sort());
+  if (preparedFile !== undefined) expected.push(preparedFile);
+  if (visionMode === "everything") {
+    expect([...files].sort()).toEqual([...new Set(expected)].sort());
+    return;
+  }
+  expect([...files].filter((id) => !expected.includes(id))).toEqual([]);
+  const withToken = new Set(data.scene?.tokens.map(({ creatureId }) => creatureId));
+  for (const creature of data.creatures) {
+    if (creature.kind === "character") continue;
+    expect(knownCreatureIds).toContain(creature.id);
+    if (withToken.has(creature.id)) continue;
+    expect(Object.keys(creature).sort()).toEqual(["id", "kind", "markers", "name"]);
+    expect(creature.markers).toEqual([]);
+  }
 }
 
 function listTexts(value: unknown): string[] {
@@ -104,64 +122,35 @@ describe("any sequence of commands", () => {
     "leaves a valid state and no secret in the view, seed %i",
     (seed) => {
       const random = makeRandom(seed);
-      const context: CommandContext = makeContext();
-      let state = tableState();
+      const game = new Game();
+      const sight = new Sight();
       for (let step = 0; step < STEPS; step++) {
         // Deleting less often lets the table grow.
         let type = random.pick(types, "next_turn");
         if (type.startsWith("delete") && random.chance(0.6)) type = "place_tokens";
+        const { state } = game;
         const message = { type, requestId: "r1", ...randomFields(type, state, random) };
         const parsed = parseCommand(message);
         if (!parsed.ok) continue;
 
         const before = JSON.stringify(state);
-        const result = applyCommand(state, parsed.command, context);
+        const result = game.try(parsed.command);
         expect(JSON.stringify(state)).toBe(before);
         if (!result.ok) continue;
         accepted.add(type);
         expectConsistent(result.state);
-        expectNoSecret(result.state);
+        expectNoSecret(result.state, sight);
         expect(changesSchema.safeParse(result.changes).error).toBeUndefined();
         expect(applyChanges(state, result.changes)).toEqual(result.state);
-        state = result.state;
+        // Who reads the state again finds the same last step.
+        const last = game.steps.at(-1);
+        expect(result.state.lastStep).toEqual(last && summarizeStep(last));
       }
     },
     30_000,
   );
 
-  test("tried every command that this version supports", () => {
-    expect(types.filter((type) => !accepted.has(type))).toEqual([
-      "set_vision_mode",
-      "apply_damage",
-      "apply_healing",
-      "add_marker",
-      "remove_marker",
-      "next_turn",
-      "reorder_initiative",
-      "add_combatants",
-      "remove_combatants",
-      "set_initiative",
-      "start_combat",
-      "previous_turn",
-      "end_combat",
-      "set_temporary_hit_points",
-      "set_hit_points",
-      "set_death_saves",
-      "add_quick_card",
-      "edit_quick_card",
-      "remove_quick_card",
-      "reorder_quick_cards",
-      "set_quick_card_uses",
-      "take_rest",
-      "add_tip",
-      "edit_tip",
-      "remove_tip",
-      "reorder_tips",
-      "prepare_scene",
-      "paint_fog",
-      "clear_fog",
-      "clear_exploration",
-      "undo",
-    ]);
+  test("tried every command", () => {
+    expect(types.filter((type) => !accepted.has(type))).toEqual([]);
   });
 });

@@ -28,15 +28,12 @@ error. The command comes from `parseCommand`, and the role was checked with `can
 - **`changes`** has the form that `saveChanges` takes: whole entities, new or changed, and the ids of those
   deleted. It lists the consequences too, with the rules of note 0012, so the storage finds nothing to add.
   Anything that stays as it was is not listed.
+- **What the players learn** from the new state is in `changes` too, with any command (note 0030).
 - **Identity.** What is not in `changes` is the same object in the new state. A command that changes nothing
   returns the same state and empty `changes`: there is nothing to save or send.
 - **`applyChanges(state, changes)`** makes the new state. A client that receives changes uses it too.
 - Every changed entity is checked against its schema. If a limit is exceeded, the error is `invalid_message`
   with the errors of note 0002, whose paths are inside the entity.
-
-Commands not supported yet are refused with `not_applicable` and `reason: "not_supported"`:
-`set_vision_mode`, `apply_damage`, `apply_healing`, `add_marker`, `remove_marker`, `next_turn` and
-`reorder_initiative`. Doors, ambient light and the curtain already work.
 
 ### Ids and images come from the context
 
@@ -47,13 +44,47 @@ Commands not supported yet are refused with `not_applicable` and `reason: "not_s
   campaign can use: otherwise a command could put the image of another GM on the players' screen. So sizes
   are never taken from the client.
 
+### The steps to undo
+
+The context has `history`: the revision of the campaign, and `readLast`, which gives the last steps. The result has in
+`history` the step to add or the id of the one undone, which the caller saves **together with the changes**. What a step
+keeps is found by comparing the entities before and after, so a command does not describe its own undo. It is in
+`undo-steps.ts`.
+
+### Rules of combat
+
+Those of the 2014 edition. Where they leave room:
+
+- **Damage at 0 hit points** is a failed death save even if temporary hit points absorb it all, because it is still damage.
+  To kill at once it must reach the maximum after them.
+- **A monster** at 0 is dead, unless the GM marked it as down or stable: then it makes death saves like a character.
+- **Falling** adds unconscious with `fromFall`, which is what healing removes. A creature already unconscious for another reason
+  keeps that marker, and when its time ends at 0 hit points it becomes the one of the fall.
+- **The dead** ignore damage, healing and rests. The GM brings one back with `set_hit_points` above 0, by making it stable, or by removing
+  the marker and then healing. With exhaustion 6 the first two change nothing: the level must be lowered or the marker removed first.
+- **Adding down or stable** takes the hit points to 0, because they mean that. Adding dead leaves them.
+- **Concentration** ends when a marker that ends it is added. The GM can still add it afterwards.
+- **Exhaustion** only kills at 6. What the other levels do to hit points and speed is for the GM.
+- **The dead keep their turn** until the GM removes them from the order.
+- **Each creature counts once a round.** `addedInTurn` also marks a turn that has already counted: when the GM goes back to it, and when its
+  creature leaves the order after it. Otherwise the same round would count twice. Who comes back before the current turn loses it.
+- **Deleting a creature** is not a step, so it cannot tell what expired. What ends with it stays at `roundsLeft` 0, and the next
+  turn takes it away and tells it.
+- **What follows from a state that only the GM sees** is for the GM only: falling because of it, dying of it, or staying unconscious.
+  A healthy creature that falls does so in front of everybody.
+- **The states at 0 hit points have no duration**: one given by the command is ignored.
+- **Unconscious added by hand to who fell** stays that of the fall, without a duration, so healing still takes it away.
+- **Removing a marker that is not there**, or a creature that is not in the order, changes nothing and is not an error.
+- **`set_initiative`** moves only who has a new result.
+- **A short rest** does nothing for the dead. A creature at 0 hit points gets its cards back.
+
 ### Rules that the specification leaves open
 
 - **Grid.** Correcting it changes only the grid. All the rest is in pixels of the image.
 - **Another image.** With the same proportions, all that is on the map is scaled, tokens, effects and framing
   included, using `rescaleScene` and `scaleBetween`. With other proportions it is another drawing: it is
-  refused if the scene has walls, openings, lights, zones or effects. A provisional grid (note 0020) stays one. What was explored is forgotten when the size
-  changes, because its cells are whole pixels.
+  refused if the scene has walls, openings, lights, zones or effects. A provisional grid (note 0020) stays one. What was explored and the
+  GM's fog are converted or cut as note 0030 says.
 - **Framing** is in the session, in pixels, cut to the image. Showing another scene removes it. The command
   names the scene, so that a late one does not frame another map.
 - **Order of the scenes** is a number in the scene, since references go from child to parent (note 0004).
@@ -62,17 +93,16 @@ Commands not supported yet are refused with `not_applicable` and `reason: "not_s
 - **NPCs** have no kind of their own. One is a `monster`, unless the players must see what it sees: then it is a
   `character`.
 - **Names with numbers.** Monsters from a template continue from the highest number in use. A copy of "Mira" is
-  "Mira 2". Copies have all their hit points and no markers.
+  "Mira 2". Copies have all their hit points, all the uses of their cards and no markers.
 - **A new maximum of hit points** keeps an unhurt creature unhurt, so it does not appear wounded.
 
 ### The players' screen
 
-`playersView(state)` is what to send. Until phase 4 it calls `toPlayersView` as if the vision mode were
-`everything` and nothing were explored, whatever is stored.
+`playersView(state)` is what to send. It computes what the characters see (note 0030).
 
 `playersFileIds(view)` lists the files that the screen can load: the map shown, the active images of the
 creatures in the view, the videos of visible effects, or only the illustration while the curtain is lowered.
-It reads the view and not the state, so it cannot allow more than what was sent. In phase 4, while the
+It reads the view and not the state, so it cannot allow more than what was sent. While the
 screen is frozen, it must be given the last view of the table.
 
 ## For the synchronization
