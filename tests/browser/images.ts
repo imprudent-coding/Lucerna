@@ -23,15 +23,23 @@ export interface TestMap {
   readonly squareSize: number;
   /** Width of the edge around the squares. */
   readonly border: number;
+  /** The walls in the drawing, in squares. */
+  readonly walls: readonly (readonly Place[])[];
 }
+
+/** In squares, from the corner where the grid starts. */
+export type Place = readonly [x: number, y: number];
+
+const USUAL = { columns: 30, rows: 20, wallSegments: 250 };
 
 /**
  * A generated map drawn with its grid. The grid starts after a border, so that nothing falls in the
  * right place if its position is ignored. The name does not say the size: the program has to find it.
  */
-export async function createMap(name: string, seed: number): Promise<TestMap> {
-  const [columns, rows, squareSize, border] = [30, 20, 40, 9];
-  const { scene } = generateMap({ seed, columns, rows, gridSize: squareSize, wallSegments: 250 });
+export async function createMap(name: string, seed: number, size = USUAL): Promise<TestMap> {
+  const { columns, rows } = size;
+  const [squareSize, border] = [40, 9];
+  const { scene } = generateMap({ seed, ...size, gridSize: squareSize });
   const [inner, across] = [scene.image, scene.image.width + 2 * border];
   const down = inner.height + 2 * border;
   const path = (points: readonly (readonly [number, number])[]) =>
@@ -59,6 +67,9 @@ export async function createMap(name: string, seed: number): Promise<TestMap> {
     rows,
     squareSize,
     border,
+    walls: scene.walls.map(({ points }) =>
+      points.map(([x, y]): Place => [x / squareSize, y / squareSize]),
+    ),
   };
 }
 

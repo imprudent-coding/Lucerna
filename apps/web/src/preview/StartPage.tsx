@@ -41,6 +41,8 @@ export function StartPage() {
         <ol>
           <li>{t("preview.steps.screens")}</li>
           <li>{t("preview.steps.token")}</li>
+          <li>{t("preview.steps.door")}</li>
+          <li>{t("preview.steps.editor")}</li>
           <li>{t("preview.steps.scene")}</li>
           <li>{t("preview.steps.image")}</li>
         </ol>

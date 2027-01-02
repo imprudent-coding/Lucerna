@@ -1,5 +1,13 @@
 import { generateMap } from "@lucerna/engine/mapgen";
-import { languageSchema, tableStateSchema, type Grid, type ImageSize } from "@lucerna/schema";
+import {
+  languageSchema,
+  tableStateSchema,
+  type AmbientLight,
+  type Grid,
+  type ImageSize,
+  type Point,
+  type Scene,
+} from "@lucerna/schema";
 import { provisionalGrid } from "@lucerna/table";
 import type { i18n } from "i18next";
 import { defaultDistanceUnit } from "../i18n/format.ts";
@@ -32,6 +40,27 @@ const CREATURES = [
   { id: "shade", kind: "monster", size: 1, portrait: "shade", inn: [12, 4], hitPoints: 16 },
 ] as const;
 
+const TORCH = { bright: 4, dim: 4, color: "#ffb066" };
+const CANDLE = { bright: 1, dim: 1, color: "#ffb066" };
+const LANTERN = { bright: 6, dim: 6, color: "#ffe2b0" };
+const MAGIC = { bright: 4, dim: 4, color: "#b0d8ff" };
+type Lights = readonly (typeof TORCH & { readonly at: Point })[];
+
+/** In squares of each scene. By the doors, so that opening one is seen at once. */
+const INN_LIGHTS: Lights = [
+  { at: [3.5, 2.5], ...TORCH },
+  { at: [12.5, 3.5], ...TORCH },
+  { at: [22.5, 6.5], ...CANDLE },
+  { at: [26.5, 2.5], ...MAGIC },
+  { at: [8.5, 9.5], ...TORCH },
+  { at: [20.5, 14.5], ...LANTERN },
+];
+const CAVE_LIGHTS: Lights = [
+  { at: [7.5, 4.5], ...TORCH },
+  { at: [16.5, 12.5], ...LANTERN },
+  { at: [19.5, 4.5], ...MAGIC },
+];
+
 const imageId = (name: string) => `${SAMPLE_IMAGE}${name}`;
 
 /** Names are written once, in the language that the visitor reads when the sample starts. */
@@ -46,6 +75,7 @@ export function createSample(i18n: i18n): Sample {
         order: number,
         { width, height }: ImageSize,
         sceneGrid = grid,
+        drawn: Partial<Elements> & { ambientLight: AmbientLight } = { ambientLight: "day" },
       ) => ({
         id,
         campaignId: CAMPAIGN_ID,
@@ -53,11 +83,12 @@ export function createSample(i18n: i18n): Sample {
         order,
         image: { fileId: imageId(id), width, height },
         grid: sceneGrid,
-        ambientLight: "day",
+        ...drawn,
       });
+      const [inn, cave] = [innMap(), caveMap()];
       const scenes = [
-        addScene("inn", 0, innMap()),
-        addScene("cave", 1, caveMap()),
+        addScene("inn", 0, inn, grid, { ...elementsOf(inn, INN_LIGHTS), ambientLight: "night" }),
+        addScene("cave", 1, cave, grid, { ...elementsOf(cave, CAVE_LIGHTS), ambientLight: "day" }),
         addScene("clearing", 2, CLEARING, provisionalGrid(CLEARING)),
       ];
       const state = tableStateSchema.parse({
@@ -134,10 +165,34 @@ export function createSample(i18n: i18n): Sample {
   };
 }
 
+type Elements = Pick<Scene, "walls" | "openings" | "lights" | "zones">;
+
+/** What is drawn in a part of a map, in pixels of the part. */
+function elementsOf({ scene, left, width }: MapPart, lights: Lights): Elements {
+  const move = ([x, y]: Point): Point => [x - left, y];
+  const isInside = (...points: Point[]) => points.every(([x]) => x >= left && x <= left + width);
+  return {
+    walls: scene.walls
+      .filter(({ points }) => isInside(...points))
+      .map(({ id, points }) => ({ id, points: points.map(move) })),
+    openings: scene.openings
+      .filter(({ from, to }) => isInside(from, to))
+      .map((opening) => ({ ...opening, from: move(opening.from), to: move(opening.to) })),
+    lights: lights.map(({ at: [x, y], ...look }, index) => ({
+      id: `l${index + 1}`,
+      position: [x * SQUARE, y * SQUARE],
+      ...look,
+    })),
+    zones: scene.zones
+      .filter(({ polygon }) => isInside(...polygon))
+      .map(({ id, type, polygon }) => ({ id, type, polygon: polygon.map(move) })),
+  };
+}
+
 const sizeOf = ({ width, height }: ImageSize): ImageSize => ({ width, height });
 
 // A generated map has a building on the left and a cave on the right. Each scene shows one of them.
-const SIZE = { rows: 18, gridSize: SQUARE, lights: 8 };
+const SIZE = { rows: 18, gridSize: SQUARE, lights: 0 };
 
 function innMap(): MapPart {
   const { scene } = generateMap({ seed: 3, columns: 54, wallSegments: 300, ...SIZE });
@@ -146,7 +201,7 @@ function innMap(): MapPart {
 }
 
 function caveMap(): MapPart {
-  const { scene } = generateMap({ seed: 5, columns: 60, ...SIZE });
+  const { scene } = generateMap({ seed: 5, columns: 60, wallSegments: 170, ...SIZE });
   // Without the building, and with a square of the yard that is between them.
   const left = rightOf(scene.zones[0]?.polygon) + 2 * SQUARE;
   const width = scene.image.width - left;

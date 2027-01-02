@@ -301,6 +301,39 @@ test("a replaced link closes the players' screens that use it", async () => {
   await openPlayers(key).isConnected();
 });
 
+test("the sample has what the editor draws, and the players receive its secret door as a wall", async () => {
+  const gm = await openGm();
+  const players = openPlayers();
+  const shownScene = () => {
+    const view = players.table.getSnapshot().content;
+    return view?.stage === "table" ? view.scene : undefined;
+  };
+  // A table without a listener does not follow the GM screen.
+  players.table.subscribe(() => {});
+  await vi.waitFor(() => expect(shownScene()).toBeDefined());
+  const [inn, cave] = gm.table.getSnapshot().content?.scenes ?? [];
+  expect(inn?.ambientLight).toBe("night");
+  expect(new Set(inn?.openings.map(({ type }) => type))).toEqual(
+    new Set(["door", "secret_door", "window"]),
+  );
+  for (const scene of [inn, cave]) {
+    expect(scene?.walls.length).toBeGreaterThan(0);
+    expect(scene?.lights.length).toBeGreaterThan(0);
+    expect(scene?.zones).toHaveLength(1);
+    const { width = 0, height = 0 } = scene?.image ?? {};
+    const points = [
+      ...(scene?.walls ?? []).flatMap((wall) => wall.points),
+      ...(scene?.lights ?? []).map(({ position }) => position),
+    ];
+    expect(points.filter(([x, y]) => x < 0 || y < 0 || x > width || y > height)).toEqual([]);
+  }
+
+  expect(shownScene()?.openings).toHaveLength((inn?.openings.length ?? 0) - 1);
+  const received = players.tab.received.filter(({ channel }) => channel === PLAYERS_CHANNEL);
+  expect(received.length).toBeGreaterThan(0);
+  expect(received.filter(({ text }) => text.includes("secret"))).toEqual([]);
+});
+
 test("the browser can refuse to draw the sample", async () => {
   openTab();
   const sample = {

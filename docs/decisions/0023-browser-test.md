@@ -30,6 +30,15 @@ and token. An id made for it would escape the search, so every view must also ho
 tokens that the players can see. At the end the GM shows the monster, and the same search must find its name,
 picture, creature and token.
 
+**Walls and light (phase 3).** The GM traces a generated house and cave with the tools of the editor. After each change the test
+keeps a picture of the map, with nothing selected. Undo must give the same pictures back, and redo again, **pixel by pixel**:
+the drawing is done by the processor, always in the same way. So must a door closed again, a scale put right and a loaded page. The light
+is measured as the mean brightness of an area, in the next room and where it must not arrive. The line of a wall has to
+be on every wall of the drawing, before and after the scale changes.
+
+The players' screen is open from before the first wall. Every change gives one view, and putting, undoing or redoing the secret door gives none.
+No id of an element of the GM may arrive, and no opening in that place until the GM reveals it. Then the same search must find it.
+
 **Errors.** An exception or an error in the console of a page fails the test. Only while the server is stopped,
 those of the network are allowed.
 

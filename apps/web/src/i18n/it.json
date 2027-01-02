@@ -794,6 +794,8 @@
       "title": "Cosa provare",
       "screens": "Apri la schermata del Master, poi lo schermo dei giocatori in una seconda finestra accanto.",
       "token": "Trascina una pedina nella schermata del Master: si sposta anche sullo schermo dei giocatori. La pedina semitrasparente è nascosta e i giocatori non la ricevono.",
+      "door": "Fai clic su una porta per aprirla: la luce passa nella stanza accanto. Nella locanda è notte, e una S segna una porta segreta, che i giocatori ricevono come un muro. Per ora la luce si vede solo nella schermata del Master.",
+      "editor": "Con \"Modifica la mappa\" disegna muri, porte, luci e zone al chiuso. Ogni passaggio si può annullare.",
       "scene": "Nel pannello \"Scene\" apri un'altra scena e mostrala ai giocatori, oppure inquadrane una parte per loro.",
       "image": "Aggiungi una tua mappa con \"Nuova scena\", o imposta la scala della scena che non ha ancora una griglia.",
       "rule": "La schermata del Master conserva la campagna finché è aperta. Se la ricarichi o la chiudi, l'esempio ricomincia."

@@ -11,7 +11,7 @@ export default defineConfig({
   // A step that fails one time out of ten is a defect.
   retries: 0,
   forbidOnly: isCi,
-  timeout: 120_000,
+  timeout: 240_000,
   expect: { timeout: 20_000, toPass: { timeout: 20_000 } },
   reporter: isCi ? [["list"], ["github"]] : "list",
   use: {

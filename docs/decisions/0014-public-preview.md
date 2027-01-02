@@ -60,4 +60,6 @@ version back.
 - The two screens must be in the same browser, and not in a private window beside a normal one.
 - The names of the sample are written in the language of the visitor when it starts. They do not change with the language.
 - An animated image is accepted and still, while the server refuses it.
-- The scenes of the sample have no walls. They need them when the screens have light and vision.
+- The inn and the cave are parts of generated maps, with the walls, doors, windows and zones of the generator. Their lights are
+  chosen by hand, near the doors. The light is not painted in the images, or it would stay where a wall or a switch takes it away.
+  The clearing has neither a grid nor walls, to try the scale and the editor.

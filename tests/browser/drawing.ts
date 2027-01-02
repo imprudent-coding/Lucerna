@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import sharp from "sharp";
-import type { Square, TestMap } from "./images.ts";
+import type { Place, Square, TestMap } from "./images.ts";
 
 /** How far a token can be from its place, in pixels of the page. */
 const MAX_DISTANCE = 2;
@@ -47,6 +47,17 @@ export async function pointOf(
   const { x, y, scale } = await placeOfMap(page, map);
   const along = (count: number) => (map.border + (count - 0.5 + aside) * map.squareSize) * scale;
   return { x: x + along(column), y: y + along(row) };
+}
+
+/** The point of the page over a place of the map, which must be shown whole. */
+export async function pointAt(
+  page: Page,
+  map: TestMap,
+  place: Place,
+): Promise<{ x: number; y: number }> {
+  const { x, y, scale } = await placeOfMap(page, map);
+  const along = (count: number) => (map.border + count * map.squareSize) * scale;
+  return { x: x + along(place[0]), y: y + along(place[1]) };
 }
 
 /** What is drawn now, without transparency. */
@@ -136,7 +147,8 @@ export async function expectNotMap(page: Page, map: TestMap): Promise<void> {
 async function differenceFrom(page: Page, map: TestMap): Promise<number> {
   const size = { width: map.columns * 4, height: map.rows * 4, fit: "fill" } as const;
   // Without the edges, where the GM screen has its border and its messages.
-  const middle = { left: map.columns * 0.4, top: map.rows * 0.4, width: map.columns * 3.2, height: map.rows * 3.2 }; // prettier-ignore
+  const [left, top] = [Math.round(map.columns * 0.4), Math.round(map.rows * 0.4)];
+  const middle = { left, top, width: size.width - 2 * left, height: size.height - 2 * top };
   const wanted = await sharp(map.file.buffer)
     .removeAlpha()
     .resize(size)
@@ -149,4 +161,83 @@ async function differenceFrom(page: Page, map: TestMap): Promise<number> {
   const sum = wanted.reduce((total, level, i) => total + Math.abs(level - (drawn[i] ?? 0)), 0);
 
   return sum / wanted.length;
+}
+
+/** The map as it is drawn, with what is on it. */
+export interface Picture {
+  readonly data: Buffer;
+  readonly width: number;
+  readonly height: number;
+}
+
+async function takePicture(page: Page, map: TestMap): Promise<Picture> {
+  const { x, y, width, height } = await placeOfMap(page, map);
+  const clip = { x: Math.ceil(x), y: Math.ceil(y), width: Math.floor(width) - 1, height: Math.floor(height) - 1 }; // prettier-ignore
+  const image = sharp(await page.screenshot({ clip })).removeAlpha();
+  const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height };
+}
+
+const isSame = (a: Picture, b: Picture) => a.data.equals(b.data);
+
+/** Waits until the map is drawn in another way, if `last` is given, and no longer changes. */
+export async function pictureOf(page: Page, map: TestMap, last?: Picture): Promise<Picture> {
+  // A message could be over the map, and go away later.
+  await expect(page.locator(".notification")).toHaveCount(0);
+  let picture = await takePicture(page, map);
+  await expect(async () => {
+    const before = picture;
+    picture = await takePicture(page, map);
+    expect(isSame(before, picture), "the map is still").toBe(true);
+    if (last) expect(isSame(last, picture), "the map is as before").toBe(false);
+  }).toPass();
+  return picture;
+}
+
+/** Waits until every pixel of the map is as in a picture. */
+export async function expectPicture(
+  page: Page,
+  map: TestMap,
+  wanted: Picture,
+  what: string,
+): Promise<void> {
+  await expect(async () => {
+    expect(isSame(await takePicture(page, map), wanted), what).toBe(true);
+  }).toPass();
+}
+
+/** Mean of the levels, from 0 to 255, in a rectangle between two places. */
+export function brightnessOf(picture: Picture, map: TestMap, from: Place, to: Place): number {
+  const pixel = ([x, y]: Place) => [
+    Math.round(((map.border + x * map.squareSize) / map.width) * picture.width),
+    Math.round(((map.border + y * map.squareSize) / map.height) * picture.height),
+  ] as const; // prettier-ignore
+  const [[left, top], [right, bottom]] = [pixel(from), pixel(to)];
+  let sum = 0;
+  for (let y = top; y < bottom; y++) {
+    const row = picture.data.subarray((y * picture.width + left) * 3, (y * picture.width + right) * 3); // prettier-ignore
+    for (const level of row) sum += level;
+  }
+  return sum / ((right - left) * (bottom - top) * 3);
+}
+
+/** The line of a wall in the editor. */
+const WALL = [95, 208, 245] as const;
+
+/** At once: which of these places have the line of a wall, within a pixel. */
+export function placesOnWalls(
+  picture: Picture,
+  map: TestMap,
+  places: readonly Place[],
+): readonly Place[] {
+  return places.filter(([x, y]) => {
+    const column = Math.round(((map.border + x * map.squareSize) / map.width) * picture.width);
+    const row = Math.round(((map.border + y * map.squareSize) / map.height) * picture.height);
+    return [-1, 0, 1].some((dy) =>
+      [-1, 0, 1].some((dx) => {
+        const start = ((row + dy) * picture.width + column + dx) * 3;
+        return WALL.every((level, i) => Math.abs((picture.data[start + i] ?? 0) - level) < 24);
+      }),
+    );
+  });
 }

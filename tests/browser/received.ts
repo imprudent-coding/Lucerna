@@ -1,5 +1,5 @@
 import { expect, type Page, type WebSocket } from "@playwright/test";
-import { playersServerMessageSchema } from "../../packages/schema/src/index.ts";
+import { playersServerMessageSchema, type PlayersView } from "../../packages/schema/src/index.ts";
 
 interface Item {
   /** Where it came from, for the message of a failed test. */
@@ -87,18 +87,38 @@ export function tracesOfCreature(gm: Received, name: string): Traces {
   };
 }
 
+type TableView = Extract<PlayersView, { stage: "table" }>;
+type SceneView = NonNullable<TableView["scene"]>;
+
+/** All the views so far. The schema refuses any field that it does not know. */
+function viewsOf(players: Received): TableView[] {
+  return players.messages().flatMap((message) => {
+    const parsed = playersServerMessageSchema.parse(message);
+    if (parsed.type !== "view") return [];
+    if (parsed.view.stage !== "table") throw new Error(`Unexpected view: ${parsed.view.stage}`);
+    return [parsed.view];
+  });
+}
+
+export const scenesOf = (players: Received): SceneView[] =>
+  viewsOf(players).flatMap(({ scene }) => (scene ? [scene] : []));
+
+/** The ids of every wall, door, window, light and zone that the GM has received so far. */
+export function idsOfElements(gm: Received): string[] {
+  const isElement = (object: Record<string, unknown>) =>
+    ["points", "from", "polygon", "bright"].some((field) => field in object);
+  const ids = gm.messages().flatMap(listObjects).filter(isElement).map(({ id }) => id); // prettier-ignore
+  return [...new Set(ids)].filter((id) => typeof id === "string");
+}
+
 /**
  * Every view that the players received has these creatures and nothing else on the scene, and no view
  * has anything before the scene is shown. The schema refuses any field that it does not know.
  */
 export function expectOnlyInViews(players: Received, creatures: readonly Traces[]): void {
-  const views = players.messages().flatMap((message) => {
-    const parsed = playersServerMessageSchema.parse(message);
-    return parsed.type === "view" ? [parsed.view] : [];
-  });
+  const views = viewsOf(players);
   expect(views.length).toBeGreaterThan(0);
   for (const view of views) {
-    if (view.stage !== "table") throw new Error(`Unexpected view: ${view.stage}`);
     const { scene, initiative, turn } = view;
     const shown = scene ? creatures : [];
     expect({
