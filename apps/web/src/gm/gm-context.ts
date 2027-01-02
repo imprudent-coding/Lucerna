@@ -61,8 +61,7 @@ export interface Gm {
   /** Their creatures stay. A notification offers to put them back. */
   readonly removeTokens: (tokens: readonly SceneToken[]) => Promise<void>;
   readonly creatures: Creatures;
-  /** The selected tokens, by whole squares. */
-  /** By one square. */
+  /** The selected tokens, by one square. */
   readonly moveSelected: (squares: Point) => void;
 }
 

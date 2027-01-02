@@ -864,14 +864,7 @@ test("a full disk has its own status, without any path, and nothing is saved", a
   const { port, database, gm, dataDir } = await startWithUsers();
   const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   onTestFinished(() => spy.mockRestore());
-  // The connection of the server, as the limit is not in the file.
-  const prepare = vi.spyOn(Object.getPrototypeOf(database) as Database, "prepare");
-  await call(port, "GET /api/campaigns", { cookie: gm });
-  const connection = prepare.mock.contexts[0] as Database;
-  prepare.mockRestore();
-  connection.pragma(
-    `max_page_count = ${Number(connection.pragma("page_count", { simple: true }))}`,
-  );
+  await limitDisk(port, database);
   const create = () =>
     call(port, "POST /api/campaigns", { cookie: gm, body: { name: "x", distanceUnit: "feet" } });
   let count = 0;
@@ -885,6 +878,60 @@ test("a full disk has its own status, without any path, and nothing is saved", a
   const list = await call(port, "GET /api/campaigns", { cookie: gm });
   expect((JSON.parse(list.text) as { campaigns: unknown[] }).campaigns).toHaveLength(count);
 });
+
+/** No more pages for the database. The limit is of the connection of the server, and not in the file. */
+async function limitDisk(port: number, database: Database, morePages = 0): Promise<void> {
+  const prepare = vi.spyOn(Object.getPrototypeOf(database) as Database, "prepare");
+  await call(port, "GET /api/setup");
+  const connection = prepare.mock.contexts[0] as Database;
+  prepare.mockRestore();
+  const pages = Number(connection.pragma("page_count", { simple: true }));
+  connection.pragma(`max_page_count = ${pages + morePages}`);
+}
+
+test.each(["logins", "devices"])(
+  "a disk that fills up while it writes the %s leaves the accounts as they were",
+  async (table) => {
+    const dataDir = temporaryFolder();
+    const database = openDatabase(dataDir);
+    onTestFinished(() => void database.close());
+    const { port } = await start({ dataDir, setupCode: CODE });
+    const spy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    onTestFinished(() => spy.mockRestore());
+    // There is room for everything until this write.
+    const fill = () =>
+      database.exec(`CREATE TABLE filler (data);
+        CREATE TRIGGER fill BEFORE INSERT ON ${table}
+        BEGIN INSERT INTO filler VALUES (zeroblob(1000000)); END`);
+    const empty = () => database.exec("DROP TRIGGER fill; DROP TABLE filler");
+    const stored = () =>
+      ["users", "logins", "devices"].map((name) => database.prepare(`SELECT * FROM ${name}`).all());
+    const full = failure(507, "disk_full");
+
+    fill();
+    await limitDisk(port, database, 20);
+    expect(await call(port, "POST /api/setup", { body: SETUP })).toMatchObject(full);
+    expect(stored()).toEqual([[], [], []]);
+    empty();
+    const { status, cookie } = await call(port, "POST /api/setup", { body: SETUP });
+    expect(status).toBe(201);
+
+    const socket = await openSocket(port, { cookie });
+    const before = stored();
+    fill();
+    const body = { currentPassword: SETUP.password, newPassword: "another long password" };
+    expect(await call(port, "PUT /api/me/password", { cookie, body })).toMatchObject(full);
+    const login = { name: SETUP.name, password: SETUP.password };
+    expect(await call(port, "POST /api/login", { cookie, body: login })).toMatchObject(full);
+    expect(stored()).toEqual(before);
+    await wait(50);
+    expect(socket.socket.readyState).toBe(socket.socket.OPEN);
+
+    empty();
+    expect((await call(port, "PUT /api/me/password", { cookie, body })).status).toBe(200);
+    expect(await socket.closed).toBe(SESSION_ENDED);
+  },
+);
 
 const breakLogins = (database: Database) => database.exec("ALTER TABLE logins RENAME TO elsewhere");
 
