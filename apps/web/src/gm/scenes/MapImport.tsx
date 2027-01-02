@@ -1,5 +1,6 @@
 import { gridFromName } from "@lucerna/engine";
 import type { ImageSize, Scene } from "@lucerna/schema";
+import { provisionalGrid } from "@lucerna/table";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackendError } from "../../backend/backend.ts";
@@ -10,7 +11,6 @@ import { useErrorText } from "../../components/error-text.ts";
 import { useNotify } from "../../components/notifications.tsx";
 import { useGm } from "../gm-context.ts";
 import { FileButton } from "./FileButton.tsx";
-import { firstGrid } from "./first-grid.ts";
 import { checkImageFile, sceneNameFrom } from "./image-file.ts";
 import type { ImportedMap, ImportRequest } from "./use-map-import.ts";
 
@@ -89,7 +89,7 @@ function Content({
       if (!isNewDrawing) notify.info(t("gm.scenes.replaced", { name: scene.name }));
       return onDone({ sceneId: request.sceneId, fileName: file.name, isNewDrawing });
     }
-    const grid = firstGrid(gridFromName(file.name, size), size);
+    const grid = gridFromName(file.name, size)?.grid ?? provisionalGrid(size);
     const answer = await send(
       {
         type: "create_scene",

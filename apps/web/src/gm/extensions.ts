@@ -27,6 +27,13 @@ export interface ModeTool extends Tool {
    * draws with `MapOverlay`.
    */
   readonly Active?: ComponentType;
+  /**
+   * The arrows are for it, or move the view to help it. No token can be selected meanwhile, or the
+   * arrows would move it.
+   */
+  readonly usesArrows?: boolean;
+  /** The map has the focus when it starts, for a tool that uses Enter: on a button it would press it. */
+  readonly takesFocus?: boolean;
   /** It shows a `ToolPanel`, which takes the place of the panel on the right. */
   readonly hasPanel?: boolean;
 }
@@ -34,6 +41,8 @@ export interface ModeTool extends Tool {
 /** A button that does one thing at once. */
 export interface ActionTool extends Tool {
   readonly kind: "action";
+  /** It selects tokens, so it is off while `canSelect` is false. */
+  readonly selects?: boolean;
   readonly run: (gm: Gm) => void;
 }
 
@@ -49,6 +58,7 @@ export interface TokenChoice {
   readonly label: string;
   readonly icon?: ReactNode;
   readonly isChecked?: boolean;
+  readonly isDangerous?: boolean;
   readonly run: () => void;
 }
 
@@ -64,6 +74,17 @@ export interface TokenAction extends Extension {
   /** Absent for every token. */
   readonly isFor?: (token: SceneToken) => boolean;
   readonly run: (gm: Gm, token: SceneToken) => void;
+  /** For several selected tokens at once. Without it, it is only for one. */
+  readonly group?: {
+    /** Its entries in their menu. */
+    readonly choices: (
+      gm: Gm,
+      tokens: readonly SceneToken[],
+      t: TFunction,
+    ) => readonly TokenChoice[];
+    /** What its keys do. */
+    readonly run: (gm: Gm, tokens: readonly SceneToken[]) => void;
+  };
 }
 
 /** The default exports of some modules, in order. */

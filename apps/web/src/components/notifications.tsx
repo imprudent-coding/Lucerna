@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -173,10 +174,20 @@ function NotificationView({
   onClose: (id: number) => void;
   children: ReactNode;
 }) {
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // In a dialog that scrolls it is after all the rest. jsdom does not have the function.
+    if (kind === "error" && element.current?.closest("dialog"))
+      element.current.scrollIntoView?.({ block: "nearest" });
+  }, [kind]);
   useEffect(() => {
     if (duration === null) return;
     const timer = setTimeout(() => onClose(id), duration);
     return () => clearTimeout(timer);
   }, [id, duration, onClose]);
-  return <div className={`notification notification-${kind}`}>{children}</div>;
+  return (
+    <div ref={element} className={`notification notification-${kind}`}>
+      {children}
+    </div>
+  );
 }

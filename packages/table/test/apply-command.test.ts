@@ -6,7 +6,13 @@ import {
   type CommandType,
 } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
-import { applyChanges, applyCommand, sortScenes } from "../src/index.ts";
+import {
+  applyChanges,
+  applyCommand,
+  hasProvisionalGrid,
+  provisionalGrid,
+  sortScenes,
+} from "../src/index.ts";
 import { apply, find, IMAGES, makeCommand, makeContext, refuse, tableState } from "./fixtures.ts";
 
 const notFound = (of: string, id: string) => ({ code: "not_found", params: { of, id } });
@@ -276,6 +282,22 @@ describe("what is on the map stays on the same point of the drawing", () => {
     const { state } = apply(tableState(), "set_scene_image", { sceneId: "s2", ...fields });
     expect(find(state.scenes, "s2").image).toEqual({ fileId: "map-wide", width: 900, height: 300 });
     expect(find(state.tokens, "t-hero-2").position).toEqual([225, 150]);
+  });
+
+  test("a provisional grid is still recognized with an image of other proportions", () => {
+    const { state } = apply(tableState(), "set_grid", {
+      sceneId: "s2",
+      grid: provisionalGrid(find(tableState().scenes, "s2").image),
+    });
+    for (const imageId of ["map-wide", "map-double"]) {
+      const replaced = apply(state, "set_scene_image", { sceneId: "s2", imageId }).state;
+      const scene = find(replaced.scenes, "s2");
+      expect(scene.grid).toEqual(provisionalGrid(scene.image));
+      expect(hasProvisionalGrid(scene)).toBe(true);
+    }
+    // One that was chosen is only scaled.
+    const chosen = apply(tableState(), "set_scene_image", { sceneId: "s2", imageId: "map-wide" });
+    expect(hasProvisionalGrid(find(chosen.state.scenes, "s2"))).toBe(false);
   });
 
   test("an image too small for the grid is refused", () => {

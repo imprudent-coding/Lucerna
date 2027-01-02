@@ -98,6 +98,13 @@ test("the drawing corrects the name, except for the tiles of a floor", () => {
   expect(suggestGrid(null, null)).toBeNull();
 });
 
+test("the drawing wins over the pixels of a name", () => {
+  const named = gridFromName("Porto 200x200 pixel.png", { width: 6000, height: 4000 });
+  const found = { grid: { size: 100, offsetX: 3, offsetY: 4 }, confidence: 0.9 };
+  expect(suggestGrid(named, found)).toEqual({ grid: found.grid, source: "drawing" });
+  expect(suggestGrid(named, null)).toEqual({ grid: named?.grid, source: "name" });
+});
+
 test("the squares cut by half at the border count", () => {
   expect(countSquares(LARGE, { size: 200, offsetX: 50, offsetY: 0 })).toEqual({ columns: 33, rows: 20 }); // prettier-ignore
   expect(countSquares({ width: 1030, height: 960 }, { size: 100, offsetX: 0, offsetY: 0 })).toEqual({ columns: 10, rows: 10 }); // prettier-ignore

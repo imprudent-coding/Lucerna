@@ -1,5 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { Creature, Grid, PlayersView, Scene, TableState, Token } from "@lucerna/schema";
+import { hasProvisionalGrid } from "@lucerna/table";
 import type { ImageSource, MapModel, MapToken } from "../rendering/map-view.ts";
 
 type FindImage = (fileId: string) => ImageSource | undefined;
@@ -48,11 +49,11 @@ export function toGmMapModel(
   tokens: readonly SceneToken[],
   findImage: FindImage,
   {
-    selectedId,
+    selectedIds,
     hasFocus,
     isMovable,
     hasGrid,
-  }: { selectedId: string | null; hasFocus: boolean; isMovable: boolean; hasGrid: boolean },
+  }: { selectedIds: readonly string[]; hasFocus: boolean; isMovable: boolean; hasGrid: boolean },
 ): MapModel | null {
   return toModel(
     scene,
@@ -68,8 +69,8 @@ export function toGmMapModel(
       name: creature.name,
       color: COLORS[creature.kind],
       isDraggable: isMovable,
-      isSelected: id === selectedId,
-      isFocused: id === selectedId && hasFocus,
+      isSelected: selectedIds.includes(id),
+      isFocused: selectedIds.includes(id) && hasFocus,
       isHidden,
     })),
     hasGrid,
@@ -104,6 +105,7 @@ export function toPlayersMapModel(
         isHidden: false,
       };
     }),
+    !hasProvisionalGrid(scene),
   );
   return model && { ...model, framing: scene.framing ?? null };
 }
@@ -112,7 +114,7 @@ function toModel(
   { image, grid }: { image: { fileId: string; width: number; height: number }; grid: Grid },
   findImage: FindImage,
   tokens: MapToken[],
-  hasGrid = true,
+  hasGrid: boolean,
 ): MapModel | null {
   const source = findImage(image.fileId);
   if (source === undefined) return null;

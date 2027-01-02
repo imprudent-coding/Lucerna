@@ -1,5 +1,6 @@
 import { countSquares, gridFromName, suggestGrid, type Point, type SuggestedGrid } from "@lucerna/engine"; // prettier-ignore
 import type { Grid, ImageSize, Scene } from "@lucerna/schema";
+import { hasProvisionalGrid } from "@lucerna/table";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/buttons.tsx";
@@ -14,7 +15,6 @@ import { useGm } from "../../gm-context.ts";
 import { useMapCursor, useMapEvents } from "../../map-events.ts";
 import { MapOverlay } from "../../MapOverlay.tsx";
 import { useShortcuts } from "../../shortcuts.ts";
-import { hasUnknownGrid } from "../../scenes/first-grid.ts";
 import { ToolPanel } from "../../ToolPanel.tsx";
 import {
   areaBetween,
@@ -65,12 +65,12 @@ const isInRange = (value: number | null, max: number): value is number =>
 function ScaleStep({ scene }: { scene: Scene }) {
   const { t } = useTranslation();
   const gm = useGm();
-  const { state, view, send, setMode, hideGrid, select, imageSource } = gm;
+  const { state, view, send, setMode, hideGrid, imageSource } = gm;
   const notify = useNotify();
   const { image } = scene;
 
   const fileName = gm.fileNameOf(scene);
-  const isUnknown = hasUnknownGrid(scene);
+  const isUnknown = hasProvisionalGrid(scene);
   const isNew = fileName !== undefined || isUnknown;
   const named = useMemo(() => gridFromName(fileName ?? "", image), [fileName, image]);
 
@@ -176,11 +176,9 @@ function ScaleStep({ scene }: { scene: Scene }) {
   }, [isSearching, source, named, image]);
 
   useEffect(() => {
-    // Otherwise the arrow keys would move it.
-    select(null);
     hideGrid(true);
     return () => hideGrid(false);
-  }, [select, hideGrid]);
+  }, [hideGrid]);
 
   const points = pointsToMove();
   function pointsToMove(): readonly Point[] {
@@ -584,6 +582,7 @@ export default {
       <path d="M4 4h16v16H4zM9.33 4v16M14.67 4v16M4 9.33h16M4 14.67h16" />
     </Icon>
   ),
+  usesArrows: true,
   hasPanel: true,
   Active: Scale,
 } satisfies GmTool;

@@ -64,7 +64,7 @@ export function PlaceCreatures({ placing: { creatureIds, isDragged } }: { placin
       })),
     });
     const [first] = answer.ok ? answer.value.createdIds : [];
-    if (first !== undefined) select(first);
+    if (first !== undefined) select([first]);
   };
 
   useMapCursor("copy");
@@ -118,7 +118,7 @@ export function PlaceCreatures({ placing: { creatureIds, isDragged } }: { placin
   return (
     <>
       <MapOverlay shapes={shapes} layer="above" />
-      <div className="placing">
+      <div className="map-task">
         <div role="status" className="placing-text">
           <p>
             <strong>

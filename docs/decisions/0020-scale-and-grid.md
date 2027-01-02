@@ -16,8 +16,8 @@ it is confirmed, with one `set_grid`. A saved grid is where the next correction 
 again only if the user asks.
 
 A scene must have a grid, so a new one without any suggestion gets a provisional one, with 30.7 squares on the longer
-side. No map has that number, so it is recognized after a reload too: it is not shown, and the list of the scenes says
-that the grid is to set.
+side. No map has that number, so it is recognized after a reload too: it is not shown, to the players either, and the
+list of the scenes says that the grid is to set. `packages/table` has it, and keeps it provisional when the image is replaced.
 
 The name of the file is kept only in the window that uploaded it, until the grid is confirmed. After a reload, the scene still has the grid of its
 name, and the search in the drawing can be asked again.
@@ -33,7 +33,8 @@ name, and the search in the drawing can be asked again.
 - nothing, if two sizes that fit disagree, or if the name speaks of hexagons.
 
 If the drawing has a grid of about the same size (3%), its exact size and offset are used. If its
-squares are those of the name divided by 2, 3 or 4, they can be tiles and the name wins. Otherwise the drawing wins, as the
+squares are those of a name such as `33x20` divided by 2, 3 or 4, they can be tiles and the name wins. Pixels such as
+`200x200 pixel` fit most images, so there the drawing wins. Otherwise the drawing wins, as the
 name can count a border or another unit, and the step says so.
 
 ### From the drawing

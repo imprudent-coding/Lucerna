@@ -224,33 +224,6 @@
   min-width: 0;
 }
 
-.placing {
-  position: absolute;
-  top: 0.75rem;
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  width: max-content;
-  max-width: calc(100% - 1.5rem);
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  transform: translateX(-50%);
-  /* The map under it can still be reached. */
-  pointer-events: none;
-}
-
-.placing .button {
-  pointer-events: auto;
-}
-
-.placing p {
-  margin: 0;
-}
-
 /* A long name must not push the button out. */
 .placing-text {
   min-width: 0;

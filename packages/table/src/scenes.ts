@@ -15,6 +15,7 @@ import {
 } from "@lucerna/schema";
 import { findImage, idMaker, type CommandContext } from "./context.ts";
 import type { CommandOf } from "./handlers.ts";
+import { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
 import { findById, findInCampaign, notApplicable, Refusal } from "./refusal.ts";
 
 export const findScene = (state: TableState, id: string): Scene =>
@@ -130,6 +131,8 @@ export function setSceneImage(
         ...scene,
         ...(isBare(scene) ? { grid: grid(scene.grid) } : rescaleGeometry(scene, from, size)),
         image,
+        // Scaled to other proportions, it would look like one that someone has chosen.
+        ...(hasProvisionalGrid(scene) && { grid: provisionalGrid(size) }),
         effects: scene.effects.map((effect) => ({ ...effect, position: point(effect.position) })),
       },
     ],

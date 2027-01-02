@@ -1,4 +1,3 @@
-import type { NamedGrid } from "@lucerna/engine";
 import type { Grid, ImageSize } from "@lucerna/schema";
 
 /**
@@ -12,12 +11,15 @@ const TOLERANCE = 0.001;
 const unknownSize = ({ width, height }: ImageSize) =>
   Math.max(1, Math.max(width, height) / UNKNOWN_SQUARES);
 
-/** That of the scale step is better, but it comes when the scene is already there. */
-export const firstGrid = (named: NamedGrid | null, image: ImageSize): Grid =>
-  named?.grid ?? { size: unknownSize(image), offsetX: 0, offsetY: 0 };
+/** The grid of a scene until someone gives it one. */
+export const provisionalGrid = (image: ImageSize): Grid => ({
+  size: unknownSize(image),
+  offsetX: 0,
+  offsetY: 0,
+});
 
-/** Nobody has given the scene its grid yet. */
-export function hasUnknownGrid({ grid, image }: { grid: Grid; image: ImageSize }): boolean {
+/** Nobody has given the scene its grid yet. This one is not to be drawn. */
+export function hasProvisionalGrid({ grid, image }: { grid: Grid; image: ImageSize }): boolean {
   return (
     grid.offsetX === 0 &&
     grid.offsetY === 0 &&

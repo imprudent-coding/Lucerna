@@ -340,7 +340,7 @@ input[type="checkbox"] {
 
 .tabs [role="tab"] {
   min-height: 2.75rem;
-  padding: 0.25rem 0.75rem;
+  padding: 0.25rem 0.5rem;
   border: 0;
   border-block-end: 3px solid transparent;
   background: transparent;
@@ -374,6 +374,17 @@ input[type="checkbox"] {
   right: 1rem;
   bottom: 1rem;
   width: min(24rem, calc(100vw - 2rem));
+}
+
+/* After the buttons of a dialog, never over them. */
+.dialog .notifications {
+  position: static;
+  width: auto;
+  margin-block-start: 0.75rem;
+}
+
+.dialog .notifications:not(:has(.notification)) {
+  display: none;
 }
 
 .notification {
