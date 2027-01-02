@@ -13,6 +13,10 @@ The "Creatures" panel replaces the one of the tokens. It has all the creatures o
 on the map shown. A creature is placed once on a scene: if it is there already, the panel does not offer it again.
 Choosing it selects its token, and the opposite.
 
+`place_tokens` enforces it, because two windows can place at the same time: if one of the creatures is already there, it
+refuses all of them with `already_placed`. Tokens stored before with the same creature still load, and can be removed.
+At most 500 go together, so with more the panel offers the first ones, and then the others.
+
 ### Size
 
 A creature and a template have a size in squares, the same number as a token and an appearance. The names of the 2014
@@ -22,7 +26,8 @@ square, also for what was stored before.
 - **On the map** the size of the active appearance wins, and otherwise that of the token counts.
 - **A new token** has the size of its creature.
 - **When the size of a creature changes**, `edit_creature` also changes its tokens, on every scene. A token with another
-  size was resized on purpose, and stays as it is. An appearance with its own size also goes on as before: the new size is seen
+  size was resized on purpose, and stays as it is. Those that change go to the nearest place on the grid and inside the map;
+  the old size gives back the old place, except at the border. An appearance with its own size also goes on as before: the new size is seen
   when another one is active.
 - A change in a template is for the next monsters only.
 
@@ -53,7 +58,13 @@ show the place. With a finger a drag scrolls the list, and the button remains.
 
 ### Removing a token
 
-It has no question, but a notification that puts it back for 20 seconds. The token put back has a new id.
+It has no question, but a notification that puts it back for 20 seconds. The token put back has a new id, and the size that
+its creature has now, unless it was resized on purpose. The notification goes away when the creature is placed there again,
+or when the creature or the scene is deleted.
+
+### Several tokens together
+
+`set_tokens_hidden` hides or shows several tokens, all or none, so the players see one change.
 
 ### For the next tasks
 

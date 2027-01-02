@@ -6,6 +6,7 @@ import { tokenIdsInside } from "../../selection.ts";
 export default {
   id: "select-in-view",
   kind: "action",
+  selects: true,
   order: 140,
   name: (t) => t("gm.tools.selectInView"),
   keys: ["L"],

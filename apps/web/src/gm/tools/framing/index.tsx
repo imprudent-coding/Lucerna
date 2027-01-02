@@ -99,6 +99,7 @@ export default {
       <path d="M16.5 8.5v4h-5" strokeDasharray="2 1.5" />
     </Icon>
   ),
+  usesArrows: true,
   takesFocus: true,
   Active: Framing,
 } satisfies GmTool;

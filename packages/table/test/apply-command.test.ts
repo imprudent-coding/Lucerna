@@ -1,4 +1,10 @@
-import { changesSchema, commandSchema, MAX_SCENES, type CommandType } from "@lucerna/schema";
+import {
+  changesSchema,
+  commandSchema,
+  MAX_SCENES,
+  tableStateSchema,
+  type CommandType,
+} from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
 import {
   applyChanges,
@@ -128,6 +134,7 @@ describe("references", () => {
     ["move_token", { tokenId: "x", position: [1, 1] }, "token", "x"],
     ["move_tokens", { moves: [{ tokenId: "t-hero", position: [1, 1] }, { tokenId: "x", position: [1, 1] }] }, "token", "x"], // prettier-ignore
     ["set_token_hidden", { tokenId: "x", hidden: true }, "token", "x"],
+    ["set_tokens_hidden", { tokenIds: ["t-hero", "x"], hidden: true }, "token", "x"],
     ["set_token_size", { tokenId: "x", size: 1 }, "token", "x"],
     ["remove_token", { tokenId: "x" }, "token", "x"],
     ["set_curtain", { curtain: { lowered: true, imageId: "x" } }, "file", "x"],
@@ -406,6 +413,34 @@ describe("creatures and templates", () => {
     expect(apply(before, "edit_creature", edit(1)).changes.tokens).toBeUndefined();
   });
 
+  // The grid of the fixture has squares of 50 pixels from (10, 20), on 400 × 300 pixels.
+  test.each([
+    [[85, 95], 2, [110, 120]],
+    [[85, 95], 3, [85, 95]],
+    [[85, 95], 0.5, [97.5, 107.5]],
+    [[385, 245], 4, [310, 220]],
+    [[35, 45], 4, [110, 120]],
+  ])("a token at %j with the new size %d goes on the grid at %j", (position, size, expected) => {
+    const before = tableState();
+    const hero = find(before.creatures, "hero");
+    const at = (size: number) => ({ creatureId: "hero", changes: { size } });
+    const start = apply(before, "move_token", { tokenId: "t-hero", position }).state;
+    const { state } = apply(start, "edit_creature", at(size));
+    expect(find(state.tokens, "t-hero")).toMatchObject({ size, position: expected });
+    // With an appearance that has its own size, it does not look different.
+    hero.appearances = hero.appearances.map((look) => ({ ...look, size: 1 }));
+    const same = apply({ ...start, creatures: before.creatures }, "edit_creature", at(size)).state;
+    expect(find(same.tokens, "t-hero")).toMatchObject({ size, position });
+  });
+
+  test("the old size gives back the old place", () => {
+    let { state } = apply(tableState(), "move_token", { tokenId: "t-hero", position: [185, 145] });
+    for (const size of [2, 1, 4, 1, 3, 2, 1, 0.5, 1]) {
+      ({ state } = apply(state, "edit_creature", { creatureId: "hero", changes: { size } }));
+    }
+    expect(find(state.tokens, "t-hero").position).toEqual([185, 145]);
+  });
+
   test("the size of a template goes to its monsters, and of a creature to its copy", () => {
     const edit = { templateId: "mt1", changes: { size: 3 } };
     let { state } = apply(tableState(), "edit_monster_template", edit);
@@ -601,6 +636,35 @@ describe("tokens", () => {
     expect(find(state.tokens, "t-hero").position).toEqual([9, 9]);
   });
 
+  const placeOf = (creatureId: string) => ({ creatureId, position: [1, 1], size: 1, hidden: true });
+
+  test("a creature is once on each scene, and otherwise none of the command is placed", () => {
+    const refused = { code: "already_placed", params: { creatureId: "hero" } };
+    const place = (...ids: string[]) => ({ sceneId: "s2", tokens: ids.map(placeOf) });
+    expect(refuse(tableState(), "place_tokens", place("guard", "hero"))).toEqual(refused);
+    const { state } = apply(tableState(), "remove_token", { tokenId: "t-hero-2" });
+    expect(refuse(state, "place_tokens", place("hero", "guard", "hero"))).toEqual(refused);
+    const placed = apply(state, "place_tokens", place("hero", "guard")).state;
+    expect(refuse(placed, "place_tokens", place("hero"))).toEqual(refused);
+  });
+
+  test("the same creature stored twice on a scene still loads, moves and goes away", () => {
+    const before = tableState();
+    before.tokens.push({ ...find(before.tokens, "t-hero"), id: "t-again" });
+    expect(tableStateSchema.safeParse(before).success).toBe(true);
+    const moved = apply(before, "move_token", { tokenId: "t-again", position: [7, 7] }).state;
+    const { state } = apply(moved, "remove_token", { tokenId: "t-again" });
+    expect(state.tokens).toEqual(tableState().tokens);
+  });
+
+  test("several are hidden or shown together", () => {
+    const hide = { tokenIds: ["t-hero", "t-guard", "t-boss"], hidden: true };
+    const { state, changes } = apply(tableState(), "set_tokens_hidden", hide);
+    expect(changes.tokens?.map(({ id }) => id)).toEqual(["t-hero", "t-guard"]);
+    const shown = apply(state, "set_tokens_hidden", { ...hide, hidden: false }).state;
+    expect(shown.tokens.every(({ hidden }) => !hidden)).toBe(true);
+  });
+
   test("one is hidden, resized and removed", () => {
     let { state } = apply(tableState(), "set_token_hidden", { tokenId: "t-hero", hidden: true });
     ({ state } = apply(state, "set_token_size", { tokenId: "t-hero", size: 2 }));
@@ -631,7 +695,7 @@ test("the commands of the next phases are refused as not supported yet", () => {
     ["next_turn", {}],
     ["reorder_initiative", { creatureIds }],
   ];
-  expect(commandSchema.options).toHaveLength(39);
+  expect(commandSchema.options).toHaveLength(40);
   for (const [type, fields] of later) {
     expect(refuse(tableState(), type, fields), type).toEqual({
       code: "not_applicable",

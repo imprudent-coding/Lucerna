@@ -1,6 +1,8 @@
 import { hasProvisionalGrid } from "@lucerna/table";
 import type { Scene, TableState } from "@lucerna/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useNotify } from "../../components/notifications.tsx";
 import { navigate } from "../../routes.ts";
 import type { Gm } from "../gm-context.ts";
 
@@ -16,6 +18,12 @@ export function useShowScene({
 }: Pick<Gm, "scene" | "send" | "openScene"> & { state: TableState }) {
   /** Its grid is not set: the GM is asked first. */
   const [asked, setAsked] = useState<Scene | null>(null);
+  const { t } = useTranslation();
+  const notify = useNotify();
+  const isGone = asked !== null && !state.scenes.some(({ id }) => id === asked.id);
+  useEffect(() => {
+    if (isGone) notify.info(t("gm.scenes.deleted", { name: asked.name }));
+  }, [isGone, asked, notify, t]);
 
   const show = async (sceneId: string, options?: { isSilent?: boolean }) => {
     const isFollowing = state.scene !== undefined && state.scene.id === scene?.id;
@@ -40,7 +48,7 @@ export function useShowScene({
   }, []);
   return {
     showScene,
-    asked,
+    asked: isGone ? null : asked,
     confirmShow: () =>
       asked
         ? show(asked.id, { isSilent: true })

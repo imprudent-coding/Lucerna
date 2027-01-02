@@ -9,7 +9,8 @@
     "typecheck": "tsc -p . && tsc -p scripts && tsc -p test",
     "bench": "node scripts/bench-storage.ts",
     "build": "vite build",
-    "start": "node --env-file-if-exists=../../.env dist/main.js"
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "reset-password": "node --env-file-if-exists=../../.env dist/main.js reset-password"
   },
   "dependencies": {
     "@lucerna/engine": "workspace:*",

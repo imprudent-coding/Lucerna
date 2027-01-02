@@ -6,4 +6,5 @@ export * from "./openings.ts";
 export * from "./vision.ts";
 export * from "./grid/find.ts";
 export * from "./grid/name.ts";
+export * from "./grid/squares.ts";
 export * from "./grid/suggest.ts";

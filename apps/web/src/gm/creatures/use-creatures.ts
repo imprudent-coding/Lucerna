@@ -37,11 +37,13 @@ export function useCreatures({
   tokens,
   selected,
   selectTokens,
+  canSelect,
   focusMap,
 }: {
   tokens: readonly SceneToken[];
   selected: readonly SceneToken[];
   selectTokens: (tokenIds: readonly string[]) => void;
+  canSelect: boolean;
   focusMap: () => void;
 }) {
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -51,13 +53,14 @@ export function useCreatures({
   const select = useCallback(
     (creatureId: string | null, { isAdded = false } = {}) => {
       const token = tokens.find(({ creature }) => creature.id === creatureId);
+      if (token && !canSelect) return;
       const others = selected.map(({ id }) => id);
       const isGroup = isAdded && token !== undefined;
       if (isGroup) selectTokens(toggle(others, token.id));
       else selectTokens(token ? [token.id] : []);
       setChosenId(isGroup ? null : creatureId);
     },
-    [tokens, selected, selectTokens],
+    [tokens, selected, selectTokens, canSelect],
   );
   const place = useCallback(
     (creatureIds: readonly string[], { isDragged = false } = {}) => {

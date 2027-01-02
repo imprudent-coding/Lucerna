@@ -1,4 +1,4 @@
-import type { Creature, MonsterTemplate } from "@lucerna/schema";
+import { MAX_COMBATANTS, type Creature, type MonsterTemplate } from "@lucerna/schema";
 import {
   useEffect,
   useRef,
@@ -102,6 +102,8 @@ function Section({
   const { t } = useTranslation();
   const { creatures } = useGm();
   const title = t(`gm.creatures.kinds.${kind}`);
+  // No more in one command. Then the button offers the others.
+  const next = absent.slice(0, MAX_COMBATANTS);
   return (
     <section aria-label={title}>
       <div className="creatures-head">
@@ -119,8 +121,10 @@ function Section({
         <ul className="gm-list">{children}</ul>
       )}
       {absent.length > 1 && (
-        <Button className="creatures-all" onClick={() => creatures.place(absent)}>
-          {t("gm.creatures.placeAll", { count: absent.length })}
+        <Button className="creatures-all" onClick={() => creatures.place(next)}>
+          {next.length < absent.length
+            ? t("gm.creatures.placeSome", { placed: next.length, total: absent.length })
+            : t("gm.creatures.placeAll", { count: absent.length })}
         </Button>
       )}
     </section>

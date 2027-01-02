@@ -169,7 +169,7 @@
 }
 
 /* Over the map: the panel has the buttons. */
-#root:has(.gm-panel) .notifications {
+#root:has(.gm-panel) .notifications:not(.dialog *) {
   right: calc(var(--panel-width) + 1rem);
   width: min(24rem, calc(100vw - var(--panel-width) - 6rem));
 }

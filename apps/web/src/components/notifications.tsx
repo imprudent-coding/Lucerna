@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -42,6 +43,8 @@ interface Notify {
    */
   info: (text: string, topic?: string, action?: NotificationAction) => void;
   error: (error: BackendError) => void;
+  /** Takes away the one on a topic, when it is no longer true. */
+  withdraw: (topic: string) => void;
   /** Takes away all of them. */
   clear: () => void;
 }
@@ -102,6 +105,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       info: (text: string, topic?: string, action?: NotificationAction) =>
         add("info", text, topic, action),
       error: (error: BackendError) => add("error", errorText(error)),
+      withdraw: (topic: string) =>
+        setShown((current) => current.filter((other) => other.topic !== topic)),
       clear: () => setShown([]),
     }),
     [add, errorText],
@@ -169,10 +174,20 @@ function NotificationView({
   onClose: (id: number) => void;
   children: ReactNode;
 }) {
+  const element = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // In a dialog that scrolls it is after all the rest. jsdom does not have the function.
+    if (kind === "error" && element.current?.closest("dialog"))
+      element.current.scrollIntoView?.({ block: "nearest" });
+  }, [kind]);
   useEffect(() => {
     if (duration === null) return;
     const timer = setTimeout(() => onClose(id), duration);
     return () => clearTimeout(timer);
   }, [id, duration, onClose]);
-  return <div className={`notification notification-${kind}`}>{children}</div>;
+  return (
+    <div ref={element} className={`notification notification-${kind}`}>
+      {children}
+    </div>
+  );
 }

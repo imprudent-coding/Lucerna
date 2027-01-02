@@ -39,17 +39,14 @@ test("health answers 503 with a code when the database does not answer", async (
   });
 });
 
-test.each(["/", "/demo", "/demo/", "/?seed=2", "/demo?seed=2"])(
-  "%s is the page, checked again at every visit",
-  async (target) => {
-    const { port } = await start();
-    const { status, headers, body } = await get(port, target);
-    expect(status).toBe(200);
-    expect(body).toContain("Test page");
-    expect(headers["content-type"]).toBe("text/html; charset=utf-8");
-    expect(headers["cache-control"]).toBe("no-cache");
-  },
-);
+test.each(["/", "/?seed=2"])("%s is the page, checked again at every visit", async (target) => {
+  const { port } = await start();
+  const { status, headers, body } = await get(port, target);
+  expect(status).toBe(200);
+  expect(body).toContain("Test page");
+  expect(headers["content-type"]).toBe("text/html; charset=utf-8");
+  expect(headers["cache-control"]).toBe("no-cache");
+});
 
 test("only files with a hash in the name are kept for long", async () => {
   const { port } = await start();
@@ -72,7 +69,9 @@ test.each(["/", "/health", "/missing"])("%s has the security headers", async (ta
 
 test.each([
   "/missing",
-  "/demo/other",
+  "/demo",
+  "/demo/",
+  "/demo?seed=2",
   "/assets",
   "/assets/",
   "/../secret.txt",
@@ -114,9 +113,7 @@ test("links in the folder are not followed", () => {
   symlinkSync(path.join(outside, "secret.txt"), path.join(folder, "file.txt"));
   symlinkSync(outside, path.join(folder, "assets/folder"), "dir");
   const names = [...loadWebFiles(folder).keys()].sort();
-  expect(names).toEqual(
-    ["/", HASHED_SCRIPT, "/assets/plain.css", "/demo", "/demo/", "/index.html"].sort(),
-  );
+  expect(names).toEqual(["/", HASHED_SCRIPT, "/assets/plain.css", "/index.html"].sort());
 });
 
 test("an interface that is not built has no files", () => {

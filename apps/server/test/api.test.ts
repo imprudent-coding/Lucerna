@@ -1,3 +1,4 @@
+import { scryptSync } from "node:crypto";
 import { request } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 import {
@@ -11,16 +12,27 @@ import {
 import { beforeAll, describe, expect, onTestFinished, test, vi } from "vitest";
 import { createRoutes } from "../src/api/index.ts";
 import { openDatabase, type Database } from "../src/database.ts";
-import { hashPassword } from "../src/passwords.ts";
+import { BusyError, hashPassword, verifyPassword } from "../src/passwords.ts";
 import {
   createLogin,
   createUser,
   findLogin,
   LOGIN_DURATION_MS,
+  MAX_LOGINS,
   readUser,
   updateUser,
 } from "../src/storage/index.ts";
 import { openReady, open as openSocket, start, temporaryFolder } from "./helpers.ts";
+
+// The real one, which a test can make fail.
+vi.mock("../src/passwords.ts", async (importActual) => {
+  const actual = await importActual<typeof import("../src/passwords.ts")>();
+  return {
+    ...actual,
+    hashPassword: vi.fn(actual.hashPassword),
+    verifyPassword: vi.fn(actual.verifyPassword),
+  };
+});
 
 const CODE = "the code of the configuration";
 const PASSWORD = "correct horse battery";
@@ -318,6 +330,21 @@ test("login gives a new session, kept after a restart and stored only as a hash"
   expect(await isSignedIn(second.port, answer.cookie)).toBe(true);
 });
 
+test("a user keeps a fixed number of sessions, and the oldest ends with its socket", async () => {
+  const { port, database, gm, admin } = await startWithUsers();
+  const [second] = Array.from(
+    { length: MAX_LOGINS - 1 },
+    () => `lucerna_session=${createLogin(database, "gm")}`,
+  );
+  const { closed } = await openReady(port, { cookie: gm });
+  const { cookie } = await login(port, "gm");
+  expect(await closed).toBe(SESSION_ENDED);
+  expect(await isSignedIn(port, gm)).toBe(false);
+  for (const kept of [second, cookie, admin]) expect(await isSignedIn(port, kept!)).toBe(true);
+  const count = database.prepare("SELECT count(*) AS n FROM logins WHERE user_id = 'gm'").get();
+  expect(count).toEqual({ n: MAX_LOGINS });
+});
+
 test("login replaces the session that the browser had", async () => {
   const { port, gm } = await startWithUsers();
   const { socket, closed } = await openReady(port, { cookie: gm });
@@ -354,21 +381,66 @@ test("an account disabled while its password is being checked cannot sign in", a
   expect(database.prepare("SELECT * FROM logins WHERE user_id = 'gm'").all()).toEqual([]);
 });
 
-test("a hash with old costs is replaced at login", async () => {
+/** Gives the user a hash with half of the costs of today. */
+function setOldHash(database: Database, id: string): string {
+  const key = scryptSync(PASSWORD, "salt of the test", 32, { N: 2 ** 14, r: 8, p: 3, maxmem: 2 ** 26 }); // prettier-ignore
+  const old = `$scrypt$ln=14,r=8,p=3$c2FsdCBvZiB0aGUgdGVzdA$${key.toString("base64url")}`;
+  updateUser(database, id, (user) => ({ ...user, passwordHash: old }));
+  return old;
+}
+
+test("simultaneous logins on a hash with old costs all succeed, and replace it once", async () => {
   const { port, database } = await startWithUsers();
-  const old = "$scrypt$ln=10,r=8,p=1$c2FsdCBvZiB0aGUgdGVzdA$";
-  const { scryptSync } = await import("node:crypto");
-  const key = scryptSync(PASSWORD, "salt of the test", 32, { N: 1024, r: 8, p: 1 });
-  updateUser(database, "gm", (user) => ({
-    ...user,
-    passwordHash: old + key.toString("base64url"),
-  }));
+  setOldHash(database, "gm");
+  vi.mocked(hashPassword).mockClear();
+  const answers = await Promise.all(Array.from({ length: 8 }, () => login(port, "gm")));
+  expect(answers.map(({ status }) => status)).toEqual(Array(8).fill(200));
+  const hash = () => readUser(database, "gm")?.passwordHash;
+  await vi.waitFor(() => expect(hash()).toMatch(/^\$scrypt\$ln=15,/), 10_000);
+  expect(hashPassword).toHaveBeenCalledOnce();
+  for (const { cookie } of answers) expect(await isSignedIn(port, cookie)).toBe(true);
+  expect((await login(port, "gm")).status).toBe(200);
+  expect((await login(port, "gm", "wrong")).status).toBe(401);
+}, 20_000);
+
+test("a login does not fail when there is no place to replace its hash", async () => {
+  const { port, database } = await startWithUsers();
+  const old = setOldHash(database, "gm");
+  vi.mocked(hashPassword).mockRejectedValueOnce(new BusyError());
   const answer = await login(port, "gm");
   expect(answer.status).toBe(200);
-  expect(readUser(database, "gm")?.passwordHash).toMatch(/^\$scrypt\$ln=15,/);
   expect(await isSignedIn(port, answer.cookie)).toBe(true);
-  expect((await login(port, "gm")).status).toBe(200);
-});
+  expect(readUser(database, "gm")?.passwordHash).toBe(old);
+  // The next one tries again.
+  await login(port, "gm");
+  const hash = () => readUser(database, "gm")?.passwordHash;
+  await vi.waitFor(() => expect(hash()).toMatch(/^\$scrypt\$ln=15,/), 10_000);
+}, 20_000);
+
+test.each(["never", "before, by a login"])(
+  "a password changed while the old one is being checked does not let it in, with a hash renewed %s",
+  async (when) => {
+    const { port, database } = await startWithUsers();
+    const old = setOldHash(database, "gm");
+    const setHash = (hash: string) =>
+      void updateUser(database, "gm", (user) => ({ ...user, passwordHash: hash }));
+    if (when !== "never") {
+      await login(port, "gm");
+      await vi.waitFor(() => expect(readUser(database, "gm")?.passwordHash).not.toBe(old), 10_000);
+      setHash(old);
+    }
+    const actual =
+      await vi.importActual<typeof import("../src/passwords.ts")>("../src/passwords.ts");
+    vi.mocked(verifyPassword).mockImplementationOnce(async (...all) => {
+      const isRight = await actual.verifyPassword(...all);
+      expect(isRight).toBe(true);
+      setHash(passwordHash.replace(/.{5}$/, "AAAAA"));
+      return isRight;
+    });
+    expect(await login(port, "gm")).toMatchObject(failure(401, "wrong_credentials"));
+  },
+  20_000,
+);
 
 test("who tries from one address is stopped, and the owner of the name is not", async () => {
   stopClock();
@@ -416,6 +488,37 @@ test("attempts from many addresses are limited by name, except for a browser alr
   const own = await attempt("gm", "4.4.4.5", { password: PASSWORD, cookie: device });
   expect(own.status).toBe(200);
 }, 60_000);
+
+test.each(["their own", "an administrator's"])(
+  "after a new password, by %s hand, a browser known before has no attempts of its own",
+  async (whose) => {
+    stopClock();
+    const { port, admin } = await startWithUsers();
+    const { cookie } = await login(port, "gm");
+    const device = cookie.split("; ").find((part) => part.startsWith("lucerna_device="));
+    // The same browser keeps its cookie.
+    expect((await login(port, "gm", PASSWORD, { cookie: device })).cookie).toContain(device);
+    const changed = await (whose === "their own"
+      ? call(port, "PUT /api/me/password", {
+          cookie,
+          body: { currentPassword: PASSWORD, newPassword: NEW_PASSWORD },
+        })
+      : call(port, "PUT /api/users/gm/password", {
+          cookie: admin,
+          body: { password: NEW_PASSWORD },
+        }));
+    expect([200, 204]).toContain(changed.status);
+
+    const attempt = (own?: string) => login(port, "gm", "wrong", { cookie: own });
+    for (let i = 0; i < 10; i++) expect((await attempt()).status).toBe(401);
+    expect((await attempt(device)).status).toBe(429);
+    if (whose === "their own") {
+      expect(changed.cookie).not.toContain(device);
+      expect((await attempt(changed.cookie)).status).toBe(401);
+    }
+  },
+  30_000,
+);
 
 // Sessions
 

@@ -443,3 +443,89 @@ test("each empty place says what to do next", async () => {
   await user.keyboard("swf{Escape}");
   expect(screen.queryByRole("alert")?.textContent ?? "").toBe("");
 });
+
+test.each([
+  ["Scale and grid", "g"],
+  ["framing", "f"],
+])("while %s has the arrow keys, nothing can be selected or moved", async (_, key) => {
+  const { user, table } = await openTable();
+  const before = table();
+  view.visibleRect = { x: 0, y: 0, width: 1e5, height: 1e5 };
+  await user.keyboard(`l${key}l{ArrowRight}`);
+  expect(screen.getByRole("button", { name: "Select the tokens in view" })).toHaveProperty("disabled", true); // prettier-ignore
+  click("mira-token");
+  click("ogre-token", true);
+  act(() => options?.onContextMenu?.({ tokenId: "ogre-token", position: [0, 0], square: null, source: new MouseEvent("contextmenu") })); // prettier-ignore
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(selectedIds()).toEqual([]);
+  await user.keyboard("{ArrowRight}{Escape}{ArrowDown}");
+  expect(selectedIds()).toEqual([]);
+  expect(table()).toBe(before);
+  await user.keyboard("l");
+  expect(selectedIds()).toHaveLength(5);
+});
+
+test("while a creature is placed, no other can be selected", async () => {
+  const { user, table } = await openTable((data) => {
+    data.tables = data.tables.map((given) => ({
+      ...given,
+      tokens: given.tokens.filter(({ id }) => id !== "shade-token"),
+    }));
+  });
+  const before = table();
+  await user.click(button("Place Shade on the map"));
+  await user.click(button("Mira"));
+  await user.keyboard("l{ArrowRight}");
+  expect(selectedIds()).toEqual([]);
+  await user.keyboard("{Escape}{ArrowRight}");
+  expect(table()).toBe(before);
+});
+
+test("in a group H only hides and U only shows, all with one change for the players", async () => {
+  const { user, hidden, backend } = await openTable();
+  const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
+  const change = vi.fn();
+  players.subscribe(change);
+  await waitFor(() => expect(players.getSnapshot().content).toBeTruthy());
+  change.mockClear();
+  for (const id of ["mira", "ogre", "shade"]) click(`${id}-token`, true);
+  await user.keyboard("h");
+  await waitFor(() => expect(hidden()).toHaveLength(3));
+  expect(change).toHaveBeenCalledOnce();
+  await user.keyboard("h");
+  expect(hidden()).toHaveLength(3);
+  await user.keyboard("u");
+  await waitFor(() => expect(hidden()).toEqual([]));
+  expect(change).toHaveBeenCalledTimes(2);
+});
+
+test("the question about a scene closes when another window deletes it", async () => {
+  const { user, backend, table } = await openTable((data) =>
+    addScene(data, "Crypt", {
+      grid: provisionalGrid(data.tables[0]?.scenes[0]?.image ?? { width: 1, height: 1 }),
+    }),
+  );
+  await user.click(tab("Scenes"));
+  await user.click(button("Show Crypt to the players"));
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  const other = backend.openGmTable("sample");
+  other.subscribe(() => {});
+  await act(() => other.send({ type: "delete_scene", sceneId: "crypt" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByText("The scene Crypt has been deleted.")).toBeTruthy();
+  expect(table().session.sceneId).toBe("sample-scene");
+});
+
+test("a link that another window replaced or revoked is read again with the focus", async () => {
+  const { user, backend } = await openTable();
+  await user.click(tab("Players"));
+  const open = await screen.findByRole("link", { name: "Open the screen" });
+  const answer = await backend.requests.createPlayersLink("sample");
+  const key = answer.ok ? answer.value : "";
+  fireEvent.focus(window);
+  await waitFor(() => expect(open.getAttribute("href")).toContain(key));
+  await backend.requests.revokePlayersLink("sample");
+  act(() => screen.getByLabelText("Language of the players' screen").focus());
+  act(() => open.focus());
+  expect(await screen.findByText(/^There is no link yet/)).toBeTruthy();
+});

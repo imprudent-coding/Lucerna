@@ -86,12 +86,7 @@ export function Appearances({ owner }: { owner: Owner }) {
             <li key={id}>
               <Thumbnail imageId={imageId} name={entity.name} kind={looksOf(owner)} />
               <div className="appearances-fields">
-                <NameField
-                  // A name that changed elsewhere takes the place of what was typed.
-                  key={name}
-                  name={name}
-                  onSave={(next) => void edit(id, { name: next })}
-                />
+                <NameField name={name} onSave={(next) => void edit(id, { name: next })} />
                 <SizeSelect
                   label={t("gm.creatures.size")}
                   value={size ?? null}
@@ -158,6 +153,12 @@ export function Appearances({ owner }: { owner: Owner }) {
 function NameField({ name, onSave }: { name: string; onSave: (name: string) => void }) {
   const { t } = useTranslation();
   const [typed, setTyped] = useState(name);
+  const [saved, setSaved] = useState(name);
+  // A name that changed elsewhere takes the place of what was typed. A key would lose the focus.
+  if (name !== saved) {
+    setSaved(name);
+    setTyped(name);
+  }
   const save = () => {
     const next = typed.trim();
     if (next === "") setTyped(name);

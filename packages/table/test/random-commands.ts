@@ -61,6 +61,9 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
   const openings = state.scenes.find(({ id }) => id === sceneId)?.openings ?? [];
   const openingId = idOf(openings);
   const creatureIds = [creatureId];
+  // Those that can be placed on the scene.
+  const here = new Set(state.tokens.filter((token) => token.sceneId === sceneId).map((token) => token.creatureId)); // prettier-ignore
+  const absent = state.creatures.filter(({ id }) => !here.has(id));
 
   const fields: Record<CommandType, () => object> = {
     create_scene: () => ({ name: secret(), imageId: image(), grid: grid() }),
@@ -90,7 +93,7 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     place_tokens: () => ({
       sceneId,
       tokens: Array.from({ length: integer(1, 3) }, () => ({
-        creatureId: idOf(state.creatures),
+        creatureId: idOf(chance(0.9) && absent.length > 0 ? absent : state.creatures),
         position: point(),
         size: size(),
         hidden: chance(0.5),
@@ -111,6 +114,10 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     show_scene: () => ({ sceneId }),
     move_token: () => ({ tokenId, position: point() }),
     set_token_hidden: () => ({ tokenId, hidden: chance(0.5) }),
+    set_tokens_hidden: () => ({
+      tokenIds: state.tokens.filter(() => chance(0.3)).map(({ id }) => id),
+      hidden: chance(0.5),
+    }),
     set_door_state: () => ({ sceneId, openingId, state: pick(["open", "closed", "ajar"], "") }),
     set_ambient_light: () => ({ sceneId, ambientLight: pick(["day", "night"], "") }),
     set_vision_mode: () => ({ visionMode: pick(["party", "frozen"], "") }),

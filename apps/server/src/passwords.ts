@@ -50,6 +50,9 @@ function derive(password: string, salt: Buffer, { ln, r, p }: Cost): Promise<Buf
   );
 }
 
+/** The time it takes is in proportion to this. */
+const workOf = ({ ln, r, p }: Cost) => 2 ** ln * r * p;
+
 const write = ({ ln, r, p }: Cost, salt: Buffer, key: Buffer) =>
   `$scrypt$ln=${ln},r=${r},p=${p}$${salt.toString("base64url")}$${key.toString("base64url")}`;
 
@@ -72,14 +75,22 @@ export async function hashPassword(password: string, queue: Queue): Promise<stri
 /** No password has this one. */
 const NOBODY = { cost: COST, salt: randomBytes(SALT_BYTES), key: randomBytes(KEY_BYTES) };
 
-/** Without a hash, or with one that it cannot read, it takes the same time and answers no. */
+/**
+ * Without a hash, or with one that it cannot read, it takes the same time and answers no. With one of
+ * lower costs it does the rest of the work too, or a quick answer would tell that the name exists.
+ */
 export async function verifyPassword(
   password: string,
   hash: string | undefined,
   queue: Queue,
 ): Promise<boolean> {
   const { cost, salt, key } = (hash !== undefined && read(hash)) || NOBODY;
-  const derived = await inTurn(queue, () => derive(password, salt, cost));
+  const derived = await inTurn(queue, async () => {
+    const key = await derive(password, salt, cost);
+    const p = Math.round(workOf(COST) / workOf({ ...cost, p: 1 })) - cost.p;
+    if (p > 0) await derive(password, salt, { ...cost, p });
+    return key;
+  });
   return key.length === derived.length && timingSafeEqual(derived, key);
 }
 

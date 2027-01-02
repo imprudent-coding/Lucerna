@@ -33,6 +33,7 @@ export function Toolbar() {
                 label={tool.name(t)}
                 shortcut={tool.keys?.[0]}
                 icon={tool.icon}
+                disabled={tool.selects && !gm.canSelect}
                 onClick={() => tool.run(gm)}
               />
             ),

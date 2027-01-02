@@ -1,4 +1,3 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import { LOGIN_DURATION_MS } from "../storage/index.ts";
 
@@ -33,26 +32,14 @@ export const sessionCookie = (token: string, secure: boolean) =>
 export const noSessionCookie = (secure: boolean) => writeCookie(SESSION, "", 0, secure);
 
 /**
- * Tells that someone already signed in with this account from this browser. It opens nothing: it only
+ * Tells that someone already signed in with an account from this browser. It opens nothing: it only
  * keeps the attempts of others from stopping them.
  */
-export function deviceCookie(userId: string, key: Buffer, secure: boolean): string {
-  const id = randomBytes(16).toString("base64url");
-  return writeCookie(DEVICE, `${id}.${sign(id, userId, key)}`, DEVICE_DURATION_MS, secure);
-}
+export const deviceCookie = (token: string, secure: boolean) =>
+  writeCookie(DEVICE, token, DEVICE_DURATION_MS, secure);
 
-/** The id of the browser, if the cookie is for this user. */
-export function readDevice(
-  request: IncomingMessage,
-  userId: string,
-  key: Buffer,
-  secure: boolean,
-): string | undefined {
-  const [id = "", signature = ""] = (readCookie(request, DEVICE, secure) ?? "").split(".");
-  const given = Buffer.from(signature);
-  const expected = Buffer.from(sign(id, userId, key));
-  return given.length === expected.length && timingSafeEqual(given, expected) ? id : undefined;
-}
+export const readDeviceToken = (request: IncomingMessage, secure: boolean) =>
+  readCookie(request, DEVICE, secure);
 
 /**
  * Opens the images of one players' screen, whose address is the only place where the browser sends it. So it
@@ -66,6 +53,3 @@ export const readPlayersCookie = (request: IncomingMessage, secure: boolean) =>
   readNamed(request, playersName(secure));
 
 const playersName = (secure: boolean) => (secure ? `__Secure-${PLAYERS}` : PLAYERS);
-
-const sign = (id: string, userId: string, key: Buffer) =>
-  createHmac("sha256", key).update(`${id}.${userId}`).digest("base64url");

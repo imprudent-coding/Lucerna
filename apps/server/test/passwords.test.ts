@@ -32,7 +32,7 @@ test("a hash with other costs still works, and is known to be old", async () => 
 });
 
 test("without a hash, or with a damaged one, it answers no after the same work", async () => {
-  const hash = await hashPassword(PASSWORD, "known");
+  const hash = `$scrypt$ln=15,r=8,p=3$${"A".repeat(22)}$${"A".repeat(43)}`;
   // Not the time, which depends on what else the computer is doing.
   const workFor = async (stored: string | undefined) => {
     vi.mocked(scrypt).mockClear();
@@ -48,6 +48,22 @@ test("without a hash, or with a damaged one, it answers no after the same work",
   expect(usual).toHaveLength(1);
   expect(usual[0]?.options).toMatchObject({ N: 2 ** 15, r: 8, p: 3 });
   for (const stored of [undefined, "", "hash"]) expect(await workFor(stored)).toEqual(usual);
+});
+
+test("a hash of lower costs takes the same work as the others", async () => {
+  const workFor = async (hash: string | undefined) => {
+    vi.mocked(scrypt).mockClear();
+    await verifyPassword("another one", hash, "known");
+    return vi
+      .mocked(scrypt)
+      .mock.calls.map(([, , , { N = 0, r = 0, p = 0 }]) => N * r * p)
+      .reduce((sum, work) => sum + work, 0);
+  };
+  const usual = await workFor(undefined);
+  const rest = `$${"A".repeat(22)}$${"A".repeat(43)}`;
+  for (const costs of ["ln=14,r=8,p=3", "ln=15,r=8,p=1", "ln=10,r=8,p=1"]) {
+    expect(await workFor(`$scrypt$${costs}${rest}`), costs).toBe(usual);
+  }
 });
 
 test("many at once wait in turn without stopping the server, and too many are refused", async () => {

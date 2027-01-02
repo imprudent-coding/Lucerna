@@ -11,6 +11,7 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { SECRET } from "../../../packages/table/test/fixtures.ts";
 import { makeRandom, randomFields } from "../../../packages/table/test/random-commands.ts";
 import { openDatabase } from "../src/database.ts";
+import { log } from "../src/log.ts";
 import {
   createCampaign,
   createLogin,
@@ -18,7 +19,7 @@ import {
   loadTableState,
   saveChanges,
 } from "../src/storage/index.ts";
-import { openReady } from "./helpers.ts";
+import { get, openReady } from "./helpers.ts";
 import { campaign, dump, session } from "./storage-fixtures.ts";
 import { openGm, openPlayers, startWithTables } from "./table-fixtures.ts";
 
@@ -198,6 +199,23 @@ test("20 quick moves while another window edits leave both as the database", asy
   for (const { revision, state } of [first, second]) expect({ revision, state }).toEqual(stored);
 });
 
+test("two windows that place the same creature at once make one token", async () => {
+  const { port, database, cookie, ada } = await startWithTables();
+  const windows = [await openGm(port, cookie), await openGm(port, cookie)];
+  const place = (creatureId: string) => ({ creatureId, position: [9, 9], size: 1, hidden: true });
+  const answers = await Promise.all([
+    windows[0]?.run("place_tokens", { sceneId: "s2", tokens: [place("guard")] }),
+    windows[1]?.run("place_tokens", { sceneId: "s2", tokens: [place("boss"), place("guard")] }),
+  ]);
+  expect(answers.filter((answer) => answer?.type === "accepted")).toHaveLength(1);
+  expect(answers.find((answer) => answer?.type !== "accepted")).toMatchObject(
+    rejected("already_placed", { creatureId: "guard" }),
+  );
+  const { tokens } = loadTableState(database, ada).state;
+  const guards = tokens.filter((token) => token.sceneId === "s2" && token.creatureId === "guard");
+  expect(guards).toHaveLength(1);
+});
+
 test("a window that asks for the state receives it, and only that one", async () => {
   const { port, cookie } = await startWithTables();
   const [first, second] = [await openGm(port, cookie), await openGm(port, cookie)];
@@ -216,8 +234,11 @@ test("the largest commands fit in a message", async () => {
   const long = "龍".repeat(20_000);
   const notes = { creatureId: "hero", changes: { gmNotes: long } };
   expect(await gm.run("edit_creature", notes)).toMatchObject({ type: "accepted" });
-  const tokens = Array.from({ length: 500 }, () => ({
-    creatureId: "hero",
+  for (let group = 0; group < 5; group++) {
+    await gm.run("create_monsters_from_template", { templateId: "mt1", count: 100 });
+  }
+  const tokens = gm.state.creatures.slice(-500).map(({ id }) => ({
+    creatureId: id,
     position: [123.45678901234567, 234.56789012345678],
     size: 1.3333333333333333,
     hidden: false,
@@ -226,6 +247,8 @@ test("the largest commands fit in a message", async () => {
   expect(placed).toMatchObject({ type: "accepted" });
   const moves = gm.state.tokens.slice(-500).map(({ id }) => ({ tokenId: id, position: [1.2345678901234567, 2.345678901234567] })); // prettier-ignore
   expect(await gm.run("move_tokens", { moves })).toMatchObject({ type: "accepted" });
+  const tokenIds = moves.map(({ tokenId }) => tokenId);
+  expect(await gm.run("set_tokens_hidden", { tokenIds, hidden: true })).toMatchObject({ type: "accepted" }); // prettier-ignore
 });
 
 // Failures
@@ -253,17 +276,43 @@ test("when saving fails nothing changes, and the next command works", async () =
   expect(players.views()).toHaveLength(2);
 });
 
-test("a database locked by another program refuses the command", async () => {
+test("commands wait for a locked database while the server answers the others", async () => {
   const { port, database, cookie } = await startWithTables();
+  const [gm, other] = [await openGm(port, cookie), await openGm(port, cookie)];
+  database.exec("BEGIN IMMEDIATE");
+  const answered = vi.fn();
+  const moves = [1, 2, 3, 4].map((x) => {
+    const move = gm.run("move_token", { tokenId: "t-hero", position: [x, 7] });
+    void move.then(answered);
+    return move;
+  });
+  for (let i = 0; i < 20; i++) {
+    expect((await get(port, "/health")).status).toBe(200);
+    await other.settle();
+  }
+  expect(answered).not.toHaveBeenCalled();
+  database.exec("ROLLBACK");
+  for (const answer of await Promise.all(moves)) expect(answer.type).toBe("accepted");
+  await other.settle();
+  expect(other.state.tokens[0]?.position).toEqual([4, 7]);
+  expect(other.revision).toBe(gm.revision);
+});
+
+test("a database locked for too long refuses the commands, all together", async () => {
+  const { port, database, cookie } = await startWithTables({ limits: { busyTimeoutMs: 300 } });
   const gm = await openGm(port, cookie);
-  captureErrors();
+  const errors = captureErrors();
   database.exec("BEGIN IMMEDIATE");
   const move = { tokenId: "t-hero", position: [7, 7] };
-  const answer = gm.run("move_token", move);
-  expect(await answer).toMatchObject(rejected("internal_error"));
+  const answers = await Promise.all([1, 2, 3, 4].map(() => gm.run("move_token", move)));
+  for (const answer of answers) expect(answer).toMatchObject(rejected("internal_error"));
+  expect(errors).toHaveLength(4);
+  // Each one waits again, if it does not come right behind the others.
+  const late = gm.run("move_token", move);
+  await new Promise((resolve) => setTimeout(resolve, 50));
   database.exec("ROLLBACK");
-  expect(await gm.run("move_token", move)).toMatchObject({ type: "accepted" });
-}, 15_000);
+  expect(await late).toMatchObject({ type: "accepted" });
+});
 
 test("changes saved by another program are never overwritten, and reach every window", async () => {
   const { port, database, cookie, ada } = await startWithTables();
@@ -405,6 +454,7 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   show_scene: [bobScene, missing("scene", "bob-s1")],
   move_token: [{ tokenId: "bob-t-hero", position: [1, 1] }, missing("token", "bob-t-hero")],
   set_token_hidden: [{ tokenId: "bob-t-hero", hidden: true }, missing("token", "bob-t-hero")],
+  set_tokens_hidden: [{ tokenIds: ["t-hero", "bob-t-hero"], hidden: true }, missing("token", "bob-t-hero")], // prettier-ignore
   set_door_state: [{ ...bobScene, openingId: "door", state: "open" }, missing("scene", "bob-s1")],
   reveal_secret_door: [{ ...bobScene, openingId: "door" }, missing("scene", "bob-s1")],
   set_ambient_light: [{ ...bobScene, ambientLight: "day" }, missing("scene", "bob-s1")],
@@ -487,12 +537,16 @@ test("what the players do not see sends them nothing, and the rest one view", as
     ["duplicate_creature", { creatureId: "boss" }],
     ["create_monsters_from_template", { templateId: "mt1", count: 3 }],
     ["delete_monster_template", { templateId: "mt1" }],
+    ["remove_token", { tokenId: "t-boss" }],
     ["place_tokens", { sceneId: "s1", tokens: [{ creatureId: "boss", position: [1, 1], size: 1, hidden: true }] }], // prettier-ignore
     ["delete_scene", { sceneId: "s3" }],
   ];
   for (const [type, fields] of hidden) expect(await isSent(type, fields), type).toBe(0);
   const copy = gm.state.creatures.find(({ name }) => name === "Other 2");
   expect(await isSent("delete_creature", { creatureId: copy?.id })).toBe(0);
+  const together = { tokenIds: ["t-hero", "t-guard"] };
+  expect(await isSent("set_tokens_hidden", { ...together, hidden: true })).toBe(1);
+  expect(await isSent("set_tokens_hidden", { ...together, hidden: false })).toBe(1);
   // It was its turn, which goes to someone that the players see.
   expect(await isSent("delete_creature", { creatureId: "boss" })).toBe(1);
   expect(await isSent("move_token", { tokenId: "t-hero", position: [9, 9] })).toBe(1);
@@ -574,9 +628,11 @@ test("who sends too many commands is slowed down, and all are done in order", as
   const moves = Array.from({ length: 70 }, (_, index) =>
     first.run("move_token", { tokenId: "t-hero", position: [index, 0] }),
   );
+  let done = 0;
+  for (const move of moves) void move.then(() => done++);
   // The others do not wait.
   await second.settle();
-  expect(performance.now() - start).toBeLessThan(300);
+  expect(done).toBeLessThan(70);
   const answers = await Promise.all(moves);
   expect(performance.now() - start).toBeGreaterThan(450);
   expect(answers.every(({ type }) => type === "accepted")).toBe(true);
@@ -588,13 +644,17 @@ test("a screen that does not read is dropped, and the others go on", async () =>
   const { port, cookie } = await startWithTables({ limits });
   const slow = await openGm(port, cookie);
   const gm = await openGm(port, cookie);
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
   slow.socket.pause();
-  // Enough to fill what the operating system keeps for the connection.
-  for (let index = 0; index < 1_000; index++) {
-    const gmNotes = `${index}`.padEnd(20_000, "x");
+  // Until it fills what the operating system keeps for the connection, which can be many megabytes. Each
+  // of these characters takes three bytes.
+  for (let index = 0; index < 1_000 && warn.mock.calls.length === 0; index++) {
+    const gmNotes = `${index}`.padEnd(20_000, "\u20ac");
     const answer = await gm.run("edit_creature", { creatureId: "hero", changes: { gmNotes } });
     expect(answer.type).toBe("accepted");
   }
+  expect(warn).toHaveBeenCalledExactlyOnceWith("Socket closed: it does not read what it receives");
   slow.socket.resume();
   expect(await slow.closed).toBe(1006);
   await gm.settle();

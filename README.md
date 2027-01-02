@@ -36,6 +36,9 @@ Then open http://localhost:3000. Only the computer that runs it can connect.
   administrator. Once an administrator exists the code does nothing, and you can remove it. The
   administrator creates the accounts of the others.
 - **Data** is in a Docker volume, mounted at `/data` in the container.
+- **An administrator who forgot the password**, or was disabled, gets a new one while Lucerna is running. This asks
+  for it, or reads it from the standard input with `exec -T`, and ends the old sessions:
+  `docker compose exec lucerna node apps/server/dist/main.js reset-password "Name"`
 - **Stop** with `docker compose down`. The data stays. Adding `--volumes` deletes it.
 - **Change the port** by putting `LUCERNA_PORT=8080` in a file named `.env`, then start again.
   [.env.example](.env.example) lists the settings, including how to open Lucerna to your network.

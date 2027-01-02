@@ -262,6 +262,7 @@ test("the appearances can be named, chosen, sized and removed, and players get o
   await user.clear(names[1] as HTMLElement);
   await user.type(names[1] as HTMLElement, "Snow{Enter}");
   await waitFor(() => expect(creature("Aster").appearances[1]?.name).toBe("Snow"));
+  expect(document.activeElement).toBe(names[1]);
   await user.selectOptions(dialog().getAllByLabelText("Size")[1] as HTMLElement, "Large (2 × 2)");
   await waitFor(() => expect(creature("Aster").appearances[1]?.size).toBe(2));
   await user.click(dialog().getAllByRole("radio", { name: "In use now" })[1] as HTMLElement);
@@ -408,6 +409,50 @@ test("a token is removed with Delete and put back as it was", async () => {
   expect(seen()).not.toContain("Shade");
   expect(screen.queryByRole("button", { name: "Put back" })).toBeNull();
 });
+
+test("a token cannot be put back after its creature was placed again", async () => {
+  const { user, tokenOf, table } = await openTable();
+  await user.click(button("Shade"));
+  await user.keyboard("{Delete}");
+  await waitFor(() => expect(tokenOf("Shade")).toBeUndefined());
+  expect(button("Put back")).toBeTruthy();
+  await user.click(button("Place Shade on the map"));
+  await click(null, [700, 700]);
+  await waitFor(() => expect(tokenOf("Shade")).toBeDefined());
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Put back" })).toBeNull());
+  const id = tokenOf("Shade")?.creatureId;
+  expect(table().tokens.filter(({ creatureId }) => creatureId === id)).toHaveLength(1);
+});
+
+test("a token put back has the size that its creature has now", async () => {
+  const { user, tokenOf, creature } = await openTable();
+  await user.click(button("Shade"));
+  await user.keyboard("{Delete}");
+  await waitFor(() => expect(tokenOf("Shade")).toBeUndefined());
+  await user.click(button("Actions for Shade"));
+  await user.click(screen.getByRole("menuitem", { name: "Edit…" }));
+  await user.selectOptions(dialog().getByLabelText("Size"), "Huge (3 × 3)");
+  await user.click(dialog().getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(creature("Shade").size).toBe(3));
+  await user.click(button("Put back"));
+  await waitFor(() => expect(tokenOf("Shade")?.size).toBe(3));
+});
+
+test("more creatures than one command can place are offered in groups", async () => {
+  const { user } = await openTable({
+    change: (data) => {
+      const [table] = data.tables;
+      const model = table?.creatures.find(({ kind }) => kind === "monster");
+      if (!table || !model) return;
+      const many = Array.from({ length: 602 }, (_, i) => ({ ...model, id: `m${i}`, name: `Rat ${i}` })); // prettier-ignore
+      table.creatures = [...table.creatures, ...many];
+    },
+  });
+  await user.click(button("Place the first 500 of 602 on the map"));
+  expect(screen.getByText("Placing 500 creatures.")).toBeTruthy();
+  await click(null, [700, 700]);
+  expect(await screen.findByRole("button", { name: "Place all 102 on the map" })).toBeTruthy();
+}, 30_000);
 
 test("the menu of a token shows the appearances, and a key goes to the next", async () => {
   const { user, creature, seen } = await openTable({

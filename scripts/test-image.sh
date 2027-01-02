@@ -78,10 +78,8 @@ expect "volume of /data" "${project}_data" \
 
 address=$(compose port lucerna 3000)
 [[ $address == 127.0.0.1:* ]] || fail "published on $address, not only on this computer"
-for path in / /demo; do
-  expect "GET $path" 200 \
-    "$(curl --noproxy 127.0.0.1 -s -o /dev/null -w '%{http_code}' "http://$address$path")"
-done
+expect "GET /" 200 \
+  "$(curl --noproxy 127.0.0.1 -s -o /dev/null -w '%{http_code}' "http://$address/")"
 
 expect "user and group of the process" "1000 1000" \
   "$(in_container node -p 'const s = fs.readFileSync("/proc/1/status", "utf8"); `${/^Uid:\s+(\d+)/m.exec(s)[1]} ${/^Gid:\s+(\d+)/m.exec(s)[1]}`')"
@@ -92,6 +90,9 @@ expect "writing outside the volume" EROFS \
 in_container sh -c 'echo probe > /data/probe && rm /data/probe' || fail "/data is not writable"
 ok "/data is writable"
 
+# From the only place that has it, because the image has no sources.
+protocol=$(sed -n 's/^export const PROTOCOL_VERSION = \([0-9]*\);$/\1/p' packages/schema/src/handshake.ts)
+[ -n "$protocol" ] || fail "the version of the protocol was not found"
 expect "answer to the hello, after creating the administrator" welcome "$(in_container node -e '
   const headers = { Origin: "http://127.0.0.1:3000" };
   setTimeout(() => { console.log("no answer"); process.exit(); }, 10000);
@@ -102,10 +103,15 @@ expect "answer to the hello, after creating the administrator" welcome "$(in_con
     const Cookie = answer.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
     const socket = new WebSocket("ws://127.0.0.1:3000/ws", { headers: { ...headers, Cookie } });
     socket.onerror = () => { console.log("connection refused"); process.exit(); };
-    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: 2 }));
+    socket.onopen = () => socket.send(JSON.stringify({ type: "hello", protocolVersion: Number(process.argv[1]) }));
     socket.onmessage = ({ data }) => { console.log(JSON.parse(data).type); process.exit(); };
   });
-')"
+' "$protocol")"
+
+# Beside the server, with the password from the standard input. The rest of the test signs in with it.
+echo "another for this test" | in_container node apps/server/dist/main.js reset-password Test ||
+  fail "the password of the administrator was not replaced"
+ok "the administrator has a new password"
 
 # A map goes through the image library and comes back from the volume.
 expect "format and size of an uploaded map" "201 200 image/jpeg 33x20 ffd8ff" "$(in_container node -e '
@@ -126,7 +132,7 @@ expect "format and size of an uploaded map" "201 200 image/jpeg 33x20 ffd8ff" "$
   const headers = { Origin: "http://127.0.0.1:3000" };
   const send = (path, body) => fetch(address + path, { method: "POST", headers, body });
   (async () => {
-    const login = await send("/login", JSON.stringify({ name: "Test", password: "only for this test" }));
+    const login = await send("/login", JSON.stringify({ name: "Test", password: "another for this test" }));
     headers.Cookie = login.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
     const { campaign } = await (await send("/campaigns", JSON.stringify({ name: "Test" }))).json();
     const images = `/campaigns/${campaign.id}/images`;
