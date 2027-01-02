@@ -8,6 +8,7 @@
     "dev": "node --watch --import \"data:text/javascript,try{process.loadEnvFile('../../.env')}catch(e){if(e.code!=='ENOENT')throw(e)}\" src/main.ts",
     "typecheck": "tsc -p . && tsc -p scripts && tsc -p test",
     "bench": "node scripts/bench-storage.ts",
+    "bench:vision": "node scripts/bench-vision.ts",
     "build": "vite build",
     "start": "node --env-file-if-exists=../../.env dist/main.js",
     "reset-password": "node --env-file-if-exists=../../.env dist/main.js reset-password"

@@ -49,3 +49,5 @@ One note for each relevant choice: context, decision, consequences.
   durations, undo in play, fog, and what each mode sends to the players.
 - [0028: Measuring](0028-measuring.md): how squares are counted from wide tokens, on the diagonal and over
   several legs.
+- [0030: Vision of the players](0030-vision-of-the-players.md): when a token is in sight, the places explored, the
+  frozen screen and the fog on another image.
