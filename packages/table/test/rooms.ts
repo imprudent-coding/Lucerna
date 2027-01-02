@@ -15,13 +15,21 @@ export const at = (column: number, row: number): [number, number] => [
 export const PLACES = { ann: at(1, 2), bob: at(6, 2), orc: at(5, 4), rat: at(7, 0) };
 type Name = keyof typeof PLACES;
 
+interface Options {
+  opening?: object;
+  names?: readonly Name[];
+  ambientLight?: string;
+  visionMode?: string;
+  lights?: object[];
+}
+
 export function roomsState({
   opening = { type: "door", state: "closed" },
-  names = ["ann", "bob", "orc", "rat"] as readonly Name[],
+  names = ["ann", "bob", "orc", "rat"],
   ambientLight = "day",
   visionMode = "party",
-  lights = [] as object[],
-} = {}): TableState {
+  lights = [],
+}: Options = {}): TableState {
   const creature = (id: string) => ({
     ...{ id, campaignId: "c1", name: `The ${id}`, gmNotes: "SECRET", armorClass: 12, speed: 6 },
     kind: id === "ann" || id === "bob" ? "character" : "monster",
@@ -72,7 +80,7 @@ type Table = Extract<PlayersView, { stage: "table" }>;
 
 /** A game in the rooms, with what the players see of it. */
 export class Rooms extends Game {
-  constructor(options?: Parameters<typeof roomsState>[0]) {
+  constructor(options?: Options) {
     super(roomsState(options));
     // What the first command of any kind would save.
     this.run("set_players_screen_language", { language: "it" });

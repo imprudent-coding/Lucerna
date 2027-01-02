@@ -329,12 +329,17 @@ test("correcting the scale changes only the grid, for the players too", async ()
     ...before,
     scene: { ...scene, grid },
     scenes: [{ ...scene, grid }],
+    // Any first command saves what the characters have in sight. The players had it already.
+    exploration: expect.objectContaining({ sceneId: scene?.id }) as object,
+    explorations: [table().exploration],
   });
   expect(scene?.walls.length).toBeGreaterThan(10);
   expect(before.tokens.length).toBeGreaterThan(3);
   const now = players.getSnapshot().content;
   if (seen?.stage !== "table" || now?.stage !== "table") throw new Error("There is no table");
-  expect(now).toEqual({ ...seen, scene: { ...seen.scene, grid } });
+  // The lights are measured in squares, so they can reach farther.
+  const exploration = now.scene?.exploration;
+  expect(now).toEqual({ ...seen, scene: { ...seen.scene, grid, exploration } });
   // And on the map.
   const shown = view.update.mock.lastCall?.[0];
   expect(shown?.grid).toMatchObject(grid);

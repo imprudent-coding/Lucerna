@@ -285,7 +285,10 @@ test("the appearances can be named, chosen, sized and removed, and players get o
 });
 
 test("a template makes numbered monsters that go together on the map, hidden", async () => {
-  const { user, table, creature, tokenOf, seen } = await openTable();
+  // Without fog, as none of the characters looks there.
+  const { user, table, creature, tokenOf, seen } = await openTable({
+    change: ({ tables }) => tables.forEach(({ session }) => (session.visionMode = "everything")),
+  });
   await user.click(button("New template"));
   await user.type(dialog().getByLabelText("Name"), "Wolf");
   await choosePictures(user, picture("grey.png"), picture("white.png"));

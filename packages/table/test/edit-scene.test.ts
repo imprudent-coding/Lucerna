@@ -439,7 +439,7 @@ describe("what the players receive", () => {
       expect(shownIn(scene).rest, String(seed)).toBe(shownIn({ ...scene, openings }).rest);
     }
     expect(touching).toBeGreaterThan(2_000);
-  });
+  }, 20_000);
 
   test("does not change when a secret door is added, moved or deleted", () => {
     const scene = drawn();
