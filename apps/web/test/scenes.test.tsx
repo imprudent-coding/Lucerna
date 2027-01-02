@@ -556,6 +556,23 @@ test("a number that cannot be used is an error, and is not applied", async () =>
   await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(100));
 });
 
+test("an image of one pixel has one square, and every limit makes sense", async () => {
+  const { user, table } = await openTable(withoutScenes, { size: { width: 1, height: 1 } });
+  dropFiles(pngFile("dot.png"));
+  await findScale();
+  await giveAnswer(null);
+  expect(document.querySelector(".field-error")).toBe(null);
+  await write(user, "Squares across", "2");
+  expect(screen.getByText("Write a whole number from 1 to 1.")).toBeTruthy();
+  await write(user, "Squares across", "1");
+  await user.click(button("Put a rectangle on the map"));
+  expect(document.querySelector(".field-error")).toBe(null);
+  await user.click(screen.getByLabelText("The width of the map in squares"));
+  expect(document.querySelector(".field-error")).toBe(null);
+  await user.click(button("Use this grid"));
+  await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(8));
+});
+
 test("Enter and Escape work in the fields, and a comma is for the decimals", async () => {
   const { user, table } = await openTable(withoutScenes);
   dropFiles(pngFile("mill.png"));

@@ -132,6 +132,8 @@ export class SceneEdits {
       this.#tell("too_large");
       return false;
     }
+    // It was deleted in another window, which is already announced.
+    if (!this.#hasScene(scene.id)) return false;
     const key = keyOf(scene);
     const entry: Pending = { key, sceneId: scene.id, direction, step, edit, isLost: false };
     const { pending, histories } = this.#snapshot;
@@ -147,9 +149,14 @@ export class SceneEdits {
         done: done.filter((other) => other !== step),
         undone: undone.filter((other) => other !== step),
       }));
-      this.#tell(result.error);
+      if (!isMissing(result.error, scene.id)) this.#tell(result.error);
     });
     return true;
+  }
+
+  #hasScene(sceneId: string): boolean {
+    const { content } = this.#table.getSnapshot();
+    return !content || content.scenes.some(({ id }) => id === sceneId);
   }
 
   #waitForState(): void {
@@ -204,6 +211,10 @@ export class SceneEdits {
     for (const listener of [...this.#listeners]) listener();
   }
 }
+
+/** The scene was deleted meanwhile. */
+const isMissing = ({ code, params }: BackendError, sceneId: string): boolean =>
+  code === "not_found" && "of" in params && params.of === "scene" && params.id === sceneId;
 
 /** The history without what was not done after all. */
 function goBack({ done, undone }: History, { direction, step }: Pending): History {

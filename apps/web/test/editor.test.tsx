@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { Point, Scene } from "@lucerna/schema";
 import { makeStep, moveCorner } from "@lucerna/table";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { I18nextProvider } from "react-i18next";
@@ -161,6 +161,38 @@ test("what the pen has drawn is saved also when the GM goes back to play", async
   await user.keyboard("v");
   await expectWalls([[[70, 70], [140, 70]]]); // prettier-ignore
   expect(screen.queryByText(/^Editing the map/)).toBe(null);
+});
+
+test("select all never selects the text of the page, except in a field", async () => {
+  const { user } = await openEditor();
+  const isLeft = (target: Element = document.body) => fireEvent.keyDown(target, { key: "a", ctrlKey: true }); // prettier-ignore
+  for (const tool of ["2", "3", "1", "6"]) {
+    await user.keyboard(tool);
+    expect(isLeft(), tool).toBe(false);
+  }
+  await user.keyboard("v");
+  expect(isLeft()).toBe(false);
+  expect(isLeft(screen.getByRole("button", { name: "Side panel" }))).toBe(false);
+  const field = document.createElement("input");
+  document.body.append(field);
+  expect(isLeft(field)).toBe(true);
+  field.type = "radio";
+  expect(isLeft(field)).toBe(false);
+  field.remove();
+});
+
+test("a wall left open on a scene deleted in another window gives no error", async () => {
+  const { user, data, backend } = await openEditor();
+  await user.keyboard("2");
+  click([70, 70]);
+  clickLater([350, 70]);
+  const other = backend.openGmTable("sample");
+  other.subscribe(() => {});
+  await act(() =>
+    other.send({ type: "delete_scene", sceneId: data.tables[0]?.scenes[0]?.id ?? "" }),
+  );
+  expect(await screen.findByText(/^The scene .* has been deleted\.$/)).toBeTruthy();
+  expect(screen.queryByText(/Not found/)).toBe(null);
 });
 
 test("two rooms share a wall, and moving their corner moves the walls joined there", async () => {
