@@ -35,8 +35,9 @@ would be no free place between two points. A grid that nobody has set attracts n
 
 **Openings.** When an edit takes doors or windows away with their wall, a notification says how many.
 
-**Pen.** A click ends the wall only if the pointer itself is on the last corner, or where that was clicked, within 5 pixels.
-The corners of the drawing do not attract, so an outline can have corners close to each other. One edit for the whole wall. Escape leaves the segment that follows the pointer and keeps the corners already put,
+**Pen.** A click ends the wall only where the last click was, as in a double click: within 6 pixels of the page, or 12 for
+a finger. The corner as drawn does not count, as snapping can take it near the next click. The first corner closes the shape
+where it is drawn too. The corners of the drawing do not attract, so an outline can have them close to each other. One edit for the whole wall. Escape leaves the segment that follows the pointer and keeps the corners already put,
 as losing 60 of them would be worse than one undo. So does changing tool.
 
 **In play** the walls stay visible to the GM, thin and under the tokens.

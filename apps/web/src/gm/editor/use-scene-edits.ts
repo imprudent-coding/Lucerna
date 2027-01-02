@@ -52,7 +52,12 @@ export function useSceneEdits(table: GmTable, state: TableState, saved: Scene | 
         return result;
       },
       problems,
-      undo: () => scene !== undefined && edits.undo(scene),
+      undo: () => {
+        const isSent = scene !== undefined && edits.undo(scene);
+        // It says that undo puts them back.
+        if (isSent) notify.withdraw(REMOVED);
+        return isSent;
+      },
       redo: () => scene !== undefined && edits.redo(scene),
       canUndo,
       canRedo,
