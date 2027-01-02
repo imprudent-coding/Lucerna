@@ -49,7 +49,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-async function open({ isCombat = true, language = "en" as Language } = {}) {
+async function open({
+  isCombat = true,
+  language = "en",
+}: { isCombat?: boolean; language?: Language } = {}) {
   const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
   const [table] = data.tables;
   if (!table) throw new Error("There is no table");
