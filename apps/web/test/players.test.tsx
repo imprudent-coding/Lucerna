@@ -347,3 +347,16 @@ test.each([1, 2, 3, 4])(
   },
   30_000,
 );
+
+test("the players' map has no light and nothing of the scene that it comes from", async () => {
+  await open(
+    makeBackend((state) => {
+      for (const scene of state.scenes) scene.ambientLight = "night";
+      if (state.scene) state.scene.ambientLight = "night";
+    }),
+  );
+  expect(models.length).toBeGreaterThan(0);
+  for (const model of models) {
+    expect(Object.keys(model).sort()).toEqual(["framing", "grid", "image", "tokens"]);
+  }
+});

@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TableSnapshot } from "../backend/backend.ts";
-import {
-  createMapView,
-  type MapModel,
-  type MapView,
-  type MapViewOptions,
-} from "../rendering/map-view.ts";
+import { createMapView, type MapView, type MapViewOptions } from "../rendering/map-view.ts";
+import { useIsLightShown } from "./light-switch.ts";
+import type { SceneModel } from "./map-model.ts";
 import "./map.css";
+import { SceneLight } from "./scene-light.ts";
 import { useSpacePan } from "./use-space-pan.ts";
 
 /** What can change while the map is shown. */
@@ -32,7 +30,7 @@ export function SceneMap({
   ...handlers
 }: Handlers & {
   /** Null to keep what is shown. */
-  model: MapModel | null;
+  model: SceneModel | null;
   /** It cannot change. */
   isInteractive: boolean;
   /** That of the table. When it returns, the images that failed are tried again at once. */
@@ -96,9 +94,14 @@ export function SceneMap({
     };
   }, [isInteractive]);
 
+  const isLightShown = useIsLightShown();
+  const [light] = useState(() => new SceneLight());
   useEffect(() => {
-    if (view && model) view.update(model);
-  }, [view, model]);
+    if (!view || !model) return;
+    const { litScene, ...shown } = model;
+    if (!litScene) view.update(shown);
+    else view.update({ ...shown, light: isLightShown ? light.update(litScene) : null });
+  }, [view, model, isLightShown, light]);
 
   useEffect(() => {
     if (connection === "connected") view?.retryImages();
@@ -112,6 +115,11 @@ export function SceneMap({
       {status !== "ready" && (
         <p className="scene-map-status" role="status">
           {t(`map.${status}`)}
+        </p>
+      )}
+      {model?.litScene && (
+        <p className="visually-hidden" role="status">
+          {t(isLightShown ? "map.lightShown" : "map.lightHidden")}
         </p>
       )}
       {children}

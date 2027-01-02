@@ -2,6 +2,7 @@ import type { Point } from "@lucerna/engine";
 import type { Creature, Grid, PlayersView, Scene, TableState, Token } from "@lucerna/schema";
 import { hasProvisionalGrid } from "@lucerna/table";
 import type { ImageSource, MapModel, MapToken } from "../rendering/map-view.ts";
+import type { LitScene } from "./scene-light.ts";
 
 type FindImage = (fileId: string) => ImageSource | undefined;
 
@@ -43,7 +44,15 @@ export function listSceneTokens(
   });
 }
 
-/** Null if the image of the scene is missing. */
+/** Only for the GM: `SceneMap` computes the light from `litScene`. */
+export interface SceneModel extends MapModel {
+  readonly litScene?: LitScene;
+}
+
+/**
+ * Null if the image of the scene is missing. The light follows `scene`, which can be a provisional
+ * one, with a change that is not saved yet.
+ */
 export function toGmMapModel(
   scene: Scene,
   tokens: readonly SceneToken[],
@@ -54,8 +63,8 @@ export function toGmMapModel(
     isMovable,
     hasGrid,
   }: { selectedIds: readonly string[]; hasFocus: boolean; isMovable: boolean; hasGrid: boolean },
-): MapModel | null {
-  return toModel(
+): SceneModel | null {
+  const model = toModel(
     scene,
     findImage,
     tokens.map(({ id, creature, position, size, isHidden }) => ({
@@ -75,6 +84,7 @@ export function toGmMapModel(
     })),
     hasGrid,
   );
+  return model && { ...model, litScene: scene };
 }
 
 type TableView = Extract<PlayersView, { stage: "table" }>;

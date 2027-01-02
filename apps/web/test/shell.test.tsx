@@ -545,3 +545,22 @@ test("without a code in the configuration the setup says so", async () => {
   await user.click(screen.getByRole("button", { name: "Check again" }));
   expect(await screen.findByLabelText("Name")).toBeTruthy();
 });
+
+test("the GM turns the light of the map off and on, for this window", async () => {
+  const { user } = await openTable((data) => {
+    for (const { scenes } of data.tables) for (const scene of scenes) scene.ambientLight = "night";
+  });
+  const shownLight = () => lastView().update.mock.lastCall?.[0].light;
+  expect(shownLight()).toMatchObject({ outdoors: "darkness" });
+  expect(shownLight()?.lights).toHaveLength(10);
+  const before = shownLight();
+
+  await user.keyboard("i");
+  expect(shownLight()).toBeNull();
+  expect(screen.getByText("The light is not shown on the map")).toBeDefined();
+  expect(sessionStorage.getItem("lucerna.light")).toBe("off");
+
+  await user.click(screen.getByRole("button", { name: "Show or hide the light" }));
+  expect(shownLight()).toBe(before);
+  expect(sessionStorage.getItem("lucerna.light")).toBeNull();
+});
