@@ -12,6 +12,8 @@ import { countAround, type Obstacles } from "./reach.ts";
 export const MAX_LIGHT_WORK = 20_000_000;
 /** A wall within reach of a source. */
 const AROUND = 80;
+/** The points of the two circles of a source, for each square root of a pixel of its radius. */
+const AROUND_CIRCLES = 50;
 /** The same for the views of all the creatures together, in walls. */
 const MAX_LOOKED_AT = 150_000;
 /** Creatures that always look, however many the walls are. */
@@ -58,6 +60,8 @@ function measure(obstacles: Obstacles, scene: LitScene, walls = obstacles.segmen
   const add = (source: Light | DaylightSource): boolean => {
     const radius = (source.bright + source.dim) * grid.size + EPSILON;
     work += walls.length + AROUND * countAround(walls, source.position, radius);
+    // Larger than the map, a circle is not seen.
+    work += AROUND_CIRCLES * Math.sqrt(Math.min(radius, obstacles.width + obstacles.height));
     if (work > MAX_LIGHT_WORK) return false;
     sources.push(source);
     return true;

@@ -57,8 +57,9 @@ export function applyCommand(
       ...outcome
     } = handler(state, command, context);
     const requested = findDifferences(state, outcome);
-    checkLight(state, requested);
-    const differences = withObserved(state, requested, context.sight ?? new Sight());
+    const sight = context.sight ?? new Sight();
+    checkLight(state, requested, sight);
+    const differences = withObserved(state, requested, sight);
     const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
     const changes: Changes = {
       ...differences,

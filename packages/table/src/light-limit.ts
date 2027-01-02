@@ -2,16 +2,22 @@ import { measureScene } from "@lucerna/engine";
 import type { Changes, Creature, Scene, TableState, Token } from "@lucerna/schema";
 import { applyChanges } from "./apply-changes.ts";
 import { refuseBecause } from "./refusal.ts";
-import { hasTooManyToFind } from "./sight.ts";
+import { hasTooManyToFind, Sight } from "./sight.ts";
 import { shownSize } from "./tokens.ts";
 
 /**
  * Whether light and sight of a scene, with all its tokens, can take longer than they may. Then the last lights,
  * openings and creatures are left out, which the GM must know.
  */
-export function hasTooMuchLight(state: TableState, scene: Scene): boolean {
-  const { isTooMuch, looks, sources } = measureScene(scene);
-  if (isTooMuch) return true;
+export function hasTooMuchLight(state: TableState, scene: Scene, sight = new Sight()): boolean {
+  // As the GM draws it, and as the server and the players' screen use it: each can be the larger one.
+  const drawn = measureScene(scene);
+  if (drawn.isTooMuch) return true;
+  const shown = sight.shownTo(scene);
+  const used = measureScene(shown.scene);
+  if (!shown.isComplete || used.isTooMuch) return true;
+  const looks = Math.min(drawn.looks, used.looks);
+  const sources = Math.max(drawn.sources, used.sources);
   const { characters, sizes } = crowdOf(state, scene.id);
   const corners = scene.zones.reduce((sum, { polygon }) => sum + polygon.length, 0);
   return characters > looks || hasTooManyToFind(sizes, { looks: characters, sources, corners });
@@ -21,12 +27,12 @@ export function hasTooMuchLight(state: TableState, scene: Scene): boolean {
  * Refuses changes that make light and sight of a scene take too long. A scene already stored like that still
  * opens, and every change that adds nothing to it is accepted.
  */
-export function checkLight(before: TableState, changes: Changes): void {
+export function checkLight(before: TableState, changes: Changes, sight: Sight): void {
   const ids = new Set(listConcerned(before, changes));
   if (ids.size === 0) return;
   const after = applyChanges(before, changes);
   for (const scene of after.scenes) {
-    if (!ids.has(scene.id) || !hasTooMuchLight(after, scene)) continue;
+    if (!ids.has(scene.id) || !hasTooMuchLight(after, scene, sight)) continue;
     const previous = before.scenes.find(({ id }) => id === scene.id);
     const isNoMore =
       previous !== undefined &&
@@ -80,7 +86,7 @@ function placesOf(state: TableState, sceneId: string): number {
   return characters + sizes.reduce((sum, size) => sum + 1 + size * size, 0);
 }
 
-/** Whatever its doors and the time of day. */
+/** Whatever its doors and the time of day. A secret door that is revealed is no longer wall. */
 const hasSameLight = (a: Scene | undefined, b: Scene) =>
   a?.walls === b.walls &&
   a.lights === b.lights &&
@@ -88,7 +94,10 @@ const hasSameLight = (a: Scene | undefined, b: Scene) =>
   a.image === b.image &&
   a.grid === b.grid &&
   a.openings.length === b.openings.length &&
-  a.openings.every(({ from, to }, i) => from === b.openings[i]?.from && to === b.openings[i].to);
+  a.openings.every(({ type, from, to }, i) => {
+    const other = b.openings[i];
+    return from === other?.from && to === other.to && (type === "secret_door") === (other.type === "secret_door"); // prettier-ignore
+  });
 
 const sizeOf = ({ walls, openings, lights, zones }: Scene): number =>
   walls.reduce((sum, { points }) => sum + points.length, 0) +

@@ -73,12 +73,30 @@ each door, for all the tables of the server. All the bounds count work and not t
   stay wall**. Walls that cross each other under a door multiply the joints, so a limit on what is beside one door is not enough.
 - At least 6 creatures look, and as many as 150,000 walls allow: 300 with 500 walls. **The others see nothing.**
 - Looking for tokens stops after 10 million lights asked, and **the others are not in sight** (note 0030).
-- **No limit applies in silence.** `hasTooMuchLight` tells if a scene with its tokens can get there, as if every door were open by day, with a fifth to
+- **No limit applies in silence.** `hasTooMuchLight` measures the scene as it is drawn and as the server uses it, after the secret doors became wall.
+  It tells if a scene with its tokens can get there, as if every door were open by day, with a fifth to
   spare for the first three. Then `applyCommand` refuses an edit, a token placed or another size
   with `too_much_light`, and the GM reads why. For a scene stored like that, the GM is told when it opens. So opening a door or changing the time of day never takes light away. The changes of a stored one
   are accepted if they add no element. Undoing one that removed some is refused.
 
-A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 52% of the limit, and the map of the measurements at 2%.
+These are the steps whose result can grow more than their input. `packages/table/test/hostile-scenes.ts` makes scenes for each, and the test counts what
+comes out.
+
+| Step                                  | What grows                              | Bound                                                   |
+| ------------------------------------- | --------------------------------------- | ------------------------------------------------------- |
+| Secret doors turned into wall         | Walls beside each                       | 50,000 pairs, then the door is a wall as drawn          |
+| Openings split by secret doors        | Pieces: openings × secret doors         | 2,000 pieces and a million pairs, then they are wall    |
+| Pieces of wall joined for the players | Pairs of walls that touch               | 50 million compared and 500,000 close, then not joined  |
+| Openings cut out of the walls         | Joints: the square of the walls beside  | 10,000 joints and 5 million pairs, then they stay wall  |
+| Places from which daylight enters     | 32 for each opening                     | The work of the light, with the corners of zones        |
+| Reaches and lit areas                 | Sources × walls, and the points of arcs | The work of the light, 20 million                       |
+| Views of the creatures                | Creatures × walls                       | 150,000 walls, or 6 creatures                           |
+| Tokens in sight                       | Places × (views + lights + zones)       | 10 million                                              |
+| Explored cells                        | Sides of areas and zones × rows         | 512 rows and 65,536 cells, two operations for each side |
+
+Zones are only copied. Everything else grows with what the schema limits.
+
+A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 54% of the limit, and the map of the measurements at 2%.
 
 **Rules that the specification leaves open.**
 

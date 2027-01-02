@@ -63,6 +63,19 @@ export class Sight {
   #seen: { key: readonly unknown[]; mask: Uint8Array } | undefined;
   #tokens: { key: readonly unknown[]; ids: Set<string> } | undefined;
 
+  /**
+   * The walls and openings that the players' screen receives. Light and sight use these and not those drawn, so that
+   * both see the same.
+   */
+  shownTo(scene: Scene): { scene: Scene; isComplete: boolean } {
+    const walls = this.wallsOf(scene).pieces.map((points, i) => ({
+      id: `${i}`,
+      points: [...points],
+    }));
+    const { pieces, isComplete } = playersOpenings(scene.openings);
+    return { scene: { ...scene, walls, openings: [...pieces] }, isComplete };
+  }
+
   /** The slow part of `toPlayersView`. */
   wallsOf(scene: Scene): PlayersWalls {
     return (this.#walls = toPlayersWalls(scene, this.#walls));
@@ -136,13 +149,8 @@ export class Sight {
     if (last?.scene === scene) return last;
     // By value, because what is saved comes back as other objects.
     const { image, grid, lights, zones, ambientLight } = scene;
-    // Those that the players' screen receives, and not as they were drawn: both must see the same.
-    const walls = this.wallsOf(scene).pieces.map((points, i) => ({
-      id: `${i}`,
-      points: [...points],
-    }));
-    const openings = playersOpenings(scene.openings);
-    const drawn = { ...scene, walls, openings };
+    const { scene: drawn } = this.shownTo(scene);
+    const { walls, openings } = drawn;
     const wallsKey = JSON.stringify([image.width, image.height, walls, openings]);
     const lightKey = JSON.stringify([grid.size, lights, zones, ambientLight]);
     const obstacles = last?.wallsKey === wallsKey ? last.obstacles : prepareObstacles(drawn);

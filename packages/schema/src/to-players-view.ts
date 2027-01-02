@@ -266,7 +266,7 @@ function viewScene(
       id: `wall-${index}`,
       points: [viewPoint(from), viewPoint(to)],
     })),
-    openings: playersOpenings(scene.openings).map(viewOpening),
+    openings: playersOpenings(scene.openings).pieces.map(viewOpening),
     lights: scene.lights.map(({ position, bright, dim, color }, index) => ({
       id: `light-${index}`,
       position: viewPoint(position),
