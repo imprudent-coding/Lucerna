@@ -261,7 +261,10 @@ test("what happens in play can be undone once, from any window", async () => {
   await open(first);
   await open(second);
   const contentOf = (table: typeof first) => table.getSnapshot().content;
+  // The first command also saves what the characters have in sight.
+  valueOf(await first.send({ type: "set_players_screen_language", language: "it" }));
   const before = contentOf(first);
+  expect(before?.exploration?.seen).toMatch(/[^A=]/);
   const creatureIds = before?.creatures.slice(0, 2).map(({ id }) => id) ?? [];
   valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 2 }));
   valueOf(await first.send({ type: "apply_damage", creatureIds, amount: 1 }));

@@ -831,6 +831,8 @@ test("the players' screen loads only what its view names", () => {
   });
   const { state } = loadGameState(database, ref);
   saveChanges(database, ref, revision, {
+    // Which files depend on what is in sight is in vision.test.ts.
+    session: { ...state.session, visionMode: "everything" },
     scenes: [sceneWith("s1", shown), sceneWith("s2", next)],
     creatures: [withImages("k1", [active, inactive]), withImages("k2", [hidden, hidden])],
     tokens: state.tokens

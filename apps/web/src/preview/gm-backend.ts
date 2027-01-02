@@ -124,8 +124,14 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
     return answer;
   };
 
-  const screens = new Map<string, { table: PlayersTable; close: () => void }>();
-  const sendView = (key: string) => {
+  interface PlayersTab {
+    table: PlayersTable;
+    close: () => void;
+    /** Before the screen was frozen, for a tab that opens now. */
+    last?: PlayersMessage;
+  }
+  const screens = new Map<string, PlayersTab>();
+  const sendView = (key: string, isNew = false) => {
     const screen = screens.get(key);
     const { content: view, error } = screen?.table.getSnapshot() ?? {};
     if (error) {
@@ -138,13 +144,16 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
         const source = screen.table.imageSource(id);
         if (source instanceof Blob) images.set(id, source);
       }
-      postToPlayers({ type: "view", key, view, images });
+      const message: PlayersMessage = { type: "view", key, view, images };
+      if (view.stage !== "frozen") screen.last = message;
+      else if (isNew && screen.last) postToPlayers(screen.last);
+      postToPlayers(message);
     }
   };
   playersChannel.onmessage = ({ data: message }: MessageEvent<PlayersMessage>) => {
     if (message.type !== "hello" || !hasCampaign) return;
     const { key } = message;
-    if (screens.has(key)) return sendView(key);
+    if (screens.has(key)) return sendView(key, true);
     const table = memory.openPlayersTable(key);
     screens.set(key, { table, close: table.subscribe(() => sendView(key)) });
   };

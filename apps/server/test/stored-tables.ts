@@ -35,7 +35,7 @@ export function storeTable(database: Database, state: TableState, imagePrefix = 
   const { campaign, session, scenes, creatures, monsterTemplates, tokens, explorations } = state;
   const { ownerId: id } = ref;
   createUser(database, { id, name: id, role: "gm", disabled: false, passwordHash: "none" });
-  const empty = { ...session, initiative: [] };
+  const empty = { ...session, initiative: [], knownCreatureIds: [] };
   for (const key of ["sceneId", "framing", "turn"] as const) delete empty[key];
   createCampaign(database, { ...campaign, tips: [] }, empty);
   for (const [name, size] of Object.entries(IMAGES)) {

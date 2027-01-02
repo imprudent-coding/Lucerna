@@ -543,15 +543,16 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   previous_turn: [{ from: { round: 1, creatureId: "bob-hero" } }, rejected("not_applicable", { reason: "no_combat" })], // prettier-ignore
   end_combat: [{}, noReference],
   undo: [{ stepId: 1 }, rejected("not_applicable", { reason: "changed_elsewhere" })],
-  // When these are supported, each must answer as the others.
-  set_vision_mode: [{ visionMode: "party" }, notYet],
-  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
+  // It names nothing either, and the mode is already this one.
+  set_vision_mode: [{ visionMode: "active_highlighted" }, noReference],
   paint_fog: [
     { sceneId: "bob-s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } },
-    notYet,
+    missing("scene", "bob-s1"),
   ],
-  clear_fog: [{ sceneId: "bob-s1" }, notYet],
-  clear_exploration: [{ sceneId: "bob-s1" }, notYet],
+  clear_fog: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
+  clear_exploration: [{ sceneId: "bob-s1" }, missing("scene", "bob-s1")],
+  // When it is supported, it must answer as the others.
+  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
 };
 
 test("no command reaches the campaign of another owner", async () => {

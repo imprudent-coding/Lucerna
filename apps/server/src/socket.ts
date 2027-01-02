@@ -291,7 +291,20 @@ function talk(
       return socket.terminate();
     }
     largest = Math.max(largest, Buffer.byteLength(text));
-    socket.send(text);
+    socket.send(text, flushViews);
+  };
+  /** The views for a players' screen whose line is still busy with what was sent before. */
+  let views: string[] = [];
+  const flushViews = () => {
+    while (!isOver && socket.bufferedAmount === 0) {
+      const text = views.shift();
+      if (text === undefined) return;
+      sendText(text);
+    }
+  };
+  const sendView: Screen["send"] = (text, replaces = false) => {
+    views = replaces ? [text] : [...views, text];
+    flushViews();
   };
   const send = (message: GmServerMessage | PlayersServerMessage) =>
     sendText(JSON.stringify(message));
@@ -344,7 +357,7 @@ function talk(
       log.warn("Socket closed: too many players' screens of one owner");
       return close(TRY_AGAIN_LATER);
     }
-    leaveTable = tables.openForPlayers(ref, screen);
+    leaveTable = tables.openForPlayers(ref, { send: sendView, close });
     playersOwner = ref.ownerId;
     // That screen has no requests, so there is nothing to read in what it sends.
     read = () => send({ type: "error", error: { code: "forbidden", params: {} } });

@@ -64,7 +64,10 @@ export class Sight {
     const views = this.#viewsOf(state, scene, watcherIds);
     if (views.length === 0) return ids;
     const covered = readMask(exploration?.covered);
+    const daylight: Lighting = { ...lighting, ambientLight: "day", zones: [], lights: [] };
     const isSeen = (point: Point) =>
+      // The light is the slow part, so first whether anything stands between.
+      viewPoint(views, daylight, point) !== null &&
       !(covered && exploration && hasCellAt(covered, exploration, point)) &&
       viewPoint(views, lighting, point) !== null;
     const creatures = byId(state.creatures);
@@ -102,7 +105,8 @@ export class Sight {
     const lighting =
       last?.obstacles === obstacles && last.lightKey === lightKey
         ? last.lighting
-        : lightScene(obstacles, scene);
+        : // At night it is as dark outdoors as indoors.
+          lightScene(obstacles, ambientLight === "night" ? { ...scene, zones: [] } : scene);
     return (this.#place = { scene, wallsKey, obstacles, lightKey, lighting });
   }
 

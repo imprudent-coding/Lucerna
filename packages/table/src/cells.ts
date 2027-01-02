@@ -156,55 +156,61 @@ export function fillStroke(
   points: readonly Point[],
   brush: number,
 ): void {
-  const { cellSize, rows } = cells;
+  const { cellSize, columns, rows } = cells;
   // So that the smallest brush still takes the cell that it touches.
   const radius = Math.max(brush, cellSize * Math.SQRT1_2);
-  const done = Array.from({ length: rows }, (): [number, number] => [Infinity, -Infinity]);
+  const width = columns * cellSize;
+  /** What was last written in each row. */
+  const lefts = new Float64Array(rows).fill(Infinity);
+  const rights = new Float64Array(rows).fill(-Infinity);
   for (const [index, to] of points.entries()) {
     const from = points[index - 1] ?? to;
+    const cross = strokeCrossing(from, to, radius);
     const end = lineFrom(Math.max(from[1], to[1]) + radius, cellSize, rows);
     for (let row = lineFrom(Math.min(from[1], to[1]) - radius, cellSize, rows); row < end; row++) {
-      const [left, right] = crossStroke(from, to, radius, (row + 0.5) * cellSize);
-      const last = done[row];
-      if (!last || left > right || (left >= last[0] && right <= last[1])) continue;
+      const [oldLeft = Infinity, oldRight = -Infinity] = [lefts[row], rights[row]];
+      if (oldLeft <= 0 && oldRight >= width) continue;
+      const { left, right } = cross((row + 0.5) * cellSize);
+      if (left > right || (left >= oldLeft && right <= oldRight)) continue;
       fillRow(mask, cells, row, left, right);
-      done[row] = [left, right];
+      lefts[row] = left;
+      rights[row] = right;
     }
   }
 }
 
-/** Where a horizontal line enters and leaves the places within `radius` of a segment, which are convex. */
-function crossStroke(
-  [ax, ay]: Point,
-  [bx, by]: Point,
-  radius: number,
-  y: number,
-): [number, number] {
-  let left = Infinity;
-  let right = -Infinity;
-  const add = (from: number, to: number) => {
-    left = Math.min(left, from);
-    right = Math.max(right, to);
-  };
-  for (const [x, center] of [
-    [ax, ay],
-    [bx, by],
-  ] as const) {
-    // prettier-ignore
-    const half = radius * radius - (y - center) ** 2;
-    if (half >= 0) add(x - Math.sqrt(half), x + Math.sqrt(half));
-  }
+/** Tells where a horizontal line enters and leaves the places within `radius` of a segment, which are convex. */
+function strokeCrossing([ax, ay]: Point, [bx, by]: Point, radius: number) {
   const length = Math.hypot(bx - ax, by - ay);
-  if (length === 0) return [left, right];
-  // The sides of the rectangle around the segment.
-  const sideX = (-(by - ay) / length) * radius;
-  const sideY = ((bx - ax) / length) * radius;
-  for (const sign of [-1, 1]) {
-    const startY = ay + sign * sideY;
-    const t = (y - startY) / (by - ay);
-    if (t >= 0 && t <= 1) add(ax + sign * sideX + t * (bx - ax), ax + sign * sideX + t * (bx - ax));
-  }
-  return [left, right];
+  const slope = by === ay ? 0 : (bx - ax) / (by - ay);
+  // From the segment to a side of the rectangle around it.
+  const sideX = length === 0 ? 0 : ((ay - by) / length) * radius;
+  const sideY = length === 0 ? 0 : ((bx - ax) / length) * radius;
+  const [top, bottom] = [Math.min(ay, by), Math.max(ay, by)];
+  const halfWidth = (distance: number) => Math.sqrt(radius * radius - distance * distance);
+  return (y: number): { left: number; right: number } => {
+    let left = Infinity;
+    let right = -Infinity;
+    if (Math.abs(y - ay) <= radius) {
+      const half = halfWidth(y - ay);
+      left = ax - half;
+      right = ax + half;
+    }
+    if (Math.abs(y - by) <= radius) {
+      const half = halfWidth(y - by);
+      left = Math.min(left, bx - half);
+      right = Math.max(right, bx + half);
+    }
+    if (ay === by) return { left, right };
+    for (let sign = -1; sign <= 1; sign += 2) {
+      const along = y - sign * sideY;
+      if (along < top || along > bottom) continue;
+      const x = ax + sign * sideX + (along - ay) * slope;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    return { left, right };
+  };
 }
 
 /**
