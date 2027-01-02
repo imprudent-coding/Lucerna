@@ -4,9 +4,10 @@ import { useTranslation } from "react-i18next";
 import type { BackendError, PlayersTable, TableSnapshot } from "../backend/backend.ts";
 import { useBackend, useTable } from "../backend/context.tsx";
 import { useErrorText } from "../components/error-text.ts";
-import { toPlayersMapModel } from "../map/map-model.ts";
 import { SceneMap } from "../map/SceneMap.tsx";
 import "./players.css";
+import { toShownMap } from "./players-model.ts";
+import { PlayersSight } from "./players-sight.ts";
 import { useFullScreen, useLasting, usePointerAwake, useWakeLock } from "./use-screen.ts";
 
 /** A restart of the server or a short loss of the network is over sooner. */
@@ -81,10 +82,8 @@ function Shown({
   findImage: PlayersTable["imageSource"];
 }) {
   const { t } = useTranslation();
-  const model = useMemo(
-    () => (view.stage === "table" ? toPlayersMapModel(view, findImage) : null),
-    [view, findImage],
-  );
+  const [sight] = useState(() => new PlayersSight());
+  const model = useMemo(() => toShownMap(view, findImage, sight), [view, findImage, sight]);
   // While the screen is frozen, the map keeps its last image.
   if (model || view.stage === "frozen") {
     return <SceneMap model={model} isInteractive={false} connection={connection} />;

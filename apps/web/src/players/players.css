@@ -5,11 +5,15 @@
 }
 
 .players {
+  /* As what is not explored: where the map ends is not seen. */
+  --background: #000;
+
   position: relative;
   display: grid;
   place-items: center;
   overflow: hidden;
   padding: 0;
+  background: var(--background);
   user-select: none;
   /* A double tap opens the full screen, and must not zoom. */
   touch-action: none;
