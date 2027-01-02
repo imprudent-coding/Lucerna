@@ -15,7 +15,8 @@ const MAX_TILES = 4;
 
 /**
  * What is drawn is more exact than the name, which can include a border or be about another unit. So
- * it corrects the name, except when the squares of the name are divided in equal parts.
+ * it corrects the name, except when the squares of a name such as `33x20` are divided in equal parts.
+ * Pixels such as `200x200 pixel` can be of anything, and fit most images.
  */
 export function suggestGrid(
   named: NamedGrid | null,
@@ -28,7 +29,10 @@ export function suggestGrid(
   if (whole < 1 || whole > MAX_TILES || Math.abs(parts / whole - 1) > SAME_SIZE) {
     return { grid: found.grid, source: "drawing" };
   }
-  return { grid: whole === 1 ? found.grid : named.grid, source: "name" };
+  if (whole === 1) return { grid: found.grid, source: "name" };
+  return named.kind === "pixels"
+    ? { grid: found.grid, source: "drawing" }
+    : { grid: named.grid, source: "name" };
 }
 
 /** The squares on each side of the image, with those cut by its border if half of them is there. */

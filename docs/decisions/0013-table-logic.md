@@ -52,7 +52,7 @@ Commands not supported yet are refused with `not_applicable` and `reason: "not_s
 - **Grid.** Correcting it changes only the grid. All the rest is in pixels of the image.
 - **Another image.** With the same proportions, all that is on the map is scaled, tokens, effects and framing
   included, using `rescaleScene` and `scaleBetween`. With other proportions it is another drawing: it is
-  refused if the scene has walls, openings, lights, zones or effects. What was explored is forgotten when the size
+  refused if the scene has walls, openings, lights, zones or effects. A provisional grid (note 0020) stays one. What was explored is forgotten when the size
   changes, because its cells are whole pixels.
 - **Framing** is in the session, in pixels, cut to the image. Showing another scene removes it. The command
   names the scene, so that a late one does not frame another map.
