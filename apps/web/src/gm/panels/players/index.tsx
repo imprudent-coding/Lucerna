@@ -28,7 +28,7 @@ function PlayersPanel() {
 
 function View() {
   const { t } = useTranslation();
-  const { state, scene, showScene, openScene, setMode } = useGm();
+  const { state, scene, showScene, openScene, setMode, vision } = useGm();
   const { area, isHere, frameView, showWholeMap } = useFraming();
   const shown = state.scene;
   if (!shown) {
@@ -48,7 +48,9 @@ function View() {
   return (
     <>
       <p className="scenes-shown">
-        {t(area ? "gm.players.seeAreaOf" : "gm.players.seeWhole", { name: shown.name })}
+        {vision.isFrozen
+          ? t(area ? "gm.vision.frozenArea" : "gm.vision.frozenWhole", { name: shown.name })
+          : t(area ? "gm.players.seeAreaOf" : "gm.players.seeWhole", { name: shown.name })}
       </p>
       <div className="actions">
         {isHere ? (

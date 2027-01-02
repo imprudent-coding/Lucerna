@@ -517,6 +517,113 @@
       "language": "Language",
       "languageLabel": "Language of the players' screen"
     },
+    "vision": {
+      "label": "How much the players see",
+      "choose": "Players' view: {{name}}",
+      "modeKey": "Players' view: {{name}}",
+      "now": "Players' view: {{name}}.",
+      "modes": {
+        "active_highlighted": {
+          "name": "Current turn highlighted",
+          "help": "What the party sees, brighter for whose turn it is."
+        },
+        "party": {
+          "name": "Whole party",
+          "help": "What at least one character sees."
+        },
+        "active_only": {
+          "name": "Current turn only",
+          "help": "What the character taking the turn sees."
+        },
+        "everything": {
+          "name": "No fog",
+          "help": "The whole map and every monster not hidden."
+        },
+        "frozen": {
+          "name": "Frozen",
+          "help": "The last picture stays while you work."
+        }
+      },
+      "unfreeze": "Unfreeze the screen",
+      "frozen": "The players' screen is frozen.",
+      "frozenHelp": "The players still see the last picture, and nothing of what you do.",
+      "frozenCurtain": "The players see the curtain, and nothing of what you do.",
+      "frozenPaused": "The players see only a message to wait, and nothing of what you do.",
+      "frozenWhole": "The players' screen is frozen. When you unfreeze it, they see the whole map of {{name}}.",
+      "frozenArea": "The players' screen is frozen. When you unfreeze it, they see an area of {{name}}.",
+      "frozenScene": "For the players, when you unfreeze the screen",
+      "watch": "See what the players see",
+      "watching": "This is the players' screen.",
+      "watchingHelp": "Your own map is under it.",
+      "backToMap": "Back to your map",
+      "unknown": "The players' screen was frozen before this page was opened, so its picture cannot be shown here. It is still on their screen.",
+      "unseen": "The players do not see it now",
+      "notes": {
+        "nobody": "No visible character is on the players' scene: they see only black, and the places already explored or revealed.",
+        "blind_one": "{{names, list}} cannot see (blinded, unconscious or dead): the players see only black, and the places already explored or revealed.",
+        "blind_other": "{{names, list}} cannot see (blinded, unconscious or dead): the players see only black, and the places already explored or revealed.",
+        "uncovered": "“No fog” ignores what you covered: the players see those places too, with their monsters."
+      },
+      "fog": {
+        "tool": "Cover or reveal the map",
+        "title": "Manual fog",
+        "action": "What to paint",
+        "cover": "Cover",
+        "reveal": "Reveal",
+        "erase": "Erase",
+        "help": {
+          "cover": "The players see nothing there, even with a character inside. The tokens of the characters stay visible.",
+          "reveal": "The players see the map there, dark as a place already explored, without monsters.",
+          "erase": "Takes away what you covered and revealed. What the party explored stays."
+        },
+        "shape": "Shape",
+        "brush": "Brush",
+        "rectangle": "Rectangle",
+        "width": "Width of the brush, in squares",
+        "widthOf_one": "Brush {{count, number}} square wide",
+        "widthOf_other": "Brush {{count, number}} squares wide",
+        "whole": "The whole scene",
+        "all": {
+          "cover": "Cover all",
+          "reveal": "Reveal all"
+        },
+        "allDone": {
+          "cover": "The whole scene is covered.",
+          "reveal": "The whole scene is revealed."
+        },
+        "clear_fog": {
+          "name": "Erase all the manual fog",
+          "done": "Manual fog erased.",
+          "nothing": "There was no manual fog."
+        },
+        "clear_exploration": {
+          "name": "Forget the explored places",
+          "done": "Explored places forgotten.",
+          "nothing": "Nothing to forget, except what the characters see now."
+        },
+        "wholeHelp": "Each of these can be undone.",
+        "done": {
+          "cover": "Covered.",
+          "reveal": "Revealed.",
+          "erase": "Erased."
+        },
+        "undo": "Undo",
+        "undoOther": "Undo the last action of the combat",
+        "undoKey": "Undo the last action",
+        "undone": "Fog undone.",
+        "undoneIn": "Fog of {{name}} undone.",
+        "undoneOther": "Last action of the combat undone.",
+        "square": "Column {{column, number}}, row {{row, number}}",
+        "corner": "First corner. Now the opposite one.",
+        "nextAction": "Cover, reveal or erase",
+        "nextShape": "Brush or rectangle",
+        "smaller": "Narrower brush",
+        "larger": "Wider brush",
+        "enter": "Paint here, or put a corner",
+        "leave": "Back to play",
+        "mapHelp": "The arrow keys move by one square. Enter paints there. With the rectangle, Enter puts one corner, then the opposite one."
+      }
+    },
     "ambientLight": {
       "label": "Light outdoors",
       "day": "Day",

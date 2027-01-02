@@ -61,6 +61,14 @@ export interface FogCells {
   readonly covered?: Uint8Array | undefined;
 }
 
+/** What the GM painted, as a pattern over the map that the GM sees. */
+export interface FogMarks {
+  /** `explored` has the places revealed. Another object is drawn again. */
+  readonly cells: FogCells;
+  /** To be followed while painting. Otherwise it leaves the map easier to read. */
+  readonly isStrong: boolean;
+}
+
 export interface MapLight extends LightDrawing {
   /** Outlines of the zones where the ambient light does not apply. They can cross themselves. */
   readonly indoor: readonly (readonly Point[])[];
@@ -83,6 +91,8 @@ export interface MapToken {
   readonly isFocused: boolean;
   /** Only the looks: a token that the viewer must not know about does not belong in the model. */
   readonly isHidden: boolean;
+  /** Marked with a crossed eye: the viewer sees it, but the players do not. */
+  readonly isUnseen?: boolean;
   /** It is the turn of its creature. Marked for the players. */
   readonly isActive?: boolean;
 }
@@ -185,6 +195,8 @@ export interface MapView {
    * labels cover all. Keep the same objects for those that did not change: only the others cost.
    */
   draw(owner: string, shapes: readonly MapShape[], layer?: ShapeLayer): void;
+  /** Shows the fog of the GM under the shapes and the tokens, in place of the last one. */
+  markFog(marks: FogMarks | null): void;
   /** A CSS cursor for the active tool, or null for that of the map. */
   setCursor(cursor: string | null): void;
   /** Tries at once the images that failed, for example when the connection returns. */

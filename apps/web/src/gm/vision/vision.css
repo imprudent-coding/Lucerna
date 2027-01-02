@@ -1,0 +1,173 @@
+.vision-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.vision-bar .menu-button > .button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.625rem;
+  white-space: nowrap;
+}
+
+/* The first line of each is its name, and the second says what it does. */
+.vision-bar .menu {
+  width: 27rem;
+}
+
+.vision-bar .menu button {
+  position: relative;
+  display: block;
+  padding-block: 0.375rem;
+  padding-inline-start: 2.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  white-space: pre-line;
+}
+
+.vision-bar .menu button::first-line {
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.vision-bar .menu .icon {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.75rem;
+}
+
+.vision-bar[data-frozen="true"] .menu-button > .button,
+.vision-bar[data-frozen="true"] .icon-button[aria-pressed="true"] {
+  border-color: #a9dcff;
+  background: #a9dcff;
+  box-shadow: none;
+  color: #15120f;
+}
+
+.vision-notes {
+  grid-area: notes;
+}
+
+.vision-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.375rem 1rem;
+  border-block-end: 1px solid var(--line);
+  border-inline-start: 0.375rem solid var(--accent);
+  background: var(--raised);
+}
+
+.vision-note p {
+  margin: 0;
+}
+
+.vision-note .button {
+  flex: none;
+}
+
+.vision-note[data-kind="watching"] {
+  border-inline-start-color: var(--good);
+}
+
+.vision-note[data-kind="frozen"] {
+  border-color: #a9dcff;
+  background: #24465c;
+  color: #fff;
+}
+
+.players.vision-preview {
+  position: absolute;
+  /* Over the border and the badge of the map. */
+  z-index: 1;
+  inset: 0;
+}
+
+.vision-unknown {
+  max-width: 34rem;
+  margin: 0;
+  padding: 1rem;
+  color: var(--text);
+  text-align: center;
+}
+
+.fog-tool {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.fog-tool h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.tool-panel .fog-help {
+  /* The longest of the three, so that nothing moves under the pointer. */
+  min-height: 4.5rem;
+}
+
+.tool-panel .fog-said {
+  min-height: 1.5rem;
+  color: var(--accent);
+  font-size: 0.9375rem;
+}
+
+.fog-actions,
+.fog-pair,
+.fog-widths {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.fog-pair {
+  grid-template-columns: 1fr 1fr;
+}
+
+.fog-widths {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.fog-wide {
+  grid-column: 1 / -1;
+}
+
+.fog-actions .button {
+  display: grid;
+  justify-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.25rem;
+}
+
+.fog-tool .button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 -0.1875rem var(--accent);
+  color: var(--accent);
+}
+
+/* As on the map. */
+.fog-swatch {
+  width: 3rem;
+  height: 1.5rem;
+  border: 2px solid #f28cd6;
+  background:
+    repeating-linear-gradient(-45deg, transparent 0 7px, #f28cd6 7px 9px),
+    linear-gradient(#45413d, #45413d);
+}
+
+.fog-swatch[data-action="reveal"] {
+  border-color: #8ff2de;
+  background:
+    radial-gradient(circle, #8ff2de 1.8px, transparent 2.4px) 0 0 / 10px 10px,
+    #8b8378;
+}
+
+.fog-swatch[data-action="erase"] {
+  border: 2px dashed var(--muted);
+  background: #8b8378;
+}

@@ -182,6 +182,26 @@ test("a page opened while the screen is frozen does not wait for a map", async (
   expect(openViews).toBe(1);
 });
 
+test("the last view is drawn even if the screen is frozen before the map is ready", async () => {
+  const make = vi.mocked(createMapView).getMockImplementation();
+  let isReady = () => {};
+  const ready = new Promise<void>((resolve) => (isReady = resolve));
+  vi.mocked(createMapView).mockImplementation(async (...given) => {
+    await ready;
+    if (!make) throw new Error("There is no view");
+    return make(...given);
+  });
+  const change = await openWith({ ...connecting, connection: "connected", content: withScene });
+  await change({
+    content: { stage: "frozen", visionMode: "frozen", language: "en", distanceUnit: "metres" },
+  });
+  expect(text()).toBe("Loading the map…");
+  isReady();
+  await wait(10);
+  expect(text()).toBe("");
+  expect(models).toHaveLength(1);
+});
+
 test.each<[BackendError, RegExp]>([
   [{ code: "link_not_valid", params: {} }, /This link is no longer valid/],
   [

@@ -19,12 +19,14 @@ import { FogQueue } from "./fog-queue.ts";
 import { MapInput } from "./map-input.ts";
 import type {
   CameraOptions,
+  FogMarks,
   MapModel,
   MapPointerEvent,
   MapView,
   MapViewOptions,
   ShapeLayer,
 } from "./map-view.ts";
+import { PixiFogMarks } from "./pixi-fog-marks.ts";
 import { PixiGrid } from "./pixi-grid.ts";
 import { PixiMapLight } from "./pixi-map-light.ts";
 import { PixiPicture } from "./pixi-picture.ts";
@@ -92,6 +94,8 @@ export class PixiMapView implements MapView {
   /** Where the shapes are, by layer. */
   readonly #shapeLayers = { below: new Container(), above: new Container() };
   readonly #shapes = new Map<string, PixiShapes>();
+  /** Only while the GM has painted something. */
+  #fogMarks: PixiFogMarks | null = null;
   /** Everything on the map, from the bottom to the top. Its coordinates are those of the map. */
   readonly #world = new Container();
   readonly #tokenContext: TokenContext;
@@ -316,6 +320,21 @@ export class PixiMapView implements MapView {
     this.#requestFrame();
   }
 
+  markFog(marks: FogMarks | null): void {
+    if (this.#isDisposed) return;
+    if (marks) {
+      if (!this.#fogMarks) {
+        this.#fogMarks = new PixiFogMarks();
+        this.#shapeLayers.below.addChildAt(this.#fogMarks.mesh, 0);
+      }
+      this.#fogMarks.update(marks);
+    } else {
+      this.#fogMarks?.destroy();
+      this.#fogMarks = null;
+    }
+    this.#requestFrame();
+  }
+
   setCursor(cursor: string | null): void {
     this.#input?.setCursor(cursor);
   }
@@ -347,6 +366,7 @@ export class PixiMapView implements MapView {
     this.#grid.destroy();
     for (const drawing of this.#shapes.values()) drawing.destroy();
     this.#shapes.clear();
+    this.#fogMarks?.destroy();
     this.#world.destroy({ children: true });
     this.#light.destroy();
     this.#renderer.destroy({ removeView: true });
@@ -566,6 +586,7 @@ export class PixiMapView implements MapView {
     this.#world.scale.set(camera.scale);
     const { resolution } = this.#renderer;
     this.#grid.setScale(camera.scale * resolution, resolution);
+    this.#fogMarks?.place(this.#model.image, camera.scale * resolution, resolution);
     for (const drawing of this.#shapes.values()) drawing.setScale(camera.scale, resolution);
     const isMoving = this.#placeTokens(now);
     const { width, height } = this.canvas;

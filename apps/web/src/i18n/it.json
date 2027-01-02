@@ -530,6 +530,115 @@
       "language": "Lingua",
       "languageLabel": "Lingua dello schermo dei giocatori"
     },
+    "vision": {
+      "label": "Quanto vedono i giocatori",
+      "choose": "Vista dei giocatori: {{name}}",
+      "modeKey": "Vista dei giocatori: {{name}}",
+      "now": "Vista dei giocatori: {{name}}.",
+      "modes": {
+        "active_highlighted": {
+          "name": "Turno in evidenza",
+          "help": "Ciò che vede il gruppo, più luminoso per chi è di turno."
+        },
+        "party": {
+          "name": "Tutto il gruppo",
+          "help": "Ciò che vede almeno un personaggio."
+        },
+        "active_only": {
+          "name": "Solo chi è di turno",
+          "help": "Ciò che vede il personaggio di turno."
+        },
+        "everything": {
+          "name": "Senza nebbia",
+          "help": "La mappa intera e tutti i mostri non nascosti."
+        },
+        "frozen": {
+          "name": "Congelato",
+          "help": "Resta l'ultima immagine mentre tu lavori."
+        }
+      },
+      "unfreeze": "Scongela lo schermo",
+      "frozen": "Lo schermo dei giocatori è congelato.",
+      "frozenHelp": "I giocatori vedono ancora l'ultima immagine, e niente di quello che fai.",
+      "frozenCurtain": "I giocatori vedono il sipario, e niente di quello che fai.",
+      "frozenPaused": "I giocatori vedono solo un messaggio di attesa, e niente di quello che fai.",
+      "frozenWhole": "Lo schermo dei giocatori è congelato. Quando lo scongeli, vedono tutta la mappa di {{name}}.",
+      "frozenArea": "Lo schermo dei giocatori è congelato. Quando lo scongeli, vedono un'area di {{name}}.",
+      "frozenScene": "Per i giocatori, quando scongeli lo schermo",
+      "watch": "Guarda che cosa vedono i giocatori",
+      "watching": "Questo è lo schermo dei giocatori.",
+      "watchingHelp": "Sotto c'è sempre la tua mappa.",
+      "backToMap": "Torna alla tua mappa",
+      "unknown": "Lo schermo dei giocatori è stato congelato prima che questa pagina fosse aperta, quindi qui la sua immagine non si può mostrare. Sul loro schermo c'è ancora.",
+      "unseen": "I giocatori ora non la vedono",
+      "notes": {
+        "nobody": "Nella scena dei giocatori non c'è nessun personaggio visibile: vedono solo nero, e le zone già esplorate o scoperte.",
+        "blind_one": "{{names, list}} non può vedere (accecato, privo di sensi o morto): i giocatori vedono solo nero, e le zone già esplorate o scoperte.",
+        "blind_many": "{{names, list}} non possono vedere (accecati, privi di sensi o morti): i giocatori vedono solo nero, e le zone già esplorate o scoperte.",
+        "blind_other": "{{names, list}} non possono vedere (accecati, privi di sensi o morti): i giocatori vedono solo nero, e le zone già esplorate o scoperte.",
+        "uncovered": "«Senza nebbia» ignora quello che hai coperto: i giocatori vedono anche quelle zone, con i loro mostri."
+      },
+      "fog": {
+        "tool": "Copri o scopri la mappa",
+        "title": "Nebbia manuale",
+        "action": "Che cosa dipingere",
+        "cover": "Copri",
+        "reveal": "Scopri",
+        "erase": "Cancella",
+        "help": {
+          "cover": "Lì i giocatori non vedono niente, neanche con un personaggio dentro. Le pedine dei personaggi restano visibili.",
+          "reveal": "Lì i giocatori vedono la mappa, scura come una zona già esplorata, senza mostri.",
+          "erase": "Toglie quello che hai coperto e scoperto. Quello che il gruppo ha esplorato resta."
+        },
+        "shape": "Forma",
+        "brush": "Pennello",
+        "rectangle": "Rettangolo",
+        "width": "Larghezza del pennello, in caselle",
+        "widthOf_one": "Pennello largo {{count, number}} casella",
+        "widthOf_many": "Pennello largo {{count, number}} caselle",
+        "widthOf_other": "Pennello largo {{count, number}} caselle",
+        "whole": "Tutta la scena",
+        "all": {
+          "cover": "Copri tutto",
+          "reveal": "Scopri tutto"
+        },
+        "allDone": {
+          "cover": "Tutta la scena è coperta.",
+          "reveal": "Tutta la scena è scoperta."
+        },
+        "clear_fog": {
+          "name": "Cancella tutta la nebbia manuale",
+          "done": "Nebbia manuale cancellata.",
+          "nothing": "Non c'era nebbia manuale."
+        },
+        "clear_exploration": {
+          "name": "Dimentica le zone esplorate",
+          "done": "Zone esplorate dimenticate.",
+          "nothing": "Niente da dimenticare, tranne quello che i personaggi vedono ora."
+        },
+        "wholeHelp": "Ognuna di queste azioni si può annullare.",
+        "done": {
+          "cover": "Zona coperta.",
+          "reveal": "Zona scoperta.",
+          "erase": "Zona cancellata."
+        },
+        "undo": "Annulla",
+        "undoOther": "Annulla l'ultima azione del combattimento",
+        "undoKey": "Annulla l'ultima azione",
+        "undone": "Nebbia annullata.",
+        "undoneIn": "Nebbia di {{name}} annullata.",
+        "undoneOther": "Ultima azione del combattimento annullata.",
+        "square": "Colonna {{column, number}}, riga {{row, number}}",
+        "corner": "Primo angolo. Ora quello opposto.",
+        "nextAction": "Copri, scopri o cancella",
+        "nextShape": "Pennello o rettangolo",
+        "smaller": "Pennello più stretto",
+        "larger": "Pennello più largo",
+        "enter": "Dipingi qui, o metti un angolo",
+        "leave": "Torna al gioco",
+        "mapHelp": "I tasti freccia spostano di una casella. Invio dipinge lì. Con il rettangolo, Invio mette un angolo, poi quello opposto."
+      }
+    },
     "ambientLight": {
       "label": "Luce all'aperto",
       "day": "Giorno",

@@ -38,7 +38,7 @@ export function AmbientLightMenu({ scene }: { scene: Scene }) {
   useShortcuts([{ keys: [KEY], name: t("gm.ambientLight.next"), run: next }]);
   const name = t(`gm.ambientLight.${ambientLight}`);
   return (
-    <div className="ambient-light">
+    <div className="ambient-light" title={t("gm.ambientLight.choose", { name })}>
       <MenuButton
         label={t("gm.ambientLight.choose", { name })}
         items={AMBIENT_LIGHTS.map((value) => ({
