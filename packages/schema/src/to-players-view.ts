@@ -1,8 +1,10 @@
 import type { Creature } from "./creature.ts";
 import type { Effect, EffectShape } from "./effect.ts";
+import type { Exploration } from "./exploration.ts";
 import type { GameState } from "./game-state.ts";
 import type { Opening, Point } from "./geometry.ts";
 import type { PlayersView } from "./players-view.ts";
+import { decodeMask, encodeMask } from "./mask.ts";
 import { playersOpenings, toPlayersWalls, type PlayersWalls } from "./players-walls.ts";
 import type { Scene } from "./scene.ts";
 import type { Session } from "./session.ts";
@@ -13,14 +15,42 @@ type TableView = Extract<PlayersView, { stage: "table" }>;
 type SceneView = NonNullable<TableView["scene"]>;
 type CreatureView = TableView["creatures"][number];
 
+/** What the caller works out with the engine, as this package has no geometry. */
+export interface PlayersVision {
+  /**
+   * The tokens that the creatures of `listWatchers` see now, not counting those in a covered cell. Naming a
+   * hidden one does not show it.
+   */
+  readonly tokenIds: ReadonlySet<string>;
+}
+
+/**
+ * The characters whose view the players' screen shows, in the current mode and turn. Each has its own token in
+ * it even when it sees nothing, for example because it is blinded.
+ */
+export interface Watchers {
+  readonly creatureIds: readonly string[];
+  /** With `active_highlighted`, during the turn of a character. */
+  readonly highlightedId?: string;
+}
+
+/** `scenes` is there only to find the image of the prepared one. */
+type ViewedState = GameState & { scenes?: readonly Scene[] };
+
 /**
  * The only way from the state to the players' screen. Every field is copied by name, never with a
  * spread, so that what is added to the state stays out. The same view always has the same JSON.
  *
  * `walls` spares the slowest part when it comes from the same scene geometry. Otherwise it is ignored
  * and the walls are made again, so those of another scene cannot end up in the view.
+ *
+ * Without `vision`, a mode with fog shows no token but those of the characters of `listWatchers`.
  */
-export function toPlayersView(state: GameState, walls?: PlayersWalls): PlayersView {
+export function toPlayersView(
+  state: ViewedState,
+  walls?: PlayersWalls,
+  vision?: PlayersVision,
+): PlayersView {
   const { campaign, session } = state;
   const settings = {
     visionMode: session.visionMode,
@@ -33,6 +63,7 @@ export function toPlayersView(state: GameState, walls?: PlayersWalls): PlayersVi
       ...settings,
       tips: listTips(state),
       imageId: session.curtain.imageId,
+      preload: listPreload(state),
     };
   }
   if (session.visionMode === "frozen") return { stage: "frozen", ...settings };
@@ -42,31 +73,99 @@ export function toPlayersView(state: GameState, walls?: PlayersWalls): PlayersVi
     // Without the right scene nothing tells who is hidden.
     return { stage: "table", ...settings, creatures: [], initiative: [] };
   }
+  const isOpen = session.visionMode === "everything";
+  const visible = listVisible(state);
+  const watchers = listWatchers(state);
+  const isInSight = ({ id, creatureId }: Token) =>
+    isOpen || watchers.creatureIds.includes(creatureId) || vision?.tokenIds.has(id) === true;
   const sceneTokens = state.tokens.filter(({ sceneId }) => sceneId === scene?.id);
-  const visible = new Map(
-    state.creatures
-      .filter((creature) => isVisible(creature, state.tokens, scene?.id))
-      .map((creature) => [creature.id, creature]),
+  const tokens = sceneTokens.filter(
+    (token) => !token.hidden && visible.has(token.creatureId) && isInSight(token),
   );
-  const tokens = sceneTokens.filter(({ hidden, creatureId }) => !hidden && visible.has(creatureId));
-  const initiative = session.initiative
-    .map(({ creatureId }) => creatureId)
-    .filter((id) => visible.has(id));
+  const initiative = listOrder(state, visible);
 
   const withToken = new Set(tokens.map(({ creatureId }) => creatureId));
+  const outOfSight = new Set(
+    sceneTokens.map(({ creatureId }) => creatureId).filter((id) => !withToken.has(id)),
+  );
   const shown = new Map(
     [...visible].filter(([id]) => withToken.has(id) || initiative.includes(id)),
   );
+  // An effect follows its creature, so it would tell where one out of sight is.
+  const followed = new Set([...visible.keys()].filter((id) => !outOfSight.has(id)));
   return {
     stage: "table",
     ...settings,
-    scene: scene && viewScene(scene, toPlayersWalls(scene, walls), state, tokens, visible, shown),
+    scene: scene && viewScene(scene, toPlayersWalls(scene, walls), state, tokens, followed, shown),
     creatures: [...shown.values()].map((creature) =>
-      viewCreature(creature, withToken.has(creature.id), campaign.showWounded),
+      viewCreature(creature, {
+        isInSight: !outOfSight.has(creature.id),
+        isWatcher: watchers.creatureIds.includes(creature.id),
+        showWounded: campaign.showWounded,
+      }),
     ),
+    preload: listPreload(state),
+    highlightedId: watchers.highlightedId,
     initiative,
     turn: viewTurn(session, new Set(initiative)),
   };
+}
+
+/**
+ * The active character is that of the turn as the players see it, so that the
+ * turn of a monster that they do not know changes nothing. In any other turn the whole party looks.
+ */
+export function listWatchers(state: GameState): Watchers {
+  const { session } = state;
+  const { visionMode, sceneId } = session;
+  if (sceneId === undefined || visionMode === "everything" || visionMode === "frozen") {
+    return { creatureIds: [] };
+  }
+  const visible = listVisible(state);
+  const onMap = new Set(
+    state.tokens
+      .filter((token) => token.sceneId === sceneId && !token.hidden)
+      .map(({ creatureId }) => creatureId),
+  );
+  const party = [...visible.values()]
+    .filter(({ id, kind }) => kind === "character" && onMap.has(id))
+    .map(({ id }) => id);
+  const turn = viewTurn(session, new Set(listOrder(state, visible)));
+  const active = party.find((id) => id === turn?.creatureId);
+  if (active === undefined || visionMode === "party") return { creatureIds: party };
+  if (visionMode === "active_highlighted") return { creatureIds: party, highlightedId: active };
+  return { creatureIds: [active] };
+}
+
+/** Those that the GM does not hide. The players can still have never seen them. */
+function listVisible({ creatures, tokens, session }: GameState): Map<string, Creature> {
+  return new Map(
+    creatures
+      .filter((creature) => isVisible(creature, tokens, session.sceneId))
+      .map((creature) => [creature.id, creature]),
+  );
+}
+
+/** The turn order without the monsters that the players do not know. */
+function listOrder({ session }: GameState, visible: ReadonlyMap<string, Creature>): string[] {
+  const known = new Set(session.knownCreatureIds);
+  return session.initiative
+    .map(({ creatureId }) => creatureId)
+    .filter((id) => {
+      const kind = visible.get(id)?.kind;
+      // With everything in sight, each visible monster has its token in the view.
+      return kind === "character" || (kind === "monster" && (session.visionMode === "everything" || known.has(id))); // prettier-ignore
+    });
+}
+
+/** The image behind the lowered curtain, and the one that the GM asked to prepare. Never anything else. */
+function listPreload({ scene, scenes, session }: ViewedState): string[] | undefined {
+  const { curtain, sceneId, preparedSceneId } = session;
+  const files = new Set<string>();
+  if (curtain.lowered && scene && scene.id === sceneId) files.add(scene.image.fileId);
+  const prepared = scenes?.find(({ id }) => id === preparedSceneId);
+  if (prepared && prepared.id !== sceneId) files.add(prepared.image.fileId);
+  return files.size > 0 ? [...files] : undefined;
 }
 
 /**
@@ -105,8 +204,13 @@ function viewTurn({ turn, initiative }: Session, visible: ReadonlySet<string>): 
   return last && { creatureId: last.creatureId, round: turn.round - 1 };
 }
 
-function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolean): CreatureView {
+function viewCreature(
+  creature: Creature,
+  { isInSight, isWatcher, showWounded }: Record<"isInSight" | "isWatcher" | "showWounded", boolean>,
+): CreatureView {
   const { id, name, kind, hitPoints, darkvision } = creature;
+  // What happens to a monster out of sight is not known: only its name stays in the turn order.
+  if (kind === "monster" && !isInSight) return { kind, id, name, markers: [] };
   const fields = {
     id,
     name,
@@ -117,7 +221,7 @@ function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolea
     const wounded = showWounded ? hitPoints.current < hitPoints.max : undefined;
     return { kind, ...fields, wounded };
   }
-  const sees = hasToken && contributesToPartyView(creature.markers);
+  const sees = isWatcher && contributesToPartyView(creature.markers);
   return { kind, ...fields, sight: sees ? { darkvision } : undefined };
 }
 
@@ -141,9 +245,9 @@ function viewMarker(marker: StatusMarker): CreatureView["markers"][number] {
 function viewScene(
   scene: Scene,
   walls: PlayersWalls,
-  { exploration, session: { framing } }: GameState,
+  { exploration, session: { framing, visionMode } }: GameState,
   tokens: readonly Token[],
-  visible: ReadonlyMap<string, Creature>,
+  followed: ReadonlySet<string>,
   shown: ReadonlyMap<string, Creature>,
 ): SceneView {
   const { image, grid } = scene;
@@ -175,7 +279,7 @@ function viewScene(
       polygon: polygon.map(viewPoint),
     })),
     effects: scene.effects
-      .filter(({ attachedCreatureId: id }) => id === undefined || visible.has(id))
+      .filter(({ attachedCreatureId: id }) => id === undefined || followed.has(id))
       .map((effect) => viewEffect(effect, shown)),
     tokens: tokens.map(({ id, creatureId, position, size }) => {
       const creature = shown.get(creatureId);
@@ -187,15 +291,24 @@ function viewScene(
       };
     }),
     exploration:
-      exploration?.sceneId === scene.id
-        ? {
-            cellSize: exploration.cellSize,
-            columns: exploration.columns,
-            rows: exploration.rows,
-            seen: exploration.seen,
-          }
+      exploration?.sceneId === scene.id && visionMode !== "everything"
+        ? viewExploration(exploration)
         : undefined,
   };
+}
+
+/** What the GM revealed looks explored, and what is covered does not. */
+function viewExploration(exploration: Exploration): SceneView["exploration"] {
+  const { cellSize, columns, rows, seen, revealed, covered } = exploration;
+  const cells = { cellSize, columns, rows };
+  if (revealed === undefined && covered === undefined) return { ...cells, explored: seen };
+  const explored = decodeMask(seen);
+  const added = revealed === undefined ? undefined : decodeMask(revealed);
+  const removed = covered === undefined ? undefined : decodeMask(covered);
+  for (const [index, byte] of explored.entries()) {
+    explored[index] = (byte | (added?.[index] ?? 0)) & ~(removed?.[index] ?? 0);
+  }
+  return { ...cells, explored: encodeMask(explored), covered };
 }
 
 function viewPoint([x, y]: Point): Point {

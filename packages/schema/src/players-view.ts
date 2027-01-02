@@ -116,12 +116,16 @@ const sceneViewSchema = z.strictObject({
   zones: z.array(zoneViewSchema),
   effects: z.array(effectViewSchema),
   tokens: z.array(tokenViewSchema),
+  /** Absent with the mode `everything`. */
   exploration: z
     .strictObject({
       cellSize: pixelsSchema,
       columns: z.int(),
       rows: z.int(),
-      seen: z.base64(),
+      /** Seen before or revealed by the GM: dark and without tokens, where nobody looks now. */
+      explored: z.base64(),
+      /** Nothing is shown there, even if a character looks. */
+      covered: z.base64().optional(),
     })
     .optional(),
 });
@@ -139,7 +143,6 @@ const markerViewSchema = z.discriminatedUnion("type", [
 const creatureViewFields = {
   id: idSchema,
   name: nameSchema,
-  /** Image of the active appearance. */
   /** That of the active appearance. Without one, the initials of the name are shown. */
   imageId: idSchema.optional(),
   markers: z.array(markerViewSchema),
@@ -149,16 +152,19 @@ const creatureViewSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     ...creatureViewFields,
     kind: z.literal("character"),
-    /** Present when what the character sees is part of the party view. */
+    /** Present when the mode shows what the character sees. */
     sight: z.strictObject({ darkvision: distanceSchema }).optional(),
   }),
   z.strictObject({
     ...creatureViewFields,
     kind: z.literal("monster"),
-    /** Present when the campaign shows it. */
+    /** Present when the campaign shows it and the monster is in sight. */
     wounded: z.boolean().optional(),
   }),
 ]);
+
+/** Map images to load without showing them, as the GM is about to. They say nothing else of their scene. */
+const preloadSchema = z.array(idSchema).max(2).optional();
 
 const settingsFields = {
   visionMode: visionModeSchema,
@@ -173,6 +179,8 @@ export const playersViewSchema = z.discriminatedUnion("stage", [
     stage: z.literal("curtain"),
     tips: z.array(z.string()),
     imageId: idSchema.optional(),
+    /** The scene behind the curtain, and the one that the GM prepares. */
+    preload: preloadSchema,
   }),
   /** The client keeps what it was showing, while the GM works. */
   z.strictObject({ ...settingsFields, stage: z.literal("frozen") }),
@@ -183,6 +191,10 @@ export const playersViewSchema = z.discriminatedUnion("stage", [
     scene: sceneViewSchema.optional(),
     /** Those with a token in the view or a place in `initiative`. */
     creatures: z.array(creatureViewSchema),
+    /** The one that the GM prepares. */
+    preload: preloadSchema,
+    /** The character whose sight is at full intensity, with the mode `active_highlighted`. */
+    highlightedId: idSchema.optional(),
     /** Ids of creatures, in turn order. */
     initiative: z.array(idSchema),
     /** Absent outside combat. Always a creature in `initiative`. */

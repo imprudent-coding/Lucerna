@@ -11,7 +11,9 @@ export function applyChanges(state: TableState, changes: Changes): TableState {
   const session = changes.session ?? state.session;
   const scenes = merge(state.scenes, changes.scenes, deleted.scenes, byId);
   const explorations = merge(state.explorations, changes.explorations, deleted.explorations, byScene); // prettier-ignore
+  const lastStep = changes.lastStep === undefined ? state.lastStep : changes.lastStep;
   return {
+    ...(lastStep && { lastStep }),
     campaign: changes.campaign ?? state.campaign,
     otherGeneralTips: state.otherGeneralTips,
     session,

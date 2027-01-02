@@ -42,6 +42,14 @@ export const gmServerMessageSchema = z.discriminatedUnion("type", [
     requestId: idSchema,
     error: protocolErrorSchema,
   }),
+  /**
+   * After the opening and at each change: the files that each open players' screen has loaded, or given up,
+   * among those that it can have now. The screens have no name, and nothing of this is stored.
+   */
+  z.strictObject({
+    type: z.literal("players_screens"),
+    screens: z.array(z.strictObject({ ready: z.array(idSchema), failed: z.array(idSchema) })),
+  }),
   /** About a message without a valid request id, such as a wrong hello. */
   z.strictObject({ type: z.literal("error"), error: protocolErrorSchema }),
 ]);

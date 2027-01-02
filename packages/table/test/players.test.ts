@@ -72,11 +72,25 @@ test("it loads a video only if its effect is in the view", () => {
   expect(filesOf(state)).not.toContain("hidden");
 });
 
-test("under the curtain it loads only the illustration, if there is one", () => {
+test("under the curtain it loads only the illustration, if there is one, and the map behind it", () => {
   const lower = (curtain: object) =>
     filesOf(apply(tableState(), "set_curtain", { curtain: { lowered: true, ...curtain } }).state);
-  expect(lower({ imageId: "curtain" })).toEqual(["curtain"]);
-  expect(lower({})).toEqual([]);
+  expect(lower({ imageId: "curtain" }).sort()).toEqual(["curtain", "map-1"]);
+  expect(lower({})).toEqual(["map-1"]);
+});
+
+test("it loads the image of the next scene only if the GM asked, or behind the curtain", () => {
+  const state = tableState();
+  expect(filesOf(state)).not.toContain("map-double");
+  state.session.preparedSceneId = "s3";
+  expect(filesOf(state).sort()).toEqual(["look-2", "map-1", "map-double"]);
+  expect(JSON.stringify(playersView(state))).not.toMatch(new RegExp(`${SECRET}|s3|"width":800`));
+  const curtain = { lowered: true, imageId: "curtain" };
+  const lowered = apply(state, "set_curtain", { curtain }).state;
+  expect(filesOf(lowered).sort()).toEqual(["curtain", "map-1", "map-double"]);
+  const shown = apply(lowered, "show_scene", { sceneId: "s3" }).state;
+  expect(filesOf(shown).sort()).toEqual(["curtain", "map-double"]);
+  expect(shown.session.preparedSceneId).toBeUndefined();
 });
 
 test("a frozen view names no file", () => {

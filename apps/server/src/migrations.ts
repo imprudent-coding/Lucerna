@@ -158,4 +158,18 @@ export const MIGRATIONS: readonly Migration[] = [
       DROP TABLE server_key;
     `,
   },
+  {
+    // See docs/decisions/0027-vision-and-combat-contracts.md. What `undo` can take back, in the form of
+    // `undoStepSchema`. The id is the revision that the command made, so the last one is the largest.
+    name: "undo_steps",
+    sql: `
+      CREATE TABLE undo_steps (
+        campaign_id TEXT NOT NULL REFERENCES campaigns (id) ON DELETE CASCADE,
+        id INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (campaign_id, id),
+        CHECK (data ->> '$.id' IS id)
+      ) STRICT;
+    `,
+  },
 ];

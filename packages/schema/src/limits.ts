@@ -72,6 +72,16 @@ export const MAX_CONTROLLERS = 100;
 export const MAX_COMBATANTS = 500;
 /** Monsters made from a template by one command. */
 export const MAX_COPIES = 100;
+/** What `undo` can take back in one campaign: older steps are forgotten. */
+export const MAX_UNDO_STEPS = 100;
+/** Monsters remembered as seen on the scene shown. The others count as never seen. */
+export const MAX_KNOWN_CREATURES = 5_000;
+/** Points of one stroke of the fog brush: a longer one is sent in parts. */
+export const MAX_STROKE_POINTS = 2_000;
+/** Smallest radius of the fog brush, in pixels. */
+export const MIN_BRUSH_RADIUS = 1;
+/** What the players' screen can say: the characters of a message, and how many at once and then each second. */
+export const PLAYERS_MESSAGES = { maxLength: 256, burst: 50, perSecond: 5 } as const;
 /** Cells of the exploration mask of one scene: 128 KiB, one bit each. */
 export const MAX_EXPLORATION_CELLS = 1_048_576;
 /** Of the secret in the link of the players' screen. */

@@ -100,6 +100,8 @@ const input = {
       { creatureId: "guard", result: 961 },
     ],
     turn: { round: 951, creatureId: hiddenId },
+    // The GM can hide a monster that the players have seen.
+    knownCreatureIds: ["guard", hiddenId, unplacedId],
     curtain: { lowered: false, imageId: secret("curtain") },
     playersScreenLanguage: "it",
   },

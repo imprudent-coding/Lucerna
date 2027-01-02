@@ -5,6 +5,7 @@ import { explorationSchema } from "./exploration.ts";
 import { sceneSchema } from "./scene.ts";
 import { sessionSchema } from "./session.ts";
 import { tokenSchema } from "./token.ts";
+import { stepSummarySchema } from "./undo-step.ts";
 
 /** Everything about a running table. For GM clients only: `toPlayersView` makes the safe copy. */
 export const gameStateSchema = z.strictObject({
@@ -30,5 +31,7 @@ export const tableStateSchema = gameStateSchema.extend({
   scenes: z.array(sceneSchema),
   monsterTemplates: z.array(monsterTemplateSchema),
   explorations: z.array(explorationSchema),
+  /** Absent when there is nothing to undo. */
+  lastStep: stepSummarySchema.exactOptional(),
 });
 export type TableState = z.infer<typeof tableStateSchema>;

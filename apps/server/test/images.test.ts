@@ -850,7 +850,8 @@ test("the players' screen loads only what its view names", () => {
 
   const { session } = loadGameState(database, ref).state;
   saveChanges(database, ref, revision + 1, { session: { ...session, curtain: { lowered: true, imageId: next } } }); // prettier-ignore
-  expect(allowed(viewNow())).toEqual([next]);
+  // The illustration, and the map behind the curtain without its tokens.
+  expect(allowed(viewNow())).toEqual([shown, next]);
 });
 
 const record = (ref: CampaignRef, id: string = randomUUID()): Image => ({

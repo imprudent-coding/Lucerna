@@ -14,18 +14,25 @@ export const distanceUnitSchema = z.enum(["metres", "feet"]);
 export type DistanceUnit = z.infer<typeof distanceUnitSchema>;
 
 const tipFields = {
-  id: idSchema,
   text: multiLineSchema.trim().max(MAX_TEXT_LENGTH).regex(VISIBLE, { error: "blank_text" }),
 };
+
+const general = z.strictObject({ ...tipFields, scope: z.literal("general") });
+const ofCampaign = z.strictObject({ ...tipFields, scope: z.literal("campaign") });
+const ofScene = z.strictObject({ ...tipFields, scope: z.literal("scene"), sceneId: idSchema });
+const id = { id: idSchema };
 
 /** Shown to the players while the curtain is down. */
 export const tipSchema = z.discriminatedUnion("scope", [
   /** For every campaign of the same owner. */
-  z.strictObject({ ...tipFields, scope: z.literal("general") }),
-  z.strictObject({ ...tipFields, scope: z.literal("campaign") }),
-  z.strictObject({ ...tipFields, scope: z.literal("scene"), sceneId: idSchema }),
+  general.extend(id),
+  ofCampaign.extend(id),
+  ofScene.extend(id),
 ]);
 export type Tip = z.infer<typeof tipSchema>;
+
+/** A tip that does not have its id yet. */
+export const newTipSchema = z.discriminatedUnion("scope", [general, ofCampaign, ofScene]);
 
 /** Its scenes, creatures and monster templates refer to it with their `campaignId`. */
 export const campaignSchema = z.strictObject({
