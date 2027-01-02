@@ -340,25 +340,27 @@
       "replaceHelp": "Serve per un'altra versione della stessa mappa, per esempio più grande o notturna: muri, luci e pedine restano sugli stessi punti del disegno.",
       "replaceLimits": "Un'immagine con altre proporzioni è un altro disegno: viene accettata solo se la scena non ha muri, luci, zone o effetti.",
       "replaceRefused": "Questa scena ha muri, luci, zone o effetti, che finirebbero nel posto sbagliato. Usa un'immagine con le stesse proporzioni, oppure crea una nuova scena.",
-      "replaced": "Immagine di {{name}} sostituita."
+      "replaced": "Immagine di {{name}} sostituita.",
+      "deleted": "La scena {{name}} è stata eliminata.",
+      "noGrid": "Griglia da impostare"
     },
     "scale": {
       "title": "Scala e griglia",
       "searching": "Cerco la griglia nel disegno…",
-      "fromName": "Il nome del file dice {{columns, number}} × {{rows, number}} caselle: controlla che le linee arancioni seguano il disegno, anche ai lati della mappa.",
+      "fromName": "Dal nome del file, la mappa è di {{columns, number}} × {{rows, number}} caselle: controlla che le linee arancioni seguano il disegno, anche ai lati della mappa.",
       "fromPixels": "Il nome del file dice {{size, number}} pixel per casella: controlla che le linee arancioni seguano il disegno, anche ai lati della mappa.",
       "fromDrawing": "Ho trovato una griglia nel disegno: controlla che le linee arancioni la seguano, anche ai lati della mappa.",
       "notFound": "Non ho trovato una griglia nel disegno: trascina su {{columns, number}} × {{rows, number}} caselle che riconosci, oppure scegli un altro modo qui sotto.",
       "drawArea": "Trascina su un'area di {{columns, number}} × {{rows, number}} caselle del disegno.",
-      "moveCorners": "Guarda lontano dal rettangolo: se le linee si staccano dal disegno, sposta un angolo o prosegui più lontano.",
+      "moveCorners": "Controlla le linee arancioni anche dall'altra parte della mappa. Se lì non seguono il disegno, sposta un angolo, oppure allarga il rettangolo e correggilo.",
       "moveFarCorner": "Ora il rettangolo è più grande: metti questo angolo esattamente sul disegno.",
       "drawLine": "Trascina tra due punti di cui conosci la distanza.",
       "writeDistance": "Scrivi la distanza tra i due punti, poi fai clic sull'angolo di una casella sulla mappa.",
       "writeWidth": "Scrivi quante caselle è larga la mappa. Se ha un bordo, fai clic sull'angolo di una casella sulla mappa.",
       "columns": "Caselle in larghezza",
       "rows": "Caselle in altezza",
-      "extend": "Prosegui più lontano",
-      "placeArea": "Mettilo al centro",
+      "extend": "Allarga il rettangolo",
+      "placeArea": "Metti un rettangolo sulla mappa",
       "distance": "Distanza",
       "unit": "Unità",
       "units": {
@@ -396,12 +398,26 @@
       "ends": {
         "0": "Primo punto",
         "1": "Secondo punto"
-      }
+      },
+      "notName": "Il disegno ha una griglia diversa da quella nel nome del file: controlla che le linee arancioni la seguano, anche ai lati della mappa.",
+      "kept": "Ho trovato una griglia, ma ho tenuto la tua correzione.",
+      "useFound": "Usa la griglia trovata",
+      "wholeError": "Scrivi un numero intero da 1 a {{max, number}}.",
+      "numberError": "Scrivi un numero da 1 a {{max, number}}.",
+      "distanceError": "Scrivi un numero maggiore di 0.",
+      "offsetError": "Scrivi un numero.",
+      "sizeError": "Una casella deve essere da {{min, number}} a {{max, number}} pixel.",
+      "notSaved": "Questa scena non ha ancora una griglia. Per dargliela, apri «Scala e griglia» (G)."
     }
   },
   "players": {
     "unavailable": "Impossibile aprire questo schermo",
-    "waiting": "La partita sta per cominciare"
+    "waiting": "La partita sta per cominciare",
+    "connecting": "Connessione in corso…",
+    "noAnswer": "Lucerna non risponde. Questo schermo continua a riprovare da solo.",
+    "lost": "Connessione persa",
+    "updated": "Lucerna è stata aggiornata. Ricarica questa pagina.",
+    "fullScreenHint": "Premi F o fai doppio clic per lo schermo intero"
   },
   "demo": {
     "title": "Demo di luce e visione",

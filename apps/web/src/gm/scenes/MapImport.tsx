@@ -1,5 +1,5 @@
-import { gridFromName, type NamedGrid } from "@lucerna/engine";
-import type { Grid, ImageSize, Scene } from "@lucerna/schema";
+import { gridFromName } from "@lucerna/engine";
+import type { ImageSize, Scene } from "@lucerna/schema";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { BackendError } from "../../backend/backend.ts";
@@ -10,11 +10,10 @@ import { useErrorText } from "../../components/error-text.ts";
 import { useNotify } from "../../components/notifications.tsx";
 import { useGm } from "../gm-context.ts";
 import { FileButton } from "./FileButton.tsx";
+import { firstGrid } from "./first-grid.ts";
 import { checkImageFile, sceneNameFrom } from "./image-file.ts";
 import type { ImportedMap, ImportRequest } from "./use-map-import.ts";
 
-/** Squares on the longer side of a map of which nothing is known yet. */
-const USUAL_SQUARES = 30;
 /** Of a copy of the same image in another size. */
 const SAME_PROPORTIONS = 0.01;
 
@@ -90,19 +89,20 @@ function Content({
       if (!isNewDrawing) notify.info(t("gm.scenes.replaced", { name: scene.name }));
       return onDone({ sceneId: request.sceneId, fileName: file.name, isNewDrawing });
     }
+    const grid = firstGrid(gridFromName(file.name, size), size);
     const answer = await send(
       {
         type: "create_scene",
         name: sceneNameFrom(file.name) || t("gm.scenes.unnamed"),
         imageId,
-        grid: firstGrid(gridFromName(file.name, size), size),
+        grid,
       },
       { isSilent: true },
     );
     if (!answer.ok) return show({ phase: "failed", error: answer.error });
     const [sceneId] = answer.value.createdIds;
     if (sceneId === undefined) return onClose();
-    onDone({ sceneId, fileName: file.name, isNewDrawing: true });
+    onDone({ sceneId, fileName: file.name, isNewDrawing: true, grid });
   };
   const latest = useRef(run);
   useEffect(() => {
@@ -164,13 +164,6 @@ function Content({
       </div>
     </div>
   );
-}
-
-/** That of the scale step is better, but it comes when the scene is already there. */
-function firstGrid(named: NamedGrid | null, { width, height }: ImageSize): Grid {
-  if (named) return named.grid;
-  const size = Math.max(1, Math.max(width, height) / USUAL_SQUARES);
-  return { size, offsetX: 0, offsetY: 0 };
 }
 
 function hasSameProportions(a: ImageSize, b: ImageSize): boolean {

@@ -48,6 +48,13 @@ const MAX_PARTS = 5;
 const MAX_STRENGTH_RATIO = 1.5;
 const MAX_COVERAGE_DIFFERENCE = 0.15;
 const MAX_COVERAGE_BETWEEN = 0.5;
+/** How far from the grid another line starts, in pixels. */
+const NEAR = 6;
+/** Compared with the lines of the grid, over a part of the image. */
+const OTHER_STRENGTH = 1.2;
+const PARTS = 4;
+/** Largest mean distance of a third of the lines from their places, in pixels. */
+const MAX_SHIFT = 0.5;
 
 /** What one direction shows at each pixel: how much the whole column, or row, looks like a line. */
 interface Axis {
@@ -78,17 +85,52 @@ interface Lines {
  * two areas is not a line.
  */
 export function findGrid(image: GrayImage): FoundGrid | null {
-  const found: (StrongGrid | null)[] = [null, null];
-  for (const reach of REACHES) {
+  const views = REACHES.flatMap((reach) => {
     const profiles = project(image, reach);
-    for (const [i, sign] of [-1, 1].entries()) {
-      const grid = findLines(profiles.map((bands) => toAxis(bands, sign, reach)));
-      // The borders of a thick line are faint lines too. Of two alike, the first is more exact.
-      if (grid && grid.strength > (found[i]?.strength ?? 0) * 1.25) found[i] = grid;
-    }
+    return [-1, 1].map((sign) => ({
+      sign,
+      axes: profiles.map((bands) => toAxis(bands, sign, reach)),
+    }));
+  });
+  let best: (StrongGrid & { sign: number }) | null = null;
+  for (const { sign, axes } of views) {
+    const grid = findLines(axes);
+    // The borders of a thick line are faint lines too. Of two alike, the first is more exact.
+    const least = (best?.strength ?? 0) * (best?.sign === sign ? 1.25 : 1);
+    if (grid && grid.strength > least) best = { ...grid, sign };
   }
-  const [best] = found.filter((grid) => grid !== null).sort((a, b) => b.strength - a.strength);
-  return best ? { grid: best.grid, confidence: best.confidence } : null;
+  if (!best || hasOtherLines(views, best)) return null;
+  return { grid: best.grid, confidence: best.confidence };
+}
+
+/**
+ * In a part of the image, stronger lines at the same distance are in other places. It can be a second
+ * floor on the same sheet, with its own grid, or this grid is only the shadow of the real one.
+ */
+function hasOtherLines(
+  views: readonly { readonly axes: readonly Axis[] }[],
+  { grid, strength }: StrongGrid,
+): boolean {
+  return [grid.offsetX, grid.offsetY].some((offset, i) =>
+    views.some(({ axes }) => {
+      const axis = axes[i];
+      if (!axis) return false;
+      const end = axis.length / PARTS;
+      return Array.from({ length: PARTS }, (_, part) => part * end).some((start) => {
+        for (let away = NEAR; away <= grid.size - NEAR; away++) {
+          const first = start + modulo(offset - 0.5 + away - start, grid.size);
+          let sum = 0;
+          let count = 0;
+          for (let at = first; at < start + end; at += grid.size) {
+            sum += Math.max(valueAt(axis.strength, at), 0);
+            count++;
+          }
+          if (count >= MIN_LINES - 2 && sum / count > strength * OTHER_STRENGTH) return true;
+        }
+        return false;
+      });
+    }),
+  );
 }
 
 /** The mean of each column in each horizontal band, then of each row in each vertical band. */
@@ -169,6 +211,7 @@ function findLines(axes: readonly Axis[]): StrongGrid | null {
     if (lines.size < MIN_SIZE) continue;
     const confidence = Math.min(...axes.map((axis, i) => coverageOf(axis, lines, i)));
     if (confidence < MIN_CONFIDENCE) continue;
+    if (axes.some((axis, i) => isShifted(axis, lines, i))) continue;
     if (isUneven(axes, lines) || hasLinesBetween(axes, lines)) continue;
     // Pixel 0 goes from 0 to 1, so the middle of a line is half a pixel further.
     const [offsetX = 0, offsetY = 0] = lines.offsets.map((at) => modulo(at + 0.5, lines.size));
@@ -306,6 +349,20 @@ function lineNear({ all, reach }: Axis, place: number): { at: number; weight: nu
     sum += value * i;
   }
   return { at: sum / weight, weight };
+}
+
+/** A part of the image has its lines in other places, as two floors drawn on one sheet. */
+function isShifted(axis: Axis, lines: Lines, i: number): boolean {
+  const shifts = placesOf(axis, lines, i).flatMap(({ at }) => {
+    const line = lineNear(axis, at);
+    return line ? [line.at - at] : [];
+  });
+  const third = Math.ceil(shifts.length / 3);
+  return [0, 1, 2].some((part) => {
+    const own = shifts.slice(part * third, (part + 1) * third);
+    const sum = own.reduce((total, shift) => total + shift, 0);
+    return Math.abs(sum) > MAX_SHIFT * own.length;
+  });
 }
 
 /** The part of the lines that is seen, counting each one once for each band. */

@@ -12,6 +12,10 @@ export interface DrawnGrid {
   /** How much is added to what is under the lines, in levels. */
   levels: number;
   degrees?: number;
+  /** The part of the picture that has it, from 0 to 1. */
+  inside?: readonly [left: number, top: number, right: number, bottom: number];
+  /** Hexagons with this side, in place of the squares. */
+  isHexagonal?: boolean;
 }
 
 export interface Drawing {
@@ -21,6 +25,8 @@ export interface Drawing {
   /** Side of the squares that the map was generated with, which the walls follow. */
   square?: number;
   grid?: DrawnGrid | undefined;
+  /** Another one, as for a second floor on the same sheet. */
+  secondGrid?: DrawnGrid;
   /** Largest random change of each pixel. */
   noise?: number;
   /** Side of floor tiles with dark joints, indoors only, in squares. */
@@ -34,7 +40,7 @@ const grounds = new Map<string, { width: number; height: number; pixels: Float32
 
 /** A picture of a generated map, with its floors, its rock and its walls. */
 export function drawMap(drawing: Drawing): GrayImage {
-  const { seed, columns = 30, rows = 20, square = 70, grid, noise = 4, tiles, jpeg } = drawing;
+  const { seed, columns = 30, rows = 20, square = 70, noise = 4, tiles, jpeg } = drawing;
   const key = [seed, columns, rows, square, tiles].join();
   let ground = grounds.get(key);
   if (!ground) {
@@ -47,7 +53,9 @@ export function drawMap(drawing: Drawing): GrayImage {
   }
   const { width, height } = ground;
   const pixels = ground.pixels.slice();
-  if (grid) drawGrid(pixels, width, height, grid);
+  for (const grid of [drawing.grid, drawing.secondGrid]) {
+    if (grid) drawGrid(pixels, width, height, grid);
+  }
   const image = { width, height, data: new Uint8ClampedArray(width * height) };
   const random = createNoise(seed);
   for (let i = 0; i < pixels.length; i++) {
@@ -119,14 +127,30 @@ function drawGrid(pixels: Float32Array, width: number, height: number, grid: Dra
     const away = Math.abs(place - Math.round(place / size) * size);
     return Math.min(Math.max(thickness / 2 + 0.5 - away, 0), 1, thickness);
   };
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  const [left, top, right, bottom] = grid.inside ?? [0, 0, 1, 1];
+  for (let y = Math.round(top * height); y < bottom * height; y++) {
+    for (let x = Math.round(left * width); x < right * width; x++) {
       const [u, v] = [x + 0.5 - offsetX, y + 0.5 - offsetY];
-      const covered = Math.max(cover(u * cos + v * sin), cover(v * cos - u * sin));
+      const covered = grid.isHexagonal
+        ? Math.min(Math.max(thickness / 2 + 0.5 - toHexagon(u, v, size), 0), 1)
+        : Math.max(cover(u * cos + v * sin), cover(v * cos - u * sin));
       const i = y * width + x;
       pixels[i] = (pixels[i] as number) + covered * levels;
     }
   }
+}
+
+/** The distance from the nearest side of a hexagon. */
+function toHexagon(x: number, y: number, side: number): number {
+  const [across, down] = [side * 3, side * Math.sqrt(3)];
+  const inner = Math.min(
+    ...[0, 0.5].map((shift) => {
+      const u = x - across * (Math.round(x / across - shift) + shift);
+      const v = y - down * (Math.round(y / down - shift) + shift);
+      return Math.max(Math.abs(v), (Math.abs(u) * Math.sqrt(3) + Math.abs(v)) / 2);
+    }),
+  );
+  return Math.abs(down / 2 - inner);
 }
 
 // prettier-ignore

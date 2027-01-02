@@ -7,6 +7,7 @@ import { StrictMode } from "react";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App.tsx";
+import type { GmTable } from "../src/backend/backend.ts";
 import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
 import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
 import { searchGrid } from "../src/gm/tools/scale/search.ts";
@@ -79,11 +80,19 @@ const SIZE: ImageSize = { width: 6600, height: 4000 };
 
 async function openTable(
   change: (data: MemoryData) => void = () => {},
-  { language = "en", size = SIZE }: { language?: Language; size?: ImageSize } = {},
+  {
+    language = "en",
+    size = SIZE,
+    send,
+  }: { language?: Language; size?: ImageSize; send?: GmTable["send"] } = {},
 ) {
   const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
   change(data);
   const backend = createMemoryBackend(data, () => Promise.resolve(size));
+  if (send) {
+    const open = backend.openGmTable.bind(backend);
+    backend.openGmTable = (id) => ({ ...open(id), send });
+  }
   const players = backend.openPlayersTable(SAMPLE_PLAYERS_KEY);
   players.subscribe(() => {});
   window.history.replaceState(null, "", "/#/campaigns/sample");
@@ -158,7 +167,7 @@ test("an image dropped on the window becomes a scene with the grid of its name",
 
   const title = await findScale();
   await waitFor(() => expect(document.activeElement).toBe(title));
-  expect(screen.getByText(/^The name of the file says 33 × 20 squares/)).toBeTruthy();
+  expect(screen.getByText(/^From the name of the file, the map is 33 × 20 squares/)).toBeTruthy();
   expect(screen.getByText("The map is 33 × 20 squares of 200 pixels.")).toBeTruthy();
   const [scene] = table().scenes;
   expect(scene).toMatchObject({ name: "Old mill", grid: { size: 200, offsetX: 0, offsetY: 0 } });
@@ -360,7 +369,7 @@ test("a rectangle is corrected by its corners, goes farther away, and a drag can
   await user.keyboard("{Shift>}{ArrowLeft}{ArrowUp}{/Shift}{ArrowRight}");
   expect(screen.getByText(/squares of 200 pixels\.$/)).toBeTruthy();
 
-  await user.click(button("Go on farther away"));
+  await user.click(button("Make the rectangle larger"));
   expect(screen.getByLabelText<HTMLInputElement>("Squares across").value).toBe("12");
   expect(view.showRect.mock.lastCall?.[0]).toMatchObject({ x: 2000, width: 1200 });
   expect(screen.getByText(/^The rectangle is now larger/)).toBeTruthy();
@@ -441,4 +450,178 @@ test("the search does not change a grid that the user is correcting", async () =
     await Promise.resolve();
   });
   expect(screen.getByText(/squares of 200\.05 pixels\.$/)).toBeTruthy();
+  expect(screen.getByText("A grid was found, but your correction was kept.")).toBeTruthy();
+  await user.click(button("Use the grid that was found"));
+  expect(screen.getByText(/squares of 199 pixels\.$/)).toBeTruthy();
+});
+
+const giveAnswer = (found: FoundGrid | null) =>
+  act(async () => {
+    endSearch(found);
+    await Promise.resolve();
+  });
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const write = async (user: ReturnType<typeof userEvent.setup>, label: string, text: string) => {
+  await user.clear(field(label));
+  await user.type(field(label), text);
+};
+
+test("a saved grid is where the next correction starts", async () => {
+  const { user, table } = await openTable(withoutScenes);
+  dropFiles(pngFile("mill 33x20.png"));
+  await findScale();
+  await giveAnswer(null);
+  await write(user, "Square", "100");
+  await user.keyboard("{Enter}{Enter}");
+  await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(100));
+  await screen.findByText("Grid saved: 66 × 40 squares.");
+
+  vi.mocked(searchGrid).mockClear();
+  await user.keyboard("g");
+  await findScale();
+  expect(screen.getByText(/squares of 100 pixels\.$/)).toBeTruthy();
+  expect(searchGrid).not.toHaveBeenCalled();
+  await user.click(button("Square: 0.05 more"));
+  await user.click(button("Use this grid"));
+  await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(100.05));
+  // Only the last one is shown.
+  expect(screen.getAllByText(/^Grid saved/)).toHaveLength(1);
+
+  // Only when asked.
+  await user.keyboard("g");
+  await findScale();
+  await user.click(screen.getByLabelText("Found by the program"));
+  await waitFor(() => expect(searchGrid).toHaveBeenCalled());
+});
+
+test("the drawing wins over a name that says something else", async () => {
+  await openTable(withoutScenes);
+  dropFiles(pngFile("mill 33x20.png"));
+  await findScale();
+  await giveAnswer({ grid: { size: 190, offsetX: 50, offsetY: 50 }, confidence: 1 });
+  expect(screen.getByText(/squares of 190 pixels\.$/)).toBeTruthy();
+  expect(screen.getByText(/^The drawing has a grid that is different from the name/)).toBeTruthy();
+});
+
+test("a scene left without a grid says so, and asks again", async () => {
+  const { user } = await openTable(withoutScenes);
+  dropFiles(pngFile("mill.png"));
+  await findScale();
+  await giveAnswer(null);
+  await user.click(button("Cancel"));
+  expect(screen.getByText(/^This scene has no grid yet/)).toBeTruthy();
+  expect(screen.getByText("Grid to set")).toBeTruthy();
+  await waitFor(() => expect(view.update.mock.lastCall?.[0].grid.isShown).toBe(false));
+  await user.keyboard("g");
+  await findScale();
+  expect(screen.queryByText(/^The map is/)).toBeNull();
+});
+
+test("a number that cannot be used is an error, and is not applied", async () => {
+  const { user, table } = await openTable(withoutScenes);
+  dropFiles(pngFile("mill.png"));
+  await findScale();
+  await giveAnswer(null);
+  const before = table();
+  const expectRefused = async (error: string) => {
+    expect(screen.getByText(error)).toBeTruthy();
+    expect(screen.queryByText(/^The map is/)).toBeNull();
+    await user.click(button("Use this grid"));
+    await user.keyboard("{Enter}");
+    expect(table()).toBe(before);
+  };
+  drag([200, 200], [800, 800]);
+  for (const text of ["0", "5000", "2.5", " "]) {
+    await write(user, "Squares across", text);
+    await expectRefused("Write a whole number from 1 to 825.");
+  }
+  await write(user, "Squares across", "300");
+  await write(user, "Squares down", "300");
+  await expectRefused("A square must be from 8 to 6,600 pixels.");
+
+  await user.click(screen.getByLabelText("The width of the map in squares"));
+  for (const text of ["2000", "0", " "]) {
+    await write(user, "Squares across the whole map", text);
+    await expectRefused("Write a number from 1 to 825.");
+  }
+  await write(user, "Squares across the whole map", "66");
+  for (const text of ["3", "9000", "x"]) {
+    await write(user, "Square", text);
+    await user.tab();
+    await expectRefused("A square must be from 8 to 6,600 pixels.");
+    expect(field("Square").value).toBe(text);
+  }
+  await write(user, "Square", "100");
+  await user.keyboard("{Enter}{Enter}");
+  await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(100));
+});
+
+test("Enter and Escape work in the fields, and a comma is for the decimals", async () => {
+  const { user, table } = await openTable(withoutScenes);
+  dropFiles(pngFile("mill.png"));
+  await findScale();
+  await giveAnswer(null);
+  await write(user, "Square", "110,35{Enter}");
+  expect(screen.getByText(/squares of 110\.35 pixels\.$/)).toBeTruthy();
+  expect(table().scenes[0]?.grid.size).not.toBe(110.35);
+  await user.type(field("Square"), "{Enter}");
+  await waitFor(() => expect(table().scenes[0]?.grid.size).toBe(110.35));
+  await user.keyboard("g");
+  await findScale();
+  await user.type(field("Squares across"), "{Escape}");
+  expect(screen.queryByRole("heading", { level: 2, name: "Scale and grid" })).toBeNull();
+});
+
+test("a correction moves the rectangle and the grid together", async () => {
+  const { user } = await openTable();
+  await user.keyboard("g");
+  await findScale();
+  drag([400, 500], [670, 770]);
+  await write(user, "Square", "100");
+  await user.keyboard("{Enter}");
+  // 400 and 500 are on the lines, as the first corner of the rectangle.
+  expect([field("From the left").value, field("From the top").value]).toEqual(["0", "0"]);
+  const corner = button("Bottom right corner");
+  corner.focus();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByText(/squares of 100\.17 pixels\.$/)).toBeTruthy();
+  expect(Number(field("From the left").value)).toBeCloseTo(400 % (100 + 1 / 6), 2);
+});
+
+test("a correction is still there if the saving fails", async () => {
+  let end: ((result: Awaited<ReturnType<GmTable["send"]>>) => void) | undefined;
+  const { user } = await openTable(undefined, {
+    send: () =>
+      new Promise((resolve) => {
+        end = resolve;
+      }),
+  });
+  await user.keyboard("g");
+  await findScale();
+  drag([33, 47], [303, 317]);
+  await user.click(button("Use this grid"));
+  await user.keyboard("{Escape}");
+  await user.type(field("Square"), "{Escape}");
+  await act(async () => {
+    end?.({ ok: false, error: { code: "connection_lost", params: {} } });
+    await Promise.resolve();
+  });
+  expect(screen.getByText(/squares of 90 pixels\.$/)).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("heading", { level: 2, name: "Scale and grid" })).toBeNull();
+});
+
+test("a scene deleted in another window is announced, and its tool is closed", async () => {
+  const { backend, user } = await openTable(addScenes("Crypt"));
+  await openScenes(user);
+  await user.click(button("Crypt"));
+  await user.keyboard("g");
+  await findScale();
+  const other = backend.openGmTable("sample");
+  other.subscribe(() => {});
+  await act(async () => {
+    await other.send({ type: "delete_scene", sceneId: "crypt" });
+  });
+  expect(await screen.findByText("The scene Crypt has been deleted.")).toBeTruthy();
+  expect(screen.queryByRole("heading", { level: 2, name: "Scale and grid" })).toBeNull();
 });

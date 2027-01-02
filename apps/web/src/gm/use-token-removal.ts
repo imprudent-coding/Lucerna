@@ -23,7 +23,7 @@ export function useTokenRemoval(
       const answer = await send({ type: "remove_token", tokenId: id });
       if (!answer.ok) return;
       const { sceneId, creatureId, position, size, hidden } = token;
-      notify.info(t("gm.tokens.removed", { name: creature.name }), {
+      notify.info(t("gm.tokens.removed", { name: creature.name }), undefined, {
         label: t("gm.tokens.putBack"),
         run: () =>
           void send({

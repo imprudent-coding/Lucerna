@@ -27,7 +27,7 @@ import type {
 import { PixiGrid } from "./pixi-grid.ts";
 import { PixiPicture } from "./pixi-picture.ts";
 import { PixiShapes } from "./pixi-shapes.ts";
-import { TokenImages } from "./pixi-textures.ts";
+import { TokenImages, type TokenImage } from "./pixi-textures.ts";
 import { PixiToken, type TokenContext } from "./pixi-token.ts";
 import { Retries } from "./retries.ts";
 import type { MapShape } from "./shapes.ts";
@@ -37,6 +37,10 @@ import { ToolPointer } from "./tool-pointer.ts";
 
 const ZOOM_STEP = 1.5;
 const FLIGHT_MS = 300;
+/** The framing of the players' screen changes more slowly, to be followed from a distance. */
+const FRAMING_MS = 900;
+/** From one map to another on the players' screen. */
+const MAP_FADE_MS = 700;
 /** How long dropped tokens wait for the model to change. */
 const ANSWER_MS = 1000;
 const GHOST_ALPHA = 0.35;
@@ -46,6 +50,23 @@ const EMPTY_MAP: MapModel = {
   grid: { size: 1, offsetX: 0, offsetY: 0, isShown: false },
   tokens: [],
 };
+
+/** A map that is loading while another one, or nothing, is on the screen. */
+interface NextMap {
+  model: MapModel;
+  readonly picture: PixiPicture;
+  /** Kept in memory, so that its tokens appear with their images. */
+  images: readonly TokenImage[];
+}
+
+const isSameRect = (a: Rect | null | undefined, b: Rect | null | undefined) =>
+  a === b ||
+  (a != null &&
+    b != null &&
+    a.x === b.x &&
+    a.y === b.y &&
+    a.width === b.width &&
+    a.height === b.height);
 
 export class PixiMapView implements MapView {
   readonly canvas: HTMLCanvasElement;
@@ -59,7 +80,7 @@ export class PixiMapView implements MapView {
   readonly #answers = new Set<ReturnType<typeof setTimeout>>();
 
   readonly #retries = new Retries();
-  readonly #picture: PixiPicture;
+  #picture: PixiPicture;
   readonly #grid = new PixiGrid();
   readonly #ghostLayer = new Container({ alpha: GHOST_ALPHA });
   readonly #tokenLayer = new Container();
@@ -73,10 +94,13 @@ export class PixiMapView implements MapView {
   readonly #ghosts = new Map<string, PixiToken>();
 
   #model = EMPTY_MAP;
+  /** Only on the players' screen. */
+  #next: NextMap | null = null;
   readonly #board = new TokenBoard(EMPTY_MAP, () => this.#hasMotion());
   #view: Size = { width: 0, height: 0 };
   #camera: Camera = { center: [0, 0], scale: 1 };
-  #flight: { readonly from: Camera; readonly start: number } | null = null;
+  #flight: { readonly from: Camera; readonly start: number; readonly duration: number } | null =
+    null;
   /** What stays in view when the size changes. `null` after the user moved the camera. */
   #subject: Rect | "map" | null = "map";
   /** Of the pointer that drags, in the view: the map can move under it. */
@@ -121,6 +145,7 @@ export class PixiMapView implements MapView {
       this.#tokenLayer,
       this.#shapeLayers.above,
     );
+    this.#world.visible = options.isInteractive;
     const { canvas } = this;
     // Otherwise it would take part in the size of the container that it follows.
     canvas.style.position = "absolute";
@@ -150,20 +175,35 @@ export class PixiMapView implements MapView {
 
   update(model: MapModel): void {
     if (this.#isDisposed) return;
+    if (!this.#options.isInteractive) {
+      if (model.image.source !== this.#model.image.source) return this.#prepare(model);
+      // The map that was loading is no longer wanted.
+      this.#dropNext();
+    }
+    this.#apply(model);
+  }
+
+  #apply(model: MapModel): void {
     const last = this.#model;
     const now = performance.now();
     this.#model = model;
     this.#board.update(model, now);
-    const { image, grid, tokens } = model;
+    const { image, grid, tokens, framing } = model;
     const isOtherMap = image.source !== last.image.source;
-    if (isOtherMap) this.#loadPicture();
+    if (isOtherMap && this.#options.isInteractive) this.#loadPicture();
     const isResized = image.width !== last.image.width || image.height !== last.image.height;
     if (isResized) this.#picture.resize(image);
     if (isOtherMap || isResized) {
       // Its positions were on the old one.
       if (this.#pointer.cancel()) this.#input?.cancelDrag();
       if (this.#isDisposed) return;
-      this.fit();
+    }
+    const isNewPlace = isOtherMap || isResized;
+    if (framing === undefined) {
+      if (isNewPlace) this.fit();
+    } else if (isNewPlace || !isSameRect(framing, last.framing)) {
+      this.#subject = framing ?? "map";
+      this.#frameSubject({ animate: !isNewPlace }, FRAMING_MS);
     }
 
     this.#grid.mesh.visible = grid.isShown;
@@ -277,6 +317,7 @@ export class PixiMapView implements MapView {
     this.#listeners.abort();
     this.#input?.dispose();
     this.#resizes.disconnect();
+    this.#dropNext();
     this.#destroyTokens();
     this.#picture.clear();
     this.#grid.destroy();
@@ -293,14 +334,14 @@ export class PixiMapView implements MapView {
   // Camera
 
   /** Without the animation: `#camera` is where it goes, and the calls in the meantime start there. */
-  #aim(camera: Camera, { animate = false }: CameraOptions = {}): void {
+  #aim(camera: Camera, { animate = false }: CameraOptions = {}, duration = FLIGHT_MS): void {
     // Without a size there is nothing to move, and what to show is still to be framed.
     if (this.#view.width === 0) return;
     const now = performance.now();
     const from = this.#cameraAt(now);
     this.#camera = camera;
     this.#subject = null;
-    this.#flight = animate && this.#hasMotion() ? { from, start: now } : null;
+    this.#flight = animate && this.#hasMotion() ? { from, start: now, duration } : null;
     this.#followDrag();
     this.#requestFrame();
   }
@@ -308,15 +349,15 @@ export class PixiMapView implements MapView {
   #cameraAt(now: number): Camera {
     const flight = this.#flight;
     if (!flight) return this.#camera;
-    return between(flight.from, this.#camera, easeOut(now - flight.start, FLIGHT_MS));
+    return between(flight.from, this.#camera, easeOut(now - flight.start, flight.duration));
   }
 
-  #frameSubject(options?: CameraOptions): void {
+  #frameSubject(options?: CameraOptions, duration?: number): void {
     const subject = this.#subject;
     const { image } = this.#model;
     if (subject === null || this.#view.width === 0) return;
     const rect = subject === "map" ? { x: 0, y: 0, ...image } : subject;
-    this.#aim(fitRect(rect, this.#view, image), options);
+    this.#aim(fitRect(rect, this.#view, image), options, duration);
     this.#subject = subject;
   }
 
@@ -494,7 +535,7 @@ export class PixiMapView implements MapView {
     const now = Math.max(time, performance.now());
     if (this.#isLost || this.#view.width === 0) return;
     const camera = this.#cameraAt(now);
-    if (this.#flight && now >= this.#flight.start + FLIGHT_MS) this.#flight = null;
+    if (this.#flight && now >= this.#flight.start + this.#flight.duration) this.#flight = null;
     const [x, y] = toScreen(camera, this.#view, [0, 0]);
     this.#world.position.set(x, y);
     this.#world.scale.set(camera.scale);
@@ -569,6 +610,75 @@ export class PixiMapView implements MapView {
     }, onFailure);
   }
 
+  /** Loads another map, and leaves on the screen what is there. */
+  #prepare(model: MapModel): void {
+    const { image, tokens } = model;
+    if (this.#next?.model.image.source !== image.source) {
+      this.#dropNext();
+      const picture = new PixiPicture(this.#renderer, this.#retries);
+      const next: NextMap = { model, picture, images: [] };
+      this.#next = next;
+      const onFailure = (error: unknown) => this.#options.onImageError?.(error);
+      picture.load(image.source, image, onFailure).then((isComplete) => {
+        if (isComplete && this.#next === next) this.#showNext(next);
+      }, onFailure);
+    }
+    const next = this.#next;
+    if (!next) return;
+    next.model = model;
+    const old = next.images;
+    next.images = tokens.flatMap((token) =>
+      token.image === null ? [] : [this.#tokenContext.images.use(token.image)],
+    );
+    for (const use of old) use.release();
+  }
+
+  #showNext({ model, picture, images }: NextMap): void {
+    this.#next = null;
+    this.#fadeOutCopy();
+    this.#picture.clear();
+    this.#picture.container.destroy();
+    this.#picture = picture;
+    this.#world.addChildAt(picture.container, 0);
+    this.#world.visible = true;
+    // Its size can have been corrected while it was loading.
+    picture.resize(model.image);
+    this.#apply(model);
+    for (const use of images) use.release();
+    this.#draw(performance.now());
+    this.#options.onImageShown?.();
+  }
+
+  #dropNext(): void {
+    const next = this.#next;
+    if (!next) return;
+    this.#next = null;
+    next.picture.clear();
+    next.picture.container.destroy();
+    for (const use of next.images) use.release();
+  }
+
+  /** Covers the canvas with what it shows now, which fades. The map itself can then go at once. */
+  #fadeOutCopy(): void {
+    if (this.#model === EMPTY_MAP || this.#isLost || !this.#hasMotion()) return;
+    const { canvas } = this;
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    // The canvas can be read only in the same task that draws it.
+    this.#draw(performance.now());
+    copy.getContext("2d")?.drawImage(canvas, 0, 0);
+    // Opaque around the map too, or the new one would appear there at once.
+    copy.style.cssText =
+      "position: absolute; inset: 0; width: 100%; height: 100%; background: var(--background)";
+    canvas.after(copy);
+    const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: MAP_FADE_MS,
+      easing: "ease-in-out",
+    });
+    fade.onfinish = () => copy.remove();
+  }
+
   #destroyTokens(): void {
     for (const shapes of [this.#tokens, this.#ghosts]) {
       for (const shape of shapes.values()) shape.destroy();
@@ -579,8 +689,18 @@ export class PixiMapView implements MapView {
   /** The browser took the graphics memory away, and the bitmaps copied there are closed. */
   readonly #restore = () => {
     this.#isLost = false;
+    const wanted = this.#next?.model ?? this.#model;
+    this.#dropNext();
     this.#destroyTokens();
+    if (!this.#options.isInteractive) {
+      // The server could refuse the map that was shown, if another one was on its way.
+      this.#picture.clear();
+      this.#world.visible = false;
+      this.#model = EMPTY_MAP;
+      if (wanted !== EMPTY_MAP) this.#prepare(wanted);
+      return;
+    }
     this.#loadPicture();
-    this.update(this.#model);
+    this.update(wanted);
   };
 }

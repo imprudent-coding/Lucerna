@@ -85,7 +85,7 @@ export function toPlayersMapModel(
 ): MapModel | null {
   if (!scene) return null;
   const byId = new Map(creatures.map((creature) => [creature.id, creature]));
-  return toModel(
+  const model = toModel(
     scene,
     findImage,
     scene.tokens.flatMap(({ id, creatureId, position, size }) => {
@@ -105,6 +105,7 @@ export function toPlayersMapModel(
       };
     }),
   );
+  return model && { ...model, framing: scene.framing ?? null };
 }
 
 function toModel(

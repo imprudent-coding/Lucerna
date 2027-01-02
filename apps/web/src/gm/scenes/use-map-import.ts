@@ -1,3 +1,4 @@
+import type { Grid, Scene } from "@lucerna/schema";
 import { useCallback, useState } from "react";
 
 /** An image to upload, or null to ask for one, for a new scene or for `sceneId`. */
@@ -11,7 +12,12 @@ export interface ImportedMap {
   readonly fileName: string;
   /** The grid must be checked. */
   readonly isNewDrawing: boolean;
+  /** The provisional one of a new scene. */
+  readonly grid?: Grid;
 }
+
+const isSame = (a: Grid, b: Grid) =>
+  a.size === b.size && a.offsetX === b.offsetX && a.offsetY === b.offsetY;
 
 /** One image at a time becomes a scene, and its name is kept to suggest the grid. */
 export function useMapImport(
@@ -19,7 +25,8 @@ export function useMapImport(
   setMode: (modeId: string) => void,
 ) {
   const [importing, setImporting] = useState<ImportRequest | null>(null);
-  const [fileNames, setFileNames] = useState<ReadonlyMap<string, string>>(new Map());
+  /** Those whose grid is not confirmed yet. */
+  const [drawings, setDrawings] = useState<ReadonlyMap<string, ImportedMap>>(new Map());
 
   const importMap = useCallback(
     (file: File | null, sceneId?: string) =>
@@ -28,15 +35,27 @@ export function useMapImport(
   );
   const closeImport = useCallback(() => setImporting(null), []);
   const finishImport = useCallback(
-    ({ sceneId, fileName, isNewDrawing }: ImportedMap) => {
+    (map: ImportedMap) => {
       setImporting(null);
-      if (!isNewDrawing) return;
-      setFileNames((names) => new Map([...names, [sceneId, fileName]]));
-      openScene(sceneId);
+      if (!map.isNewDrawing) return;
+      setDrawings((current) => new Map([...current, [map.sceneId, map]]));
+      openScene(map.sceneId);
       setMode("scale");
     },
     [openScene, setMode],
   );
-  const fileNameOf = useCallback((sceneId: string) => fileNames.get(sceneId), [fileNames]);
-  return { importing, importMap, closeImport, finishImport, fileNameOf };
+  const fileNameOf = useCallback(
+    ({ id, grid }: Scene) => {
+      const map = drawings.get(id);
+      // Another window can have confirmed one.
+      return map && (!map.grid || isSame(map.grid, grid)) ? map.fileName : undefined;
+    },
+    [drawings],
+  );
+  const confirmGrid = useCallback(
+    (sceneId: string) =>
+      setDrawings((current) => new Map([...current].filter(([id]) => id !== sceneId))),
+    [],
+  );
+  return { importing, importMap, closeImport, finishImport, fileNameOf, confirmGrid };
 }
