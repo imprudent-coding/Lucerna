@@ -146,6 +146,15 @@ function check(
   const obstacles = prepareObstacles(scene);
   const lighting = lightScene(obstacles, { ...scene, ambientLight: ambient });
   const gridSize = scene.grid.size;
+  // Where daylight enters is checked in daylight.test.ts, and here what each of its sources lights.
+  const sourcesOfAll = lighting.lights.map(({ light }) => light);
+  const betweenLight = (light: (typeof sourcesOfAll)[number], to: Point): Answer => {
+    const { position: from } = light;
+    if (!("inwards" in light)) return oracle.between(from, to);
+    const ahead = (to[0] - from[0]) * light.inwards[0] + (to[1] - from[1]) * light.inwards[1];
+    if (Math.abs(ahead) < 2 * MARGIN) return "doubt";
+    return ahead < 0 ? "blocked" : oracle.between(from, to);
+  };
   const count = { blocked: 0, clear: 0, doubt: 0, polygon: 0 };
   const problems: string[] = [];
 
@@ -168,13 +177,14 @@ function check(
     what: string,
     from: Point,
     polygon: readonly (readonly [number, number])[],
+    between = (to: Point) => oracle.between(from, to),
   ) => {
     for (const [x, y] of polygon) {
       const d = Math.hypot(x - from[0], y - from[1]);
       if (d <= MARGIN) continue;
       const t = 1 - MARGIN / d;
       const before: Point = [from[0] + t * (x - from[0]), from[1] + t * (y - from[1])];
-      if (oracle.between(from, before) === "blocked") problems.push(`${what}: spike to ${x},${y}`);
+      if (between(before) === "blocked") problems.push(`${what}: spike to ${x},${y}`);
     }
   };
   const full = lightScene(obstacles, { ...scene, lights: [], zones: [], ambientLight: "day" });
@@ -196,13 +206,13 @@ function check(
       const isNear = d <= darkvision * gridSize;
       inDarkvision(to, sight === "clear" && isNear);
 
-      const sources = scene.lights.map((light) => {
+      const sources = sourcesOfAll.map((light) => {
         const far = Math.hypot(to[0] - light.position[0], to[1] - light.position[1]) / gridSize;
         const level: LightLevel =
           far <= light.bright ? "bright" : far <= light.bright + light.dim ? "dim" : "darkness";
         return {
           level,
-          reach: level === "darkness" ? "blocked" : oracle.between(light.position, to),
+          reach: level === "darkness" ? "blocked" : betweenLight(light, to),
         };
       });
       if (sources.some(({ reach }) => reach === "doubt")) continue;
@@ -225,11 +235,11 @@ function check(
   }
 
   for (const { light, bright, lit } of lighting.lights) {
-    checkVertices(`lit of ${light.id}`, light.position, lit);
+    checkVertices(`lit of ${light.id}`, light.position, lit, (to) => betweenLight(light, to));
     const isBright = comparePolygon(`bright of ${light.id}`, bright);
     const isLit = comparePolygon(`lit of ${light.id}`, lit);
     for (const to of targetsFrom(light.position, scene, targetCount / 4, random)) {
-      const reach = oracle.between(light.position, to);
+      const reach = betweenLight(light, to);
       if (reach === "doubt") continue;
       const far = Math.hypot(to[0] - light.position[0], to[1] - light.position[1]) / gridSize;
       isBright(to, reach === "clear" && far <= light.bright);

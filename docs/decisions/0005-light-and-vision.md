@@ -47,6 +47,19 @@ and joins vertices closer than 0.00001 pixels. Point queries use the exact radiu
 The caller keeps the results: there is no hidden cache. The view of a creature does not depend on
 light, so changing a light does not recompute it. A light considers only the walls within its radius.
 
+**Daylight indoors.** Each window or open door with an indoor zone on exactly one side is a row of ordinary sources
+(`daylight.ts`), placed in `Lighting.lights` after those of the scene. So points, areas, the server and both screens
+use it without knowing about it.
+
+- There is a source near each end of the opening and about one for each square between, at most 32. One in the middle
+  would leave dark what a pillar or a jamb hides from it. An exact light from a line would need areas of another kind.
+- It reaches 4 squares of bright light and 4 more of dim light, like a torch: a room of common size is bright near the
+  window and dim at the back. At twilight the bright part becomes dim and the rest dark.
+- Which side is indoors is asked half a square away, in the middle of the square beside the wall. So the edge of a zone can be
+  almost half a square off the wall, also between two rooms. Each source asks on its own, as an opening can be longer than a zone.
+- Each has a wall of its own 0.01 pixels behind it, so it lights only the indoor side.
+- It is where the opening was placed on its wall, not where it was drawn. So it is never behind what closes the gap.
+
 **Areas.** A renderer draws the lit part of `sight`, plus the whole of `darkvision`, in gray where it
 is dark. The engine does not intersect these polygons, because masks on the graphics card do it.
 Sight without a limit ends at the edges of the map.
@@ -74,11 +87,16 @@ after 200 of warm-up.
 The very first computation in a new process took 32 ms, before the JavaScript engine had compiled
 the code.
 
+By day, with 30 windows on the outer walls, everything takes 14.3 ms, 19.9 in the slowest 5%. On the server, as in note 0030, a door then
+takes 30 ms, 38 in the slowest 5%, and a move 6 ms.
+
 Cutting the openings was the slowest part of (a). `cutOpenings` now discards distant walls early,
 which does not change its result.
 
 ## Consequences
 
+- A zone drawn half a square or more beyond a wall gets no daylight from its openings, and so does a house half a square from another.
+- A zone without walls around it stays dark inside by day: only openings let light in.
 - There is no timing check in CI, because shared machines are too uneven. Run the benchmark after
   changing the engine.
 - The fuzz test compares both outputs with an independent brute-force check, on generated maps and on

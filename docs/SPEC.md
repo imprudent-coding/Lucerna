@@ -27,7 +27,7 @@ The first version covers a full session run by the GM. Everything else is added 
 | --- | --- | --- |
 | Maps | Upload, guided scale and grid, layers | Linked floors, roofs that fade on entry |
 | Walls | Editor, doors, windows, file from the Claude chat | Universal VTT import |
-| Light | Sources, day and night, indoor zones | Torches that burn out, daylight through windows |
+| Light | Sources, day and night, indoor zones, daylight through windows | Torches that burn out |
 | Vision | Party, active character, everything visible | One screen per player |
 | Tokens | Position, size, vision, multiple appearances, status markers, link to a character or monster | Movement from a phone |
 | Combat | Initiative, hit points, conditions, quick cards | Spell areas and effects |
@@ -169,7 +169,8 @@ A point is visible to a character if no wall blocks the line of sight and the po
 - A source has a bright radius and an additional dim radius. The default torch has 4 squares plus 4.
 - Light stops at walls and closed doors. Zones do not stop it.
 - Outdoors, the ambient light of the map applies: day, twilight or night.
-- An indoor zone has a roof: it ignores ambient light and starts from darkness.
+- An indoor zone has a roof: it starts from darkness, and ambient light enters only through its openings.
+- Ambient light enters from the windows and open doors that have an indoor zone on one side and the outside on the other, half a square away. By day it gives 4 squares of bright light and 4 more of dim light, at twilight 4 of dim light, at night nothing. It lights only the indoor side, has no color, and stops at obstacles like any other light.
 
 ### Obstacles
 

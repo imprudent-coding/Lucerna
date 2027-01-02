@@ -239,7 +239,7 @@ test("a zone is drawn with a drag or corner by corner, and is seen at once", asy
   dragEvent("end", [70, 70], [350, 350]);
   await expectScene({ zones: [{ type: "indoor", polygon: SQUARE }] });
   const names = () => [...drawn.values()].flat().filter((shape) => shape.kind === "label");
-  expect(names()).toMatchObject([{ text: "Indoors: no daylight" }]);
+  expect(names()).toMatchObject([{ text: "Indoors" }]);
   for (const point of [
     [420, 420],
     [560, 420],

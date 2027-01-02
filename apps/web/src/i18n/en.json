@@ -676,8 +676,8 @@
       },
       "zones": {
         "name": "Indoors",
-        "label": "Indoors: no daylight",
-        "what": "A zone under a roof is dark, also by day. Only lights brighten it: for the daylight of a window, put a light there.",
+        "label": "Indoors",
+        "what": "A zone under a roof is dark, also by day. Lights brighten it, and so does the daylight from the windows and the open doors that face the outside.",
         "ways": "How to make it",
         "way": {
           "draw": "Draw it",

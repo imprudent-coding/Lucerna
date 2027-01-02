@@ -1,5 +1,6 @@
 import type { AmbientLight, Light, Opening, Scene, VttScene, Zone } from "@lucerna/schema";
-import { distance, EPSILON, pointInPolygon, type Point } from "./geometry.ts";
+import { daylightSources, type DaylightSource } from "./daylight.ts";
+import { distance, EPSILON, pointInPolygon, segment, type Point } from "./geometry.ts";
 import { cutOpenings } from "./openings.ts";
 import { reachArea, reaches, reachFrom, type Obstacles, type Reach } from "./reach.ts";
 
@@ -9,7 +10,7 @@ export type LightLevel = "darkness" | "dim" | "bright";
 
 /** What one source lights. Polygons are in pixels, closed implicitly, and empty if it is nothing. */
 export interface LitArea {
-  readonly light: Light;
+  readonly light: Light | DaylightSource;
   readonly bright: readonly Point[];
   /** Up to the end of the dim light, so it includes `bright`. */
   readonly lit: readonly Point[];
@@ -20,6 +21,7 @@ export interface Lighting {
   readonly ambientLight: AmbientLight;
   readonly zones: readonly Zone[];
   readonly gridSize: number;
+  /** The lights of the scene, then the daylight that enters from the openings. */
   readonly lights: readonly LitArea[];
 }
 
@@ -57,6 +59,8 @@ export interface PointView {
 
 const LEVELS = ["darkness", "dim", "bright"] as const;
 const AMBIENT = { day: "bright", twilight: "dim", night: "darkness" } as const;
+/** How far behind a source of daylight what hides the outside is, in pixels. */
+const BEHIND = 0.01;
 const THROUGH_DARKVISION = { darkness: "dim", dim: "bright", bright: "bright" } as const;
 
 /** To do again only when walls or openings change. */
@@ -64,16 +68,18 @@ export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "open
   const { width, height } = scene.image;
   const cut = cutOpenings(scene.walls, scene.openings);
   const segments = [...cut.walls];
-  for (const [i, { segment }] of cut.openings.entries()) {
+  const openings = cut.openings.filter(({ segment }, i) => {
     const opening = scene.openings[i];
-    if (opening !== undefined && blocksSight(opening)) segments.push(segment);
-  }
+    if (opening === undefined || !blocksSight(opening)) return true;
+    segments.push(segment);
+    return false;
+  });
   const vertices = new Map<string, Point>();
   for (const { ax, ay, bx, by } of segments) {
     vertices.set(`${ax},${ay}`, [ax, ay]);
     vertices.set(`${bx},${by}`, [bx, by]);
   }
-  return { segments, vertices: [...vertices.values()], width, height };
+  return { segments, vertices: [...vertices.values()], openings, width, height };
 }
 
 /** To do again only when the obstacles, the lights, the grid, the zones or the ambient change. */
@@ -82,13 +88,32 @@ export function lightScene(
   scene: Pick<Scene, "grid" | "lights" | "zones" | "ambientLight">,
 ): Lighting {
   const { ambientLight, zones, grid } = scene;
-  const lights = scene.lights.map((light): LitArea => {
-    const bright = light.bright * grid.size;
-    const lit = (light.bright + light.dim) * grid.size;
-    const reach = reachFrom(obstacles, light.position, lit + EPSILON);
-    return { light, bright: reachArea(reach, bright), lit: reachArea(reach, lit), reach };
-  });
+  const sources = [...scene.lights, ...daylightSources(obstacles, scene)];
+  const lights = sources.map((light) => lightFrom(obstacles, light, grid.size));
   return { ambientLight, zones, gridSize: grid.size, lights };
+}
+
+/** One of the lights of `lightScene`, to compute again only what changed. */
+export function lightFrom(
+  obstacles: Obstacles,
+  light: Light | DaylightSource,
+  gridSize: number,
+): LitArea {
+  const bright = light.bright * gridSize;
+  const lit = (light.bright + light.dim) * gridSize;
+  const around = "inwards" in light ? hideOutside(obstacles, light, lit) : obstacles;
+  const reach = reachFrom(around, light.position, lit + EPSILON);
+  return { light, bright: reachArea(reach, bright), lit: reachArea(reach, lit), reach };
+}
+
+/** Adds a wall just behind the source, longer than its light. */
+function hideOutside(obstacles: Obstacles, source: DaylightSource, radius: number): Obstacles {
+  const [nx, ny] = source.inwards;
+  const x = source.position[0] - BEHIND * nx;
+  const y = source.position[1] - BEHIND * ny;
+  const length = 2 * radius;
+  const behind = segment([x - length * ny, y + length * nx], [x + length * ny, y - length * nx]);
+  return { ...obstacles, segments: [...obstacles.segments, behind] };
 }
 
 /** To do again when this creature moves or the obstacles change. It does not depend on lights. */
