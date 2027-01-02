@@ -100,7 +100,7 @@ or a window would no longer lie on the wall, or if a light is within 2 pixels of
 side.
 
 Where a door or a window overlaps a secret door, the secret door wins, as in the stored scene: the view
-has only the part beside it, if it is wider than 4 pixels. Refusing such a scene would have made valid files of version 1 invalid.
+has only the part beside it, if it is wider than 4 pixels. That part ends on its own line, and not at the end of the secret door (note 0024). Refusing such a scene would have made valid files of version 1 invalid.
 
 **Cost.** Making the walls is the slowest part of the view, and most changes do not touch them. The server
 keeps the result of `toPlayersWalls(scene, previous)` for each table and gives it to `toPlayersView`. It

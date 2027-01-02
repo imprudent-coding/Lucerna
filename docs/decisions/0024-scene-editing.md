@@ -40,8 +40,15 @@ not change is the same object. The window draws it as a preview, and `makeStep(b
 its undo. So a new action needs only a function from scene to scene.
 
 - **A corner** is every point of a wall in the same place (`EPSILON`). Moving it moves all of them.
+- **A wall that ends along another** (a T) follows it when that one moves or turns, with a corner or, with `stretch`, as a
+  whole. It keeps its place in proportion, and so does what ends on it in turn. It stays if the other wall still passes there,
+  or if its end is also along a wall that does not move: then the two walls that move apart are left open.
 - **Openings keep their width** and their place in proportion when their wall changes length. They move aside to fit, and
-  shrink only when there is no more room. Below 1 pixel they go away.
+  when there is no more room they shrink just enough to fill the wall. Below 4 pixels, twice the tolerance, they go away: a
+  narrower one could count as on a wall while it is mostly beyond its end.
+- **A new opening does not overlap another**, also of a wall almost parallel: there a secret door would hide a part of it
+  from the players.
+- **`removedOpenings(before, after)`** lists the openings that went away, so that the window can tell the GM.
 - **No opening is left off its wall.** The helpers move it, shorten it to the part that still has a wall if that is at
   least half, or take it away in the same step. The command refuses what remains. Those that were already off, from an
   import, stay as they are.
@@ -69,7 +76,8 @@ nothing was added to send less.
   before it.
 - Elements are recognized by content and not by revision, so undo works after a reconnection. After `connection_lost`,
   `isDone(scene, edit)` on the next state tells if the command had been done.
-- It is exact, the order of the lists included.
+- It is exact, the order of the lists included, if no other window changed the scene in between. Otherwise the elements are
+  exact, but new ones can have another place in the list. Nothing depends on it except the drawing order.
 - A window keeps 200 steps, until it closes. Changing the image to another size makes the steps before it invalid.
 - `set_door_state`, `reveal_secret_door` and `set_ambient_light` stay as they were. They are steps too, if the window calls
   `makeStep` with the scenes before and after. Without it, undoing the insertion of a door opened since is refused.
@@ -77,7 +85,12 @@ nothing was added to send less.
 ### The players
 
 They receive what note 0006 says and nothing new. A secret door put on a wall changes nothing in the message: a test compares
-random scenes with and without their secret doors, and the texts are identical.
+random scenes with and without their secret doors, and the walls are always the same.
+
+Only moving a wall over another, or two walls that cross almost in parallel, can bring a secret door over a visible opening.
+The secret door wins, as in the GM's view, so the visible one becomes shorter. Its new end was the end of the secret door, up
+to 4 pixels off the line: that gave the place away. Now it is on the line of the visible opening, and in whole pixels if that
+one is, as if it had been drawn shorter.
 
 ## For the import (phase 5)
 
