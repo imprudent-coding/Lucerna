@@ -15,10 +15,9 @@ test("a stroke drawn piece by piece is the one that the server makes of it", () 
   const preview = new DraftPreview();
   const base = state.explorations.find(({ sceneId }) => sceneId === scene.id);
   const stroke = {};
-  let drawn = base;
   for (let count = 1; count <= points.length; count += 7)
-    drawn = preview.update(state, scene, base, { stroke, command: upTo(count) });
-  drawn = preview.update(state, scene, base, { stroke, command: upTo(points.length) });
+    preview.update(state, scene, base, { stroke, command: upTo(count) });
+  const drawn = preview.update(state, scene, base, { stroke, command: upTo(points.length) });
 
   const context = { newId: () => "x", findImage: () => undefined, history: { revision: 1, readLast: () => [] } }; // prettier-ignore
   const result = applyCommand(state, { ...upTo(points.length), requestId: "r" }, context);
