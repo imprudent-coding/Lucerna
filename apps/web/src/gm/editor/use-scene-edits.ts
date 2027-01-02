@@ -11,8 +11,11 @@ const REMOVED = "removed-openings";
 
 /** What the editor does with the scene on the map. */
 export interface Editing {
-  /** Saves the scene as `after`, as one step. `before` is how it was on the screen. */
-  readonly commit: (before: Scene, after: Scene) => CommitResult;
+  /**
+   * Saves the scene as `after`, as one step. `before` is how it was on the screen. The GM is told of the
+   * openings that go away, without those in `removed`, which are deleted on purpose.
+   */
+  readonly commit: (before: Scene, after: Scene, removed?: ReadonlySet<string>) => CommitResult;
   readonly undo: () => boolean;
   readonly redo: () => boolean;
   /** How many edits were refused, now or after their answer: what was said before is not true any more. */
@@ -45,9 +48,10 @@ export function useSceneEdits(table: GmTable, state: TableState, saved: Scene | 
   const canRedo = history !== undefined && history.undone.length > 0;
   const editing = useMemo<Editing>(
     () => ({
-      commit: (before, after) => {
+      commit: (before, after, removed) => {
         const result = edits.commit(before, after);
-        const count = result === "sent" ? removedOpenings(before, after).length : 0;
+        const lost = removedOpenings(before, after).filter(({ id }) => !removed?.has(id));
+        const count = result === "sent" ? lost.length : 0;
         if (count > 0) notify.info(i18n.t("gm.editor.removedOpenings", { count }), REMOVED);
         return result;
       },

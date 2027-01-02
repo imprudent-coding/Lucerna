@@ -5,7 +5,7 @@
 
 .editor-tools {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.5rem;
 }
 
@@ -44,6 +44,40 @@
 
 .editor .gm-keys div {
   grid-template-columns: 7rem 1fr;
+}
+
+.editor-types {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.editor-types .button {
+  padding-inline: 0.25rem;
+}
+
+.editor-legend {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.editor-legend dt {
+  /* Its signs are made for a map. */
+  border-radius: var(--radius);
+  background: #8b8378;
+}
+
+.editor-legend dd {
+  margin: 0;
+}
+
+.editor-legend svg {
+  display: block;
+  width: 100%;
 }
 
 /* On the map, where the eyes are: play is paused. */

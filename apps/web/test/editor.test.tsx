@@ -48,7 +48,7 @@ afterEach(() => {
 });
 
 /** The editor open on a scene with the squares of 70 pixels of the sample, and these walls. */
-async function openEditor(walls: Point[][] = [], openings: Scene["openings"] = []) {
+async function openEditor(walls: Point[][] = [], given: Scene["openings"] = []) {
   const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
   const [table] = data.tables;
   const old = table?.scenes[0];
@@ -57,12 +57,24 @@ async function openEditor(walls: Point[][] = [], openings: Scene["openings"] = [
     ...old,
     grid: { size: 70, offsetX: 0, offsetY: 0 },
     walls: walls.map((points, index) => ({ id: `w${index}`, points })),
-    openings,
+    openings: given,
     lights: [],
     zones: [],
   };
   data.tables = [{ ...table, scene, scenes: [scene] }];
-  const backend = createMemoryBackend(data);
+  const memory = createMemoryBackend(data);
+  const refusing = { isOn: false };
+  const backend: typeof memory = {
+    ...memory,
+    openGmTable: (id) => {
+      const table = memory.openGmTable(id);
+      const error = { code: "not_applicable", params: { reason: "changed_elsewhere" } } as const;
+      return Object.assign(Object.create(table) as typeof table, {
+        send: (command: Parameters<typeof table.send>[0]) =>
+          refusing.isOn ? Promise.resolve({ ok: false, error }) : table.send(command),
+      });
+    },
+  };
   window.history.replaceState(null, "", "/#/campaigns/sample");
   saveLanguage("en");
   render(
@@ -78,7 +90,8 @@ async function openEditor(walls: Point[][] = [], openings: Scene["openings"] = [
   await screen.findByText(/^Editing the map: /);
   const current = () => data.tables[0]?.scenes[0];
   const points = () => current()?.walls.map((wall) => wall.points);
-  return { user, data, backend, points, expectWalls: (expected: Point[][]) => waitFor(() => expect(points()).toEqual(expected)) }; // prettier-ignore
+  const openings = () => current()?.openings;
+  return { user, data, backend, refusing, openings, points, expectWalls: (expected: Point[][]) => waitFor(() => expect(points()).toEqual(expected)) }; // prettier-ignore
 }
 
 const keys = { shiftKey: false, altKey: false, ctrlKey: false };
@@ -293,4 +306,147 @@ test("the GM is told of the doors that go away with a wall", async () => {
   expect(await screen.findByText(/^1 door or window went away/)).toBeTruthy();
   await user.keyboard("{Control>}z{/Control}");
   await waitFor(() => expect(data.tables[0]?.scenes[0]?.openings).toHaveLength(1));
+});
+
+const WALL: Point[] = [[70, 70], [490, 70]]; // prettier-ignore
+const doorAt = (id: string, x: number, state: "open" | "closed" = "closed"): Scene["openings"][number] => ({ id, type: "door", state, from: [x, 70], to: [x + 70, 70] }); // prettier-ignore
+const secretAt = (id: string, x: number): Scene["openings"][number] => ({ id, type: "secret_door", state: "closed", from: [x, 70], to: [x + 70, 70] }); // prettier-ignore
+const windowAt = (id: string, x: number): Scene["openings"][number] => ({ id, type: "window", from: [x, 70], to: [x + 70, 70] }); // prettier-ignore
+
+test("one click on a wall puts a door, a secret door or a window there", async () => {
+  const { user, openings } = await openEditor([WALL]);
+  await user.keyboard("4");
+  click([170, 76]);
+  await user.keyboard("t");
+  click([310, 64]);
+  await user.click(screen.getByRole("button", { name: "Window" }));
+  await user.keyboard("b");
+  click([420, 70]);
+  await waitFor(() => expect(openings()).toMatchObject([
+    { type: "door", state: "closed", from: [140, 70], to: [210, 70] },
+    { type: "secret_door", from: [280, 70], to: [350, 70] },
+    { type: "window", from: [350, 70], to: [490, 70] },
+  ])); // prettier-ignore
+  click([420, 72]);
+  expect(screen.getByText("There is already a door or a window here.")).toBeTruthy();
+  click([420, 300]);
+  expect(screen.getByText("There is no wall here.")).toBeTruthy();
+  await user.keyboard("{Control>}zz{/Control}");
+  await waitFor(() => expect(openings()).toHaveLength(1));
+  await user.keyboard("{Control>}y{/Control}");
+  await waitFor(() => expect(openings()).toHaveLength(2));
+});
+
+test("a door slides along its wall, is resized by its ends, and changes type and state", async () => {
+  const { user, openings, points } = await openEditor([WALL], [doorAt("d", 140)]);
+  const before = points();
+  drag([175, 72], [248, 200]);
+  await waitFor(() => expect(openings()).toMatchObject([{ from: [210, 70], to: [280, 70] }]));
+  drag([280, 70], [352, 90]);
+  await waitFor(() => expect(openings()).toMatchObject([{ from: [210, 70], to: [350, 70] }]));
+  await user.keyboard("o");
+  await waitFor(() => expect(openings()).toMatchObject([{ type: "door", state: "open" }]));
+  await user.click(screen.getByRole("button", { name: "Secret door" }));
+  await waitFor(() => expect(openings()).toMatchObject([{ type: "secret_door", state: "closed" }]));
+  await user.keyboard("t");
+  await waitFor(() => expect(openings()).toMatchObject([{ type: "window" }]));
+  await user.keyboard("{Delete}");
+  await waitFor(() => expect(openings()).toEqual([]));
+  expect(screen.queryByText(/went away/)).toBe(null);
+  await user.keyboard("{Control>}zzzz{/Control}");
+  await waitFor(() => expect(openings()).toMatchObject([{ type: "door", state: "closed", to: [350, 70] }])); // prettier-ignore
+  expect(points()).toEqual(before);
+});
+
+test("walls and openings are selected together, and several doors change at once", async () => {
+  const { user, openings, points } = await openEditor([WALL], [doorAt("a", 140), doorAt("b", 280, "open"), windowAt("w", 420)]); // prettier-ignore
+  click([175, 70]);
+  click([315, 70], { shiftKey: true });
+  expect(screen.getAllByText("2 doors or windows selected")).not.toHaveLength(0);
+  await user.keyboard("o");
+  await waitFor(() => expect(openings()).toMatchObject([{ state: "open" }, { state: "open" }, {}]));
+  await user.click(screen.getByRole("button", { name: "Closed door" }));
+  await waitFor(() => expect(openings()).toMatchObject([{ state: "closed" }, { state: "closed" }, {}])); // prettier-ignore
+  drag([30, 30], [600, 200]);
+  expect(screen.getAllByText("1 wall selected, 3 doors or windows selected")).not.toHaveLength(0);
+  drag([175, 70], [175, 140]);
+  await waitFor(() => expect(points()).toEqual([[[70, 140], [490, 140]]])); // prettier-ignore
+  expect(openings()).toMatchObject([{ from: [140, 140] }, { from: [280, 140] }, { from: [420, 140] }]); // prettier-ignore
+  await user.keyboard("{Delete}");
+  await waitFor(() => expect([points(), openings()]).toEqual([[], []]));
+});
+
+test("doors are put, moved and resized with the keyboard", async () => {
+  const { user, openings } = await openEditor([WALL]);
+  await user.keyboard("4{ArrowLeft}{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Enter}"); // prettier-ignore
+  await waitFor(() => expect(openings()).toMatchObject([{ type: "door", from: [280, 70], to: [350, 70] }])); // prettier-ignore
+  await user.keyboard("1{Tab}{Tab}{Enter}{ArrowRight}{ArrowRight}{Enter}");
+  await waitFor(() => expect(openings()?.[0]?.from[0]).toBeGreaterThan(300));
+  const moved = openings()?.[0];
+  await user.keyboard("{PageDown}{PageDown}{Enter}{ArrowRight}{Enter}");
+  await waitFor(() => expect(openings()?.[0]?.to[0]).toBeGreaterThan(moved?.to[0] ?? 0));
+  expect(openings()?.[0]?.from).toEqual(moved?.from);
+});
+
+test("in play a click on a door opens it, unless a token is over it", async () => {
+  const { user, openings } = await openEditor([WALL], [doorAt("d", 140), windowAt("w", 280)]);
+  await user.keyboard("v");
+  const clickToken = (tokenId: string) => act(() => options?.onClick?.({ tokenId, square: null, position: [175, 70], source: new MouseEvent("click") })); // prettier-ignore
+  clickToken("mira-token");
+  click([175, 70], { shiftKey: true });
+  click([315, 70]);
+  expect(openings()?.[0]).toMatchObject({ state: "closed" });
+  clickToken("mira-token");
+  const selected = () => update.mock.lastCall?.[0].tokens.filter(({ isSelected }) => isSelected);
+  click([175, 76]);
+  await waitFor(() => expect(openings()?.[0]).toMatchObject({ state: "open" }));
+  expect(selected()).toHaveLength(1);
+  click([175, 76]);
+  await waitFor(() => expect(openings()?.[0]).toMatchObject({ state: "closed" }));
+  expect(openings()?.[1]).toEqual(windowAt("w", 280));
+});
+
+test("a secret door is revealed from its menu, and is then an ordinary door", async () => {
+  const { user, openings } = await openEditor([WALL], [secretAt("s", 140)]);
+  await user.keyboard("v");
+  click([175, 70]);
+  expect(openings()).toEqual([secretAt("s", 140)]);
+  await user.click(screen.getByRole("menuitem", { name: "Reveal to the players" }));
+  await waitFor(() => expect(openings()).toEqual([doorAt("s", 140)]));
+  click([175, 70]);
+  await waitFor(() => expect(openings()).toMatchObject([{ state: "open" }]));
+});
+
+test("in play O goes through the doors and Enter uses the chosen one, until something else is", async () => {
+  const { user, openings } = await openEditor([WALL], [doorAt("b", 350), secretAt("s", 210), doorAt("a", 70)]); // prettier-ignore
+  await user.keyboard("vo");
+  expect(screen.getByText("1 of 3: Closed door. Enter opens it.")).toBeTruthy();
+  await user.keyboard("{Enter}");
+  await screen.findByText("1 of 3: Open door. Enter closes it.");
+  await waitFor(() => expect(openings()?.[2]).toMatchObject({ state: "open" }));
+  await user.keyboard("o{Enter}{Enter}");
+  await waitFor(() => expect(openings()?.[1]).toMatchObject({ type: "door", state: "closed" }));
+  await user.keyboard("o");
+  expect(screen.getByText(/^3 of 3/)).toBeTruthy();
+  await user.keyboard("{Shift>}o{/Shift}");
+  expect(screen.getByText(/^2 of 3/)).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByText(/of 3/)).toBe(null);
+  await user.keyboard("{Enter}");
+  expect(openings()?.[1]).toMatchObject({ state: "closed" });
+});
+
+test("a door that the server refuses to open goes back, and the editor undoes one that it opened", async () => {
+  const { user, openings, refusing } = await openEditor([WALL], [doorAt("d", 140)]);
+  await user.keyboard("vo");
+  refusing.isOn = true;
+  await user.keyboard("{Enter}");
+  await screen.findByText(/another window has changed/);
+  expect(screen.getByText("1 of 1: Closed door. Enter opens it.")).toBeTruthy();
+  expect(openings()).toMatchObject([{ state: "closed" }]);
+  refusing.isOn = false;
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(openings()).toMatchObject([{ state: "open" }]));
+  await user.keyboard("d{Control>}z{/Control}");
+  await waitFor(() => expect(openings()).toMatchObject([{ state: "closed" }]));
 });

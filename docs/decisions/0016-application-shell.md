@@ -128,6 +128,8 @@ goes down. It also tries again the images that failed when its `connection` retu
 
 A moved token appears in its new place before the answer, and goes back if the move is refused.
 
+A click that is not on a token goes to the doors before it empties the selection (note 0026). The key O is theirs.
+
 **Several tokens.** `selected` of `useGm()` has all of them. Shift with a click adds or takes away one, on the map and in the
 panel, and Shift with a drag from an empty place draws a rectangle. They stop together at the border, to keep their places.
 In a group H only hides and U shows, so nobody is shown by mistake. `set_tokens_hidden` changes them all at once.

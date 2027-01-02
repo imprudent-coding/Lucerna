@@ -166,7 +166,7 @@
     },
     "map": {
       "label": "Mappa",
-      "help": "I tasti freccia spostano le pedine selezionate, o la vista se non ce ne sono.",
+      "help": "I tasti freccia spostano le pedine selezionate, o la vista se non ce ne sono. O passa da una porta all'altra, e Invio apre o chiude quella scelta.",
       "noScene": "Questa campagna non ha ancora scene",
       "noImage": "Manca l'immagine di questa scena"
     },
@@ -519,15 +519,16 @@
       "snapOn": "Aggancio attivo.",
       "snapOff": "Aggancio disattivato.",
       "snapHelp": "Tieni premuto Alt per cambiarlo un momento. Due dita, il tasto centrale o la barra spaziatrice spostano la mappa.",
-      "mapHelp": "I tasti freccia spostano un cursore di una casella, e di meno con Maiusc. Invio fa quello che fa un clic. Con lo strumento di selezione, Tab passa da un muro all'altro.",
-      "tooLarge": "Questa modifica è troppo grande per essere fatta in una volta sola, quindi non è stata fatta. Seleziona meno muri e ripeti.",
+      "mapHelp": "I tasti freccia spostano un cursore di una casella, e di meno con Maiusc. Invio fa quello che fa un clic. Con lo strumento di selezione, Tab passa tra i muri, le porte e le finestre.",
+      "tooLarge": "Questa modifica è troppo grande per essere fatta in una volta sola, quindi non è stata fatta. Seleziona meno elementi e ripeti.",
       "squares_one": "{{count, number(maximumFractionDigits: 1)}} casella",
       "squares_many": "{{count, number(maximumFractionDigits: 1)}} caselle",
       "squares_other": "{{count, number(maximumFractionDigits: 1)}} caselle",
       "point": "{{x, number}} in orizzontale, {{y, number}} in verticale",
       "on": {
         "corner": "Su un angolo",
-        "wall": "Su un muro"
+        "wall": "Su un muro",
+        "end": "Su un'estremità della porta o finestra selezionata"
       },
       "wall": "Muro {{number, number}} di {{total, number}}, {{corners, number}} angoli, {{length}}. Da {{from}} a {{to}}",
       "pen": {
@@ -554,20 +555,20 @@
       },
       "select": {
         "name": "Seleziona",
-        "help": "Trascina un angolo per spostare tutti i muri che vi si uniscono, oppure trascina un muro. Trascina da un punto vuoto per selezionare i muri in un rettangolo. Maiusc aggiunge alla selezione, e un doppio clic divide un muro.",
+        "help": "Trascina un angolo per spostare tutti i muri che vi si uniscono, oppure trascina un muro. Una porta o una finestra scorre lungo il suo muro, e quando è selezionata le sue estremità la allargano o la stringono. Trascina da un punto vuoto per selezionare quello che c'è in un rettangolo. Maiusc aggiunge alla selezione, e un doppio clic divide un muro.",
         "selected_one": "{{count, number}} muro selezionato",
         "selected_many": "{{count, number}} muri selezionati",
         "selected_other": "{{count, number}} muri selezionati",
-        "delete": "Elimina i muri",
+        "delete": "Elimina",
         "deleteSegment": "Elimina il segmento",
         "split": "Dividi qui",
         "join": "Unisci in uno",
         "stretch": "I muri uniti seguono",
-        "all": "Seleziona tutti i muri",
+        "all": "Seleziona tutto",
         "enter": "Seleziona, prendi o lascia",
-        "nextWall": "Muro successivo, o precedente con Maiusc",
-        "nextCorner": "Angolo successivo del muro",
-        "previousCorner": "Angolo precedente",
+        "nextWall": "Muro, porta o finestra successiva, o precedente con Maiusc",
+        "nextCorner": "Angolo successivo, o estremità di una porta",
+        "previousCorner": "Angolo o estremità precedente",
         "moved": "Spostato a {{place}}.",
         "divided": "Muro diviso.",
         "joined": "Muri uniti.",
@@ -584,14 +585,58 @@
         "wallsTaken_many": "Presi {{count, number}} muri. Le frecce li spostano, Invio li lascia.",
         "wallsTaken_other": "Presi {{count, number}} muri. Le frecce li spostano, Invio li lascia.",
         "cancelled": "Annullato.",
-        "cornerOf": "Angolo {{number, number}} di {{total, number}}: {{place}}"
+        "cornerOf": "Angolo {{number, number}} di {{total, number}}: {{place}}",
+        "selectedOpenings_one": "{{count, number}} porta o finestra selezionata",
+        "selectedOpenings_many": "{{count, number}} porte o finestre selezionate",
+        "selectedOpenings_other": "{{count, number}} porte o finestre selezionate",
+        "endTaken": "Estremità presa. Le frecce la spostano lungo il muro, Invio la lascia.",
+        "taken": "Selezione presa. Le frecce la spostano, Invio la lascia.",
+        "deletedElements": "Eliminato.",
+        "nextType": "Porta, porta segreta o finestra",
+        "toggleDoors": "Apri o chiudi le porte",
+        "endOf": "Estremità {{number, number}} di {{total, number}}: {{place}}"
       },
       "shortcuts": {
         "redo": "Ctrl+Maiusc+Z"
       },
       "removedOpenings_one": "{{count, number}} porta o finestra è sparita con il suo muro. Annulla la rimette.",
       "removedOpenings_many": "{{count, number}} porte o finestre sono sparite con i loro muri. Annulla le rimette.",
-      "removedOpenings_other": "{{count, number}} porte o finestre sono sparite con i loro muri. Annulla le rimette."
+      "removedOpenings_other": "{{count, number}} porte o finestre sono sparite con i loro muri. Annulla le rimette.",
+      "openings": {
+        "name": "Porte",
+        "help": "Fai clic su un muro per metterci una porta, una porta segreta o una finestra. Per spostarla o cambiarla usa lo strumento di selezione.",
+        "width": "Larghezza",
+        "enter": "Mettila lì",
+        "nextType": "Tipo successivo",
+        "nextWidth": "Larghezza successiva",
+        "done": "Fatto.",
+        "no_wall": "Qui non c'è un muro.",
+        "taken": "Qui c'è già una porta o una finestra.",
+        "too_narrow": "Qui non ci sta."
+      },
+      "legend": "Che cosa significano i segni"
+    },
+    "openings": {
+      "types": "Tipo",
+      "type": {
+        "door": "Porta",
+        "secret_door": "Porta segreta",
+        "window": "Finestra"
+      },
+      "state": "Porte",
+      "wall": "Muro",
+      "open": "Porta aperta",
+      "closed": "Porta chiusa",
+      "described": "{{name}}, {{length}}. Da {{from}} a {{to}}",
+      "next": "Porta successiva, o precedente con Maiusc",
+      "use": "Apri o chiudi la porta",
+      "reveal": "Rivela ai giocatori",
+      "focused": "{{number, number}} di {{total, number}}: {{name}}. {{action}}",
+      "enter": {
+        "open": "Invio la chiude.",
+        "closed": "Invio la apre.",
+        "secret": "Invio mostra che cosa si può fare."
+      }
     }
   },
   "players": {
