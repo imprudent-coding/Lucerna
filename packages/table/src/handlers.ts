@@ -1,12 +1,28 @@
-import type { Changes, Command, CommandType, Session, TableState } from "@lucerna/schema";
+import type {
+  Changes,
+  Command,
+  CommandType,
+  Session,
+  StepSummary,
+  TableState,
+} from "@lucerna/schema";
+import * as combat from "./combat.ts";
 import { findImage, type CommandContext } from "./context.ts";
 import * as creatures from "./creatures.ts";
 import { editScene } from "./edit-scene.ts";
-import { Refusal } from "./refusal.ts";
+import * as hitPoints from "./hit-points.ts";
+import * as markers from "./markers.ts";
+import * as quickCards from "./quick-cards.ts";
+import { refuseBecause } from "./refusal.ts";
 import * as scenes from "./scenes.ts";
+import * as tips from "./tips.ts";
 import * as tokens from "./tokens.ts";
+import { undo } from "./undo-steps.ts";
 
 export type CommandOf<Type extends CommandType> = Extract<Command, { type: Type }>;
+
+/** With the markers whose time is over, which are not in the state any more. */
+export type Outcome = Changes & { expired?: StepSummary["expired"] };
 
 /**
  * What a command changes, without checking limits. It can list entities that stay the same.
@@ -16,7 +32,7 @@ type Handler<Type extends CommandType> = (
   state: TableState,
   command: CommandOf<Type>,
   context: CommandContext,
-) => Changes;
+) => Outcome;
 
 const editSession = (state: TableState, fields: Partial<Session>): Changes => ({
   session: { ...state.session, ...fields },
@@ -24,7 +40,7 @@ const editSession = (state: TableState, fields: Partial<Session>): Changes => ({
 
 /** Of the phases to come. */
 const notSupported = (): never => {
-  throw new Refusal({ code: "not_applicable", params: { reason: "not_supported" } });
+  throw refuseBecause("not_supported");
 };
 
 /** A command without an entry does not compile. */
@@ -75,35 +91,39 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   set_players_screen_language: (state, { language }) =>
     editSession(state, { playersScreenLanguage: language }),
 
+  apply_damage: hitPoints.applyDamage,
+  apply_healing: hitPoints.applyHealing,
+  set_hit_points: hitPoints.setHitPoints,
+  set_temporary_hit_points: hitPoints.setTemporaryHitPoints,
+  set_death_saves: hitPoints.setDeathSaves,
+  take_rest: hitPoints.takeRest,
+  add_marker: markers.addMarker,
+  remove_marker: markers.removeMarker,
+
+  add_combatants: combat.addCombatants,
+  remove_combatants: combat.removeCombatants,
+  set_initiative: combat.setInitiative,
+  reorder_initiative: combat.reorderInitiative,
+  start_combat: combat.startCombat,
+  next_turn: combat.nextTurn,
+  previous_turn: combat.previousTurn,
+  end_combat: combat.endCombat,
+  undo,
+
+  add_quick_card: quickCards.addQuickCard,
+  edit_quick_card: quickCards.editQuickCard,
+  remove_quick_card: quickCards.removeQuickCard,
+  reorder_quick_cards: quickCards.reorderQuickCards,
+  set_quick_card_uses: quickCards.setQuickCardUses,
+
+  add_tip: tips.addTip,
+  edit_tip: tips.editTip,
+  remove_tip: tips.removeTip,
+  reorder_tips: tips.reorderTips,
+
   set_vision_mode: notSupported,
-  apply_damage: notSupported,
-  apply_healing: notSupported,
-  add_marker: notSupported,
-  remove_marker: notSupported,
-  next_turn: notSupported,
-  reorder_initiative: notSupported,
-  add_combatants: notSupported,
-  remove_combatants: notSupported,
-  set_initiative: notSupported,
-  start_combat: notSupported,
-  previous_turn: notSupported,
-  end_combat: notSupported,
-  set_temporary_hit_points: notSupported,
-  set_hit_points: notSupported,
-  set_death_saves: notSupported,
-  add_quick_card: notSupported,
-  edit_quick_card: notSupported,
-  remove_quick_card: notSupported,
-  reorder_quick_cards: notSupported,
-  set_quick_card_uses: notSupported,
-  take_rest: notSupported,
-  add_tip: notSupported,
-  edit_tip: notSupported,
-  remove_tip: notSupported,
-  reorder_tips: notSupported,
   prepare_scene: notSupported,
   paint_fog: notSupported,
   clear_fog: notSupported,
   clear_exploration: notSupported,
-  undo: notSupported,
 };

@@ -1,24 +1,24 @@
 import {
-  MAX_ROUNDS,
   type Appearance,
   type AppearanceOwner,
   type Changes,
   type Creature,
   type HitPoints,
   type MonsterTemplate,
-  type Session,
   type TableState,
   type Token,
 } from "@lucerna/schema";
+import { leaveOrder } from "./combat.ts";
 import { findImage, idMaker, type CommandContext } from "./context.ts";
 import type { CommandOf } from "./handlers.ts";
+import { recoverCards } from "./hit-points.ts";
 import { nameOfCopy, nextNames } from "./names.ts";
 import { findById, findInCampaign } from "./refusal.ts";
 import { resizeToken, withAppearances } from "./tokens.ts";
 
 export const findCreature = (state: TableState, id: string) =>
   findInCampaign(state, state.creatures, "creature", id);
-const findTemplate = (state: TableState, id: string) =>
+export const findTemplate = (state: TableState, id: string) =>
   findInCampaign(state, state.monsterTemplates, "monster_template", id);
 
 const namesOf = (items: readonly { name: string }[]) => items.map(({ name }) => name);
@@ -126,7 +126,7 @@ function checkDefaultAppearance(owner: { appearances: Appearance[] }, id: string
 export function duplicateCreature(state: TableState, id: string, context: CommandContext): Changes {
   const creature = findCreature(state, id);
   const copy: Creature = {
-    ...creature,
+    ...recoverCards(creature, "long_rest"),
     id: idMaker(state, context)(),
     name: nameOfCopy(creature.name, namesOf(state.creatures)),
     hitPoints: unhurt(creature.hitPoints.max),
@@ -141,36 +141,19 @@ export function duplicateTemplate(state: TableState, id: string, context: Comman
   return { monsterTemplates: [{ ...template, id: idMaker(state, context)(), name }] };
 }
 
-const withoutCreature = (session: Session, creatureId: string): Session => ({
-  ...withoutCombatant(session, creatureId),
-  knownCreatureIds: session.knownCreatureIds.filter((id) => id !== creatureId),
-});
-
-/**
- * Without a creature, as note 0012 says: its turn passes to the next one in the order, in the next
- * round if it was the last.
- */
-function withoutCombatant(session: Session, creatureId: string): Session {
-  const index = session.initiative.findIndex((combatant) => combatant.creatureId === creatureId);
-  if (index < 0) return session;
-  const initiative = session.initiative.toSpliced(index, 1);
-  const { turn, ...rest } = session;
-  if (!turn || turn.creatureId !== creatureId) return { ...session, initiative };
-  const next = initiative[index];
-  if (next) {
-    return { ...rest, initiative, turn: { round: turn.round, creatureId: next.creatureId } };
-  }
-  const [first] = initiative;
-  if (!first) return { ...rest, initiative };
-  const round = Math.min(turn.round + 1, MAX_ROUNDS);
-  return { ...rest, initiative, turn: { round, creatureId: first.creatureId } };
-}
-
 /** With its tokens, its place in the initiative and the effects that follow it. */
 export function deleteCreature(state: TableState, id: string): Changes {
   findCreature(state, id);
+  // This is not a step, so it could not tell what expired: a round that ends with it counts nothing down.
+  const { session, creatures } = leaveOrder(state, new Set([id]));
   return {
-    session: withoutCreature(state.session, id),
+    session: {
+      ...session,
+      knownCreatureIds: session.knownCreatureIds.filter((known) => known !== id),
+    },
+    creatures: creatures.filter(
+      (creature, index) => creature.id !== id && creature !== state.creatures[index],
+    ),
     // Detached instead, the effect of a hidden creature would appear to the players.
     scenes: state.scenes
       .filter(({ effects }) => effects.some((effect) => effect.attachedCreatureId === id))

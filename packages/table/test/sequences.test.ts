@@ -8,14 +8,8 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { describe, expect, test } from "vitest";
-import {
-  applyChanges,
-  applyCommand,
-  playersFileIds,
-  playersView,
-  type CommandContext,
-} from "../src/index.ts";
-import { makeContext, SECRET, tableState } from "./fixtures.ts";
+import { applyChanges, playersFileIds, playersView, summarizeStep } from "../src/index.ts";
+import { Game, SECRET } from "./fixtures.ts";
 import { makeRandom, randomFields } from "./random-commands.ts";
 
 /** Long random sequences of valid and invalid commands, from the same seeds each time. */
@@ -104,18 +98,18 @@ describe("any sequence of commands", () => {
     "leaves a valid state and no secret in the view, seed %i",
     (seed) => {
       const random = makeRandom(seed);
-      const context: CommandContext = makeContext();
-      let state = tableState();
+      const game = new Game();
       for (let step = 0; step < STEPS; step++) {
         // Deleting less often lets the table grow.
         let type = random.pick(types, "next_turn");
         if (type.startsWith("delete") && random.chance(0.6)) type = "place_tokens";
+        const { state } = game;
         const message = { type, requestId: "r1", ...randomFields(type, state, random) };
         const parsed = parseCommand(message);
         if (!parsed.ok) continue;
 
         const before = JSON.stringify(state);
-        const result = applyCommand(state, parsed.command, context);
+        const result = game.try(parsed.command);
         expect(JSON.stringify(state)).toBe(before);
         if (!result.ok) continue;
         accepted.add(type);
@@ -123,7 +117,9 @@ describe("any sequence of commands", () => {
         expectNoSecret(result.state);
         expect(changesSchema.safeParse(result.changes).error).toBeUndefined();
         expect(applyChanges(state, result.changes)).toEqual(result.state);
-        state = result.state;
+        // Who reads the state again finds the same last step.
+        const last = game.steps.at(-1);
+        expect(result.state.lastStep).toEqual(last && summarizeStep(last));
       }
     },
     30_000,
@@ -132,36 +128,10 @@ describe("any sequence of commands", () => {
   test("tried every command that this version supports", () => {
     expect(types.filter((type) => !accepted.has(type))).toEqual([
       "set_vision_mode",
-      "apply_damage",
-      "apply_healing",
-      "add_marker",
-      "remove_marker",
-      "next_turn",
-      "reorder_initiative",
-      "add_combatants",
-      "remove_combatants",
-      "set_initiative",
-      "start_combat",
-      "previous_turn",
-      "end_combat",
-      "set_temporary_hit_points",
-      "set_hit_points",
-      "set_death_saves",
-      "add_quick_card",
-      "edit_quick_card",
-      "remove_quick_card",
-      "reorder_quick_cards",
-      "set_quick_card_uses",
-      "take_rest",
-      "add_tip",
-      "edit_tip",
-      "remove_tip",
-      "reorder_tips",
       "prepare_scene",
       "paint_fog",
       "clear_fog",
       "clear_exploration",
-      "undo",
     ]);
   });
 });

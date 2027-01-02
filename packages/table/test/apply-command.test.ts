@@ -784,40 +784,13 @@ test("the settings of the table change only the session", () => {
   expect(apply(tableState(), "set_ambient_light", day).state.scene?.ambientLight).toBe("day");
 });
 
-test("the commands of the next phases are refused as not supported yet", () => {
-  const creatureIds = ["hero"];
+test("the commands of the next tasks are refused as not supported yet", () => {
   const later: [CommandType, object][] = [
     ["set_vision_mode", { visionMode: "party" }],
-    ["apply_damage", { creatureIds, amount: 1 }],
-    ["apply_healing", { creatureIds, amount: 1 }],
-    ["add_marker", { creatureIds, marker: { type: "dead", visibility: "everyone" } }],
-    ["remove_marker", { creatureIds, marker: { type: "dead" } }],
-    ["next_turn", { from: { round: 1, creatureId: "hero" } }],
-    ["reorder_initiative", { creatureIds }],
-    ["add_combatants", { combatants: [{ creatureId: "hero", result: 3 }] }],
-    ["remove_combatants", { creatureIds: ["hero"] }],
-    ["set_initiative", { results: [{ creatureId: "hero", result: 3 }] }],
-    ["start_combat", {}],
-    ["previous_turn", { from: { round: 1, creatureId: "hero" } }],
-    ["end_combat", {}],
-    ["set_temporary_hit_points", { creatureIds: ["hero"], amount: 3 }],
-    ["set_hit_points", { creatureId: "hero", current: 3 }],
-    ["set_death_saves", { creatureId: "hero", successes: 1, failures: 0 }],
-    ["add_quick_card", { owner: { kind: "creature", id: "hero" }, card: { name: "N", text: "" } }], // prettier-ignore
-    ["edit_quick_card", { owner: { kind: "creature", id: "hero" }, cardId: "q1", changes: {} }],
-    ["remove_quick_card", { owner: { kind: "creature", id: "hero" }, cardId: "q1" }],
-    ["reorder_quick_cards", { owner: { kind: "creature", id: "hero" }, cardIds: ["q1"] }],
-    ["set_quick_card_uses", { creatureId: "hero", cardId: "q1", remaining: 0 }],
-    ["take_rest", { creatureIds: ["hero"], rest: "long_rest" }],
-    ["add_tip", { tip: { scope: "scene", sceneId: "s1", text: "T" } }],
-    ["edit_tip", { tipId: "t1", tip: { scope: "general", text: "T" } }],
-    ["remove_tip", { tipId: "t1" }],
-    ["reorder_tips", { tipIds: ["t1"] }],
     ["prepare_scene", { sceneId: "s1" }],
     ["paint_fog", { sceneId: "s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } }], // prettier-ignore
     ["clear_fog", { sceneId: "s1" }],
     ["clear_exploration", { sceneId: "s1" }],
-    ["undo", { stepId: 1 }],
   ];
   expect(commandSchema.options).toHaveLength(66);
   for (const [type, fields] of later) {

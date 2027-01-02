@@ -10,6 +10,14 @@ export class Refusal extends Error {
   }
 }
 
+type Reason = NonNullable<Extract<ProtocolError, { code: "not_applicable" }>["params"]["reason"]>;
+
+/** `id` is what the reason is about. */
+export function refuseBecause(reason: Reason, id?: string): Refusal {
+  const params = { reason, ...(id !== undefined && { id }) };
+  return new Refusal({ code: "not_applicable", params });
+}
+
 type Referenced = Extract<ProtocolError, { code: "not_found" }>["params"]["of"];
 
 export function notFound(of: Referenced, id: string): Refusal {

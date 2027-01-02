@@ -1,4 +1,4 @@
-export { applyCommand, type ApplyResult } from "./apply-command.ts";
+export { applyCommand, type ApplyResult, type HistoryChange } from "./apply-command.ts";
 export { applyChanges } from "./apply-changes.ts";
 export { isDone, makeStep, type SceneEdit, type Step } from "./edit-scene.ts";
 export { clampToImage, MIN_OPENING_WIDTH, type Geometry } from "./editing/geometry.ts";
@@ -22,9 +22,10 @@ export {
   splitWall,
 } from "./editing/walls.ts";
 export { EMPTY_HISTORY, record, redo, undo, type History, type Move } from "./history.ts";
-export type { CommandContext } from "./context.ts";
+export type { CommandContext, StepHistory } from "./context.ts";
 export { moveBySquares } from "./move-by-squares.ts";
 export { playersFileIds, playersView } from "./players.ts";
 export { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
 export { sortScenes } from "./scenes.ts";
 export { resizeToken } from "./tokens.ts";
+export { summarizeStep } from "./undo-steps.ts";
