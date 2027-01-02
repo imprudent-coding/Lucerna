@@ -372,6 +372,43 @@ describe("creatures and templates", () => {
     ]);
   });
 
+  test("a new size goes to the tokens on every scene, except those resized by hand", () => {
+    const before = tableState();
+    const token = find(before.tokens, "t-hero");
+    before.tokens.push({ ...token, id: "t-big", sceneId: "s3", size: 5 });
+    const edit = (size: number) => ({ creatureId: "hero", changes: { size } });
+    const { state, changes } = apply(before, "edit_creature", edit(2));
+    expect(find(state.creatures, "hero").size).toBe(2);
+    expect(changes.tokens?.map(({ id, size }) => [id, size])).toEqual([["t-hero", 2], ["t-hero-2", 2]]); // prettier-ignore
+    expect(find(state.tokens, "t-big").size).toBe(5);
+    expect(apply(before, "edit_creature", edit(1)).changes.tokens).toBeUndefined();
+  });
+
+  test("the size of a template goes to its monsters, and of a creature to its copy", () => {
+    const edit = { templateId: "mt1", changes: { size: 3 } };
+    let { state } = apply(tableState(), "edit_monster_template", edit);
+    const before = state.creatures.length;
+    ({ state } = apply(state, "create_monsters_from_template", { templateId: "mt1", count: 1 }));
+    const made = state.creatures[before];
+    expect(made?.size).toBe(3);
+    ({ state } = apply(state, "duplicate_creature", { creatureId: made?.id }));
+    expect(state.creatures.at(-1)?.size).toBe(3);
+  });
+
+  test("a creature can have no picture, and then get one and lose it", () => {
+    const create = { kind: "monster", ...newCreature, appearances: [{ name: "Usual" }] };
+    const made = apply(tableState(), "create_creature", create);
+    const owner = { kind: "creature", id: made.createdIds[0] };
+    const [look] = find(made.state.creatures, "new-1").appearances;
+    expect(look).not.toHaveProperty("imageId");
+    const edit = (state: ReturnType<typeof tableState>, imageId: string | null) =>
+      apply(state, "edit_appearance", { owner, appearanceId: look?.id, changes: { imageId } })
+        .state;
+    const drawn = edit(made.state, "look-3");
+    expect(find(drawn.creatures, "new-1").appearances).toEqual([{ ...look, imageId: "look-3" }]);
+    expect(find(edit(drawn, null).creatures, "new-1").appearances).toEqual([look]);
+  });
+
   test.each([
     [7, 5, 5],
     [7, 20, 7],

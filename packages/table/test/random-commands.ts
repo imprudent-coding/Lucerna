@@ -30,10 +30,10 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
   const image = () => (chance(0.05) ? "missing" : pick(Object.keys(IMAGES), ""));
   const point = () => [number(-20, 900), chance(0.02) ? 1e9 : number(-20, 700)];
   const size = () => (chance(0.05) ? 0 : pick([0.5, 1, 2, 4], 1));
-  const appearance = () => ({ name: secret(), imageId: image(), ...(chance(0.3) && { size: size() }) }); // prettier-ignore
+  const appearance = () => ({ name: secret(), ...(chance(0.7) && { imageId: image() }), ...(chance(0.3) && { size: size() }) }); // prettier-ignore
   // Names of creatures are public when the creature is visible.
   const name = () => (chance(0.05) ? " " : `Creature-${++count}`);
-  const written = () => ({ gmNotes: secret(), armorClass: integer(0, 30), speed: 6 });
+  const written = () => ({ gmNotes: secret(), armorClass: integer(0, 30), speed: 6, ...(chance(0.5) && { size: size() }) }); // prettier-ignore
   const newCreature = () => ({
     name: name(),
     ...written(),
@@ -84,7 +84,7 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     edit_appearance: () => ({
       owner,
       appearanceId,
-      changes: { name: secret(), ...(chance(0.5) && { size: chance(0.5) ? null : size() }) },
+      changes: { name: secret(), ...(chance(0.5) && { size: chance(0.5) ? null : size() }), ...(chance(0.3) && { imageId: chance(0.5) ? null : image() }) }, // prettier-ignore
     }),
     remove_appearance: () => ({ owner, appearanceId }),
     place_tokens: () => ({

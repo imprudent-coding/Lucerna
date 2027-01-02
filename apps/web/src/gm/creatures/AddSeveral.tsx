@@ -4,9 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CommandInput } from "../../backend/backend.ts";
 import { NumberField } from "../../components/fields.tsx";
 import { Form, useForm } from "../../components/form.tsx";
-import { useNotify } from "../../components/notifications.tsx";
 import { useGm } from "../gm-context.ts";
-import { useCreatureCommands } from "./use-creature-commands.ts";
 
 /** Makes some monsters, and can ask at once where to put them. */
 export function AddSeveral({
@@ -17,9 +15,7 @@ export function AddSeveral({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const notify = useNotify();
   const { scene, send, creatures } = useGm();
-  const { redrawInitials } = useCreatureCommands();
   const [count, setCount] = useState<number | null>(3);
   const [isVaried, setIsVaried] = useState(true);
   const [isPlaced, setIsPlaced] = useState(true);
@@ -55,10 +51,6 @@ export function AddSeveral({
       });
       // Together, because each answer draws the whole page again.
       await Promise.all(commands.map((command) => send(command)));
-    }
-    for (const id of ids) {
-      const answer = await redrawInitials(id);
-      if (!answer.ok) return notify.error(answer.error);
     }
   };
 

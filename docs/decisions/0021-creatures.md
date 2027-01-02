@@ -13,16 +13,28 @@ The "Creatures" panel replaces the one of the tokens. It has all the creatures o
 on the map shown. A creature is placed once on a scene: if it is there already, the panel does not offer it again.
 Choosing it selects its token, and the opposite.
 
-### What the schema does not have
+### Size
 
-- **Size.** A creature has none. It is the size of its default appearance, or one square. It is also given to the
-  tokens, so the appearances without a size follow it. When another appearance becomes the default one,
-  it first receives this size.
-- **No picture.** An appearance must have an image. So a creature without one gets its initials, drawn in the
-  browser as on the map and uploaded like any picture. Its appearance has a fixed name, "Initials" or "Iniziali". This name is
-  how the program finds it again: to draw it again when the creature gets another name, and to replace it with the first
-  real picture. An image that is optional in the schema would be simpler, and would make this unnecessary.
+A creature and a template have a size in squares, the same number as a token and an appearance. The names of the 2014
+rules are only in the interface: half a square for Tiny, one for Small and Medium, then 2, 3 and 4. Without one it is a
+square, also for what was stored before.
+
+- **On the map** the size of the active appearance wins, and otherwise that of the token counts.
+- **A new token** has the size of its creature.
+- **When the size of a creature changes**, `edit_creature` also changes its tokens, on every scene. A token with another
+  size was resized on purpose, and stays as it is. An appearance with its own size also goes on as before: the new size is seen
+  when another one is active.
+- A change in a template is for the next monsters only.
+
+### Pictures and names
+
+- **No picture.** The `imageId` of an appearance is optional. Without it the map, the players' screen and the panel draw the
+  initials of the name. `edit_appearance` with null takes a picture away. A creature always has at least one appearance; the
+  first picture goes to it, if it has none.
 - **A secret name.** The name reaches the players, whole. There is no other one, so the forms say it beside the field.
+- The players learn nothing more: an active appearance without an image names no file, and the size that they receive
+  is still only the one on the map.
+- `PROTOCOL_VERSION` is 3, because a page of the version before refuses creatures with a size.
 
 ### First visibility
 
@@ -50,6 +62,4 @@ can have a button. `getState` of `useGm()` has the state after the last answer, 
 
 ## Consequences
 
-- Each monster of a template without a picture has its own initials, so adding 100 uploads 100 small images.
-- An appearance that the GM calls "Initials" is taken for a generated one.
-- Changing a size or the default appearance can take several commands. If one is refused, those before it stay.
+- There is no secret name for a monster, until the schema has one.

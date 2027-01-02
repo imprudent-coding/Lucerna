@@ -110,8 +110,7 @@ function viewCreature(creature: Creature, hasToken: boolean, showWounded: boolea
   const fields = {
     id,
     name,
-    // The schema guarantees that the active appearance exists; an empty id would be refused.
-    imageId: activeAppearance(creature)?.imageId ?? "",
+    imageId: activeAppearance(creature)?.imageId,
     markers: creature.markers.filter(({ visibility }) => visibility === "everyone").map(viewMarker),
   };
   if (kind === "monster") {

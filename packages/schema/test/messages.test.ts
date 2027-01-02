@@ -23,6 +23,7 @@ const newCreature = {
   armorClass: 15,
   speed: 6,
   darkvision: 12,
+  size: 2,
   initiativeBonus: -1,
   maxHitPoints: 11,
   appearances: [
@@ -102,7 +103,7 @@ describe("the handshake", () => {
   test("names both versions when they differ, even if the hello has other fields", () => {
     expect(parseHello({ type: "hello", protocolVersion: 99, future: true })).toEqual({
       ok: false,
-      error: { code: "unsupported_protocol_version", params: { supported: 2, received: 99 } },
+      error: { code: "unsupported_protocol_version", params: { supported: 3, received: 99 } },
     });
   });
 
@@ -111,8 +112,8 @@ describe("the handshake", () => {
     ["hello"],
     [{}],
     [{ type: "hello" }],
-    [{ type: "hello", protocolVersion: "2" }],
-    [{ type: "hello", protocolVersion: 2, extra: 1 }],
+    [{ type: "hello", protocolVersion: "3" }],
+    [{ type: "hello", protocolVersion: 3, extra: 1 }],
     [{ type: "next_turn", requestId }],
   ])("refuses %j", (input) => {
     expect(parseHello(input)).toEqual({ ok: false, error: { code: "hello_expected", params: {} } });
@@ -314,7 +315,7 @@ describe("server messages", () => {
     monsterTemplates: [valid.template],
     explorations: [valid.exploration],
   };
-  const welcome = { type: "welcome", protocolVersion: 2 };
+  const welcome = { type: "welcome", protocolVersion: 3 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([

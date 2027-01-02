@@ -36,6 +36,28 @@ test("the players' screen loads the map shown and the active images of visible c
   expect(filesOf(shown)).toContain("look-3");
 });
 
+test("an active appearance without an image names no file, not even those of the others", () => {
+  const state = tableState();
+  const guard = find(state.creatures, "guard");
+  guard.appearances = [
+    { id: "a1", name: `${SECRET} picture`, imageId: "look-3" },
+    { id: "a2", name: `${SECRET} initials` },
+  ];
+  guard.activeAppearanceId = "a2";
+  const seen = tableOf(state).creatures.find(({ id }) => id === "guard");
+  expect(seen?.imageId).toBeUndefined();
+  expect(filesOf(state).sort()).toEqual(["look-2", "map-1"]);
+  expect(JSON.stringify(tableOf(state))).not.toMatch(new RegExp(`${SECRET}|look-3`));
+});
+
+test("a new size of a hidden creature does not reach the players", () => {
+  const before = tableState();
+  const edit = { creatureId: "boss", changes: { size: 4 } };
+  const { state } = apply(before, "edit_creature", edit);
+  expect(find(state.tokens, "t-boss").size).toBe(4);
+  expect(playersView(state)).toEqual(playersView(before));
+});
+
 test("it loads a video only if its effect is in the view", () => {
   const state = tableState();
   const [effect, followed] = state.scene?.effects ?? [];

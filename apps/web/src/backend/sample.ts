@@ -52,13 +52,14 @@ export async function createSampleData(
     },
     scene,
     scenes: [scene],
-    creatures: CREATURES.map(({ id, name, kind }) => ({
+    creatures: CREATURES.map(({ id, name, kind, size }) => ({
       id,
       campaignId: CAMPAIGN,
       kind,
       name,
       armorClass: 13,
       speed: 6,
+      size,
       hitPoints: { current: 11, max: 11 },
       // There is no such image: the token shows the initials.
       appearances: [{ id: "usual", name, imageId: `${id}-image` }],

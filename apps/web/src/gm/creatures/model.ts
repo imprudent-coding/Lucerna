@@ -1,5 +1,4 @@
 import type { Creature, MonsterTemplate, TableState } from "@lucerna/schema";
-import type { CommandInput } from "../../backend/backend.ts";
 
 /** Who has appearances. */
 export type Owner =
@@ -18,64 +17,9 @@ export const SIZES = {
 /** What a creature has if nothing else is said. */
 export const USUAL_SIZE = SIZES.small;
 
-const refOf = ({ kind, entity }: Owner) => ({ kind, id: entity.id });
-
-/**
- * The size of a creature, in squares. It is stored in its default appearance, because a creature has
- * no field for it. The appearances without a size of their own take it from the token.
- */
-export function sizeOf({ appearances, defaultAppearanceId }: Owner["entity"]): number {
-  return appearances.find(({ id }) => id === defaultAppearanceId)?.size ?? USUAL_SIZE;
-}
-
 /** As it is shown now, with its active appearance. */
-export function shownSizeOf(creature: Creature): number {
-  const active = creature.appearances.find(({ id }) => id === creature.activeAppearanceId);
-  return active?.size ?? sizeOf(creature);
-}
-
-/** Changes the size of a creature, on the maps too. */
-export function resize(owner: Owner, size: number, tokens: TableState["tokens"]): CommandInput[] {
-  const own = owner.kind === "creature" ? owner.entity.id : null;
-  return [
-    {
-      type: "edit_appearance",
-      owner: refOf(owner),
-      appearanceId: owner.entity.defaultAppearanceId,
-      changes: { size },
-    },
-    ...tokens
-      .filter((token) => token.creatureId === own && token.size !== size)
-      .map(({ id }): CommandInput => ({ type: "set_token_size", tokenId: id, size })),
-  ];
-}
-
-/** An appearance that becomes the default one without a size would change that of the creature. */
-function keepSize(owner: Owner, appearanceId: string): CommandInput[] {
-  const next = owner.entity.appearances.find(({ id }) => id === appearanceId);
-  const size = sizeOf(owner.entity);
-  if (!next || next.size !== undefined || size === USUAL_SIZE) return [];
-  return [{ type: "edit_appearance", owner: refOf(owner), appearanceId, changes: { size } }];
-}
-
-export function makeDefault(owner: Owner, appearanceId: string): CommandInput[] {
-  const changes = { defaultAppearanceId: appearanceId };
-  return [
-    ...keepSize(owner, appearanceId),
-    owner.kind === "creature"
-      ? { type: "edit_creature", creatureId: owner.entity.id, changes }
-      : { type: "edit_monster_template", templateId: owner.entity.id, changes },
-  ];
-}
-
-export function removeAppearance(owner: Owner, appearanceId: string): CommandInput[] {
-  const { appearances, defaultAppearanceId } = owner.entity;
-  // The first that remains takes the place of the default one.
-  const next = appearances.find(({ id }) => id !== appearanceId);
-  return [
-    ...(next && defaultAppearanceId === appearanceId ? keepSize(owner, next.id) : []),
-    { type: "remove_appearance", owner: refOf(owner), appearanceId },
-  ];
+export function shownSizeOf({ appearances, activeAppearanceId, size }: Creature): number {
+  return appearances.find(({ id }) => id === activeAppearanceId)?.size ?? size;
 }
 
 /** The one after the active one, from the first again after the last. */

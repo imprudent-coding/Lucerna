@@ -5,12 +5,10 @@ import { Button, IconButton } from "../../../components/buttons.tsx";
 import { TextField } from "../../../components/fields.tsx";
 import { Icon } from "../../../components/icons.tsx";
 import { MenuButton } from "../../../components/menu.tsx";
-import { useNotify } from "../../../components/notifications.tsx";
 import type { SceneToken } from "../../../map/map-model.ts";
 import { searchByName } from "../../creatures/model.ts";
 import "../../creatures/creatures.css";
 import { Thumbnail } from "../../creatures/Thumbnail.tsx";
-import { useCreatureCommands } from "../../creatures/use-creature-commands.ts";
 import type { NewKind } from "../../creatures/use-creatures.ts";
 import type { GmPanel } from "../../extensions.ts";
 import { useGm } from "../../gm-context.ts";
@@ -118,8 +116,6 @@ function Section({
 function CreatureRow({ creature, token }: { creature: Creature; token: SceneToken | undefined }) {
   const { t } = useTranslation();
   const { scene, view, send, creatures, openTokenMenu } = useGm();
-  const { redrawInitials } = useCreatureCommands();
-  const notify = useNotify();
   const { id, name, kind, appearances, activeAppearanceId } = creature;
   const isSelected = creatures.selectedId === id;
   const canPlace = scene !== undefined && !token;
@@ -141,10 +137,7 @@ function CreatureRow({ creature, token }: { creature: Creature; token: SceneToke
   const duplicate = async () => {
     const answer = await send({ type: "duplicate_creature", creatureId: id });
     const [copy] = answer.ok ? answer.value.createdIds : [];
-    if (copy === undefined) return;
-    creatures.select(copy);
-    const redrawn = await redrawInitials(copy);
-    if (!redrawn.ok) notify.error(redrawn.error);
+    if (copy !== undefined) creatures.select(copy);
   };
   const press = useDragStart(() => creatures.place([id], { isDragged: true }));
   const place = token ? t(token.isHidden ? "gm.tokens.hidden" : "gm.creatures.onMap") : undefined;

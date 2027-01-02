@@ -22,6 +22,7 @@ const shared = {
   armorClass: 15,
   speed: 6,
   darkvision: 12,
+  size: 2,
   initiativeBonus: -1,
   quickCards: [
     {

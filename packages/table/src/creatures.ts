@@ -31,7 +31,7 @@ function newFields(
   const newId = idMaker(state, context);
   const id = newId();
   const appearances: Appearance[] = command.appearances.map((appearance) => {
-    findImage(context, appearance.imageId);
+    if (appearance.imageId !== undefined) findImage(context, appearance.imageId);
     return { id: newId(), ...appearance };
   });
   return {
@@ -42,6 +42,7 @@ function newFields(
     armorClass: command.armorClass,
     speed: command.speed,
     darkvision: command.darkvision,
+    size: command.size,
     initiativeBonus: command.initiativeBonus,
     quickCards: [],
     appearances,
@@ -75,6 +76,7 @@ export function createTemplate(
   return { monsterTemplates: [{ ...fields, maxHitPoints: command.maxHitPoints }] };
 }
 
+/** A new size goes to its tokens too, except those that the GM has given another one. */
 export function editCreature(
   state: TableState,
   { creatureId, changes }: CommandOf<"edit_creature">,
@@ -84,7 +86,17 @@ export function editCreature(
   checkDefaultAppearance(creature, fields.defaultAppearanceId);
   const hitPoints =
     maxHitPoints === undefined ? creature.hitPoints : withMaximum(creature.hitPoints, maxHitPoints);
-  return { creatures: [{ ...creature, ...fields, hitPoints }] };
+  const { size = creature.size } = fields;
+  const resized =
+    size === creature.size
+      ? []
+      : state.tokens.filter(
+          (token) => token.creatureId === creatureId && token.size === creature.size,
+        );
+  return {
+    creatures: [{ ...creature, ...fields, hitPoints }],
+    ...(resized.length > 0 && { tokens: resized.map((token) => ({ ...token, size })) }),
+  };
 }
 
 /** An unhurt creature stays unhurt: correcting its maximum must not show it as wounded. */
@@ -225,7 +237,7 @@ export function addAppearance(
   context: CommandContext,
 ): Changes {
   return changeAppearances(state, owner, ({ appearances, defaultAppearanceId }) => {
-    findImage(context, appearance.imageId);
+    if (appearance.imageId !== undefined) findImage(context, appearance.imageId);
     const taken = new Set(appearances.map(({ id }) => id));
     const newId = idMaker(state, context);
     let id = newId();
@@ -240,10 +252,19 @@ export function editAppearance(
   context: CommandContext,
 ): Changes {
   return changeAppearances(state, owner, ({ appearances, defaultAppearanceId }) => {
-    const { size: oldSize, ...old } = findById(appearances, "appearance", appearanceId);
-    const { size = oldSize, ...fields } = changes;
-    if (fields.imageId !== undefined) findImage(context, fields.imageId);
-    const edited: Appearance = { ...old, ...fields, ...(size == null ? {} : { size }) };
+    const {
+      size: oldSize,
+      imageId: oldImageId,
+      ...old
+    } = findById(appearances, "appearance", appearanceId);
+    const { size = oldSize, imageId = oldImageId, ...fields } = changes;
+    if (changes.imageId != null) findImage(context, changes.imageId);
+    const edited: Appearance = {
+      ...old,
+      ...fields,
+      ...(imageId == null ? {} : { imageId }),
+      ...(size == null ? {} : { size }),
+    };
     return {
       appearances: appearances.map((other) => (other.id === appearanceId ? edited : other)),
       defaultAppearanceId,

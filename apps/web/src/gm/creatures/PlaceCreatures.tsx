@@ -7,7 +7,7 @@ import { useGm } from "../gm-context.ts";
 import { useMapCursor, useMapEvents } from "../map-events.ts";
 import { MapOverlay } from "../MapOverlay.tsx";
 import { useShortcuts } from "../shortcuts.ts";
-import { shownSizeOf, sizeOf } from "./model.ts";
+import { shownSizeOf } from "./model.ts";
 import { findPlaces } from "./places.ts";
 import type { Placing } from "./use-creatures.ts";
 
@@ -58,7 +58,7 @@ export function PlaceCreatures({ placing: { creatureIds, isDragged } }: { placin
       tokens: creatures.map((creature, index) => ({
         creatureId: creature.id,
         position: [...(positions[index] ?? point)],
-        size: sizeOf(creature),
+        size: creature.size,
         // The specification does not say it. An enemy shown too early cannot be taken back.
         hidden: creature.kind === "monster",
       })),

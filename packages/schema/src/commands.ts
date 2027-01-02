@@ -80,7 +80,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     appearanceId: idSchema,
     changes: z.strictObject({
       name: nameSchema.exactOptional(),
-      imageId: idSchema.exactOptional(),
+      /** Null for the initials. */
+      imageId: idSchema.nullable().exactOptional(),
       /** Null for the size of the token. */
       size: tokenSizeSchema.nullable().exactOptional(),
     }),

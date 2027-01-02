@@ -15,11 +15,10 @@ import { distancePerSquare } from "../../i18n/format.ts";
 import { useGm } from "../gm-context.ts";
 import { FileButton } from "../scenes/FileButton.tsx";
 import { sceneNameFrom } from "../scenes/image-file.ts";
-import { resize, sizeOf, USUAL_SIZE, type Owner } from "./model.ts";
+import { USUAL_SIZE, type Owner } from "./model.ts";
 import { SizeSelect } from "./SizeSelect.tsx";
 import { Thumbnail } from "./Thumbnail.tsx";
 import { UploadList } from "./UploadList.tsx";
-import { useCreatureCommands } from "./use-creature-commands.ts";
 import type { NewKind } from "./use-creatures.ts";
 import { useUploads } from "./use-uploads.ts";
 
@@ -43,7 +42,7 @@ const USUAL: Values = {
   darkvision: 0,
 };
 
-const FIELDS = ["name", "maxHitPoints", "armorClass", "speed", "darkvision"] as const;
+const FIELDS = ["name", "size", "maxHitPoints", "armorClass", "speed", "darkvision"] as const;
 type Field = (typeof FIELDS)[number];
 
 /** What is typed: a number can be missing for a moment. */
@@ -133,7 +132,6 @@ interface Picture {
 export function NewCreature({ kind, onClose }: { kind: NewKind; onClose: () => void }) {
   const { t } = useTranslation();
   const { send, creatures } = useGm();
-  const { uploadInitials } = useCreatureCommands();
   const [values, setValues] = useState<Typed>(USUAL);
   const [pictures, setPictures] = useState<readonly Picture[]>([]);
   const uploads = useUploads(({ id: imageId }, { file }) => {
@@ -143,22 +141,12 @@ export function NewCreature({ kind, onClose }: { kind: NewKind; onClose: () => v
   });
 
   const form = useForm({
-    send: async () => {
-      const { name, size, ...numbers } = complete(values);
-      let looks = pictures;
-      if (looks.length === 0) {
-        const image = await uploadInitials(name);
-        if (!image.ok) return image;
-        looks = [{ imageId: image.value.id, name: t("gm.creatures.initials") }];
-      }
+    send: () => {
       const fields = {
-        name,
-        ...numbers,
+        ...complete(values),
         gmNotes: "",
         initiativeBonus: 0,
-        appearances: looks.map((look, index) =>
-          index === 0 && size !== USUAL_SIZE ? { ...look, size } : look,
-        ),
+        appearances: pictures.length > 0 ? [...pictures] : [{ name: t("gm.creatures.usual") }],
       };
       return send(
         kind === "monster_template"
@@ -222,12 +210,11 @@ export function NewCreature({ kind, onClose }: { kind: NewKind; onClose: () => v
 
 export function EditCreature({ owner, onClose }: { owner: Owner; onClose: () => void }) {
   const { t } = useTranslation();
-  const { state, send } = useGm();
-  const { sendAll, redrawInitials } = useCreatureCommands();
+  const { send } = useGm();
   const { entity } = owner;
   const saved: Values = {
     name: entity.name,
-    size: sizeOf(entity),
+    size: entity.size,
     maxHitPoints: "hitPoints" in entity ? entity.hitPoints.max : entity.maxHitPoints,
     armorClass: entity.armorClass,
     speed: entity.speed,
@@ -242,21 +229,15 @@ export function EditCreature({ owner, onClose }: { owner: Owner; onClose: () => 
     const changes = Object.fromEntries(
       FIELDS.filter((field) => next[field] !== opened[field]).map((field) => [field, next[field]]),
     );
-    if (Object.keys(changes).length > 0) {
-      const answer = await send(
+    if (Object.keys(changes).length === 0) return { ok: true, value: undefined };
+    return inFields(
+      await send(
         owner.kind === "creature"
           ? { type: "edit_creature", creatureId: entity.id, changes }
           : { type: "edit_monster_template", templateId: entity.id, changes },
         { isSilent: true },
-      );
-      if (!answer.ok) return inFields(answer);
-    }
-    if (next.size !== opened.size) {
-      const answer = await sendAll(resize(owner, next.size, state.tokens), { isSilent: true });
-      if (!answer.ok) return answer;
-    }
-    if (next.name === opened.name) return { ok: true, value: undefined };
-    return redrawInitials(entity.id, { isSilent: true });
+      ),
+    );
   };
   const form = useForm({ send: save, onDone: onClose, fields: FIELDS });
 

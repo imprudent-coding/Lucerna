@@ -101,7 +101,7 @@ move would take about half a second on a 10 Mbit/s line.
 
 - To add a command, follow note 0006, then add what it does to `handlers.ts`: without it, it does not
   compile.
-- `PROTOCOL_VERSION` is 2 since the synchronization (note 0018), the first version that runs commands.
+- `PROTOCOL_VERSION` became 2 with the synchronization (note 0018), the first version that runs commands.
 - The number in the name of a visible monster can suggest how many others there are. The GM can rename them.
 - `packages/table/test/sequences.test.ts` applies long random sequences of commands. After each it checks the
   schemas, the references, and that nothing secret is in the view.

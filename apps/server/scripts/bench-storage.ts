@@ -44,6 +44,7 @@ const creatures = Array.from({ length: CREATURES }, (_, index): Creature => ({
   gmNotes: "Something that only the GM knows.",
   armorClass: 15,
   speed: 6,
+  size: 1,
   darkvision: 12,
   initiativeBonus: 2,
   quickCards: Array.from({ length: 5 }, (_, card) => ({

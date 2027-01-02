@@ -9,20 +9,11 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../src/App.tsx";
 import { createMemoryBackend, type MemoryData } from "../src/backend/memory-backend.ts";
 import { createSampleData, SAMPLE_PLAYERS_KEY } from "../src/backend/sample.ts";
-import { drawInitialsPicture } from "../src/gm/creatures/initials.ts";
 import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
 import { saveLanguage } from "../src/i18n/language.ts";
 import { createMapView, type MapView, type MapViewOptions } from "../src/rendering/map-view.ts";
 
 vi.mock("../src/rendering/map-view.ts", () => ({ createMapView: vi.fn() }));
-// jsdom has no canvas.
-vi.mock("../src/gm/creatures/initials.ts", async (importActual) => ({
-  ...(await importActual<typeof import("../src/gm/creatures/initials.ts")>()),
-  drawInitialsPicture: vi.fn((name: string) =>
-    Promise.resolve(new File([name], "initials.png", { type: "image/png" })),
-  ),
-}));
-
 const canvas = document.createElement("canvas");
 const view = {
   canvas,
@@ -134,8 +125,9 @@ async function create(user: User, kind: string, name: string) {
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 }
 
-test("a character needs only a name, and its picture has the initials", async () => {
-  const { user, creature, tokenOf } = await openTable();
+test("a character needs only a name, and has no picture", async () => {
+  const { user, data, creature, tokenOf } = await openTable();
+  const images = data.images.size;
   await create(user, "New character", "Élan the Bright");
   expect(creature("Élan the Bright")).toMatchObject({
     kind: "character",
@@ -143,10 +135,11 @@ test("a character needs only a name, and its picture has the initials", async ()
     speed: 6,
     darkvision: 0,
     hitPoints: { current: 10, max: 10 },
-    appearances: [{ name: "Initials" }],
+    appearances: [{ name: "Usual" }],
+    size: 1,
   });
-  expect(creature("Élan the Bright").appearances[0]).not.toHaveProperty("size");
-  expect(drawInitialsPicture).toHaveBeenCalledWith("Élan the Bright");
+  expect(creature("Élan the Bright").appearances[0]).not.toHaveProperty("imageId");
+  expect(data.images.size).toBe(images);
   // It is chosen, ready to be placed.
   expect(button("Élan the Bright").getAttribute("aria-pressed")).toBe("true");
   expect(tokenOf("Élan the Bright")).toBeUndefined();
@@ -167,7 +160,7 @@ test("the distances are written in the unit of the campaign, and the size goes t
   await user.click(dialog().getByRole("button", { name: "Save" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(creature("Ogre")).toMatchObject({ speed: 8, darkvision: 12, hitPoints: { max: 59 } });
-  expect(creature("Ogre").appearances[0]?.size).toBe(3);
+  expect(creature("Ogre").size).toBe(3);
   expect(tokenOf("Ogre")?.size).toBe(3);
 });
 
@@ -181,17 +174,6 @@ test("a name with nothing to read is refused beside its field", async () => {
   await user.click(dialog().getByRole("button", { name: "Save" }));
   expect(await dialog().findByText("This text is empty.")).toBeTruthy();
   expect(field.getAttribute("aria-invalid")).toBe("true");
-});
-
-test("initials follow a new name, and a copy has its own", async () => {
-  const { user, creature } = await openTable();
-  await create(user, "New monster or NPC", "Wolf");
-  const old = creature("Wolf").appearances[0]?.imageId;
-  await user.click(button("Actions for Wolf"));
-  await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
-  await waitFor(() => expect(drawInitialsPicture).toHaveBeenLastCalledWith("Wolf 2"));
-  await waitFor(() => expect(creature("Wolf 2").appearances[0]?.imageId).not.toBe(old));
-  expect(creature("Wolf").appearances[0]?.imageId).toBe(old);
 });
 
 test("pictures go up one at a time, and become the appearances in order", async () => {
@@ -213,12 +195,12 @@ test("pictures go up one at a time, and become the appearances in order", async 
   await user.selectOptions(dialog().getByLabelText("Size"), "Large (2 × 2)");
   await user.click(dialog().getByRole("button", { name: "Create" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  const { appearances, defaultAppearanceId } = creature("Aster");
+  const { appearances, defaultAppearanceId, size } = creature("Aster");
   expect(appearances.map(({ name }) => name)).toEqual(["Spring", "Summer", "Autumn"]);
-  expect(appearances.map(({ size }) => size)).toEqual([2, undefined, undefined]);
+  expect(size).toBe(2);
+  expect(appearances.every((look) => !("size" in look))).toBe(true);
   expect(defaultAppearanceId).toBe(appearances[0]?.id);
   expect(most).toBe(1);
-  expect(drawInitialsPicture).not.toHaveBeenCalled();
 });
 
 test("an upload shows its progress and can be cancelled, and a wrong file says why", async () => {
@@ -270,7 +252,7 @@ test("the appearances can be named, chosen, sized and removed, and players get o
   await user.click(screen.getByRole("menuitem", { name: "Appearances…" }));
   await choosePictures(user, picture("spring.png"), picture("winter.png"));
   await waitFor(() => expect(creature("Aster").appearances).toHaveLength(2));
-  // The first took the place of the initials.
+  // The first went to the appearance that had none.
   const [spring, winter] = creature("Aster").appearances;
   expect([spring?.name, winter?.name]).toEqual(["Spring", "Winter"]);
   expect(seen()).toContain(spring?.imageId);
@@ -292,6 +274,10 @@ test("the appearances can be named, chosen, sized and removed, and players get o
   await user.click(dialog().getByRole("button", { name: "Actions for Spring" }));
   await user.click(screen.getByRole("menuitem", { name: "Remove" }));
   await waitFor(() => expect(creature("Aster").appearances).toHaveLength(1));
+  await user.click(dialog().getByRole("button", { name: "Actions for Snow" }));
+  await user.click(screen.getByRole("menuitem", { name: "Use the initials" }));
+  await waitFor(() => expect(creature("Aster").appearances[0]).not.toHaveProperty("imageId"));
+  expect(seen()).not.toContain(winter?.imageId);
   await user.click(dialog().getByRole("button", { name: "Actions for Snow" }));
   expect(screen.getByRole("menuitem", { name: "Remove" })).toHaveProperty("disabled", true);
 });
@@ -334,7 +320,7 @@ test("a template makes numbered monsters that go together on the map, hidden", a
   expect(seen()).not.toContain("Wolf 2");
 });
 
-test("without a picture, each monster of a template has its own initials", async () => {
+test("without a picture, each monster of a template shows its own initials", async () => {
   const { user, creature } = await openTable();
   await create(user, "New template", "Guard");
   await user.click(button("Add monsters from Guard"));
@@ -342,14 +328,8 @@ test("without a picture, each monster of a template has its own initials", async
   await user.click(dialog().getByRole("button", { name: "Add" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   // "Guard 1" is already in the sample.
-  const images = [2, 3, 4].map((n) => creature(`Guard ${n}`).appearances[0]?.imageId);
-  expect(new Set(images).size).toBe(3);
-  expect(vi.mocked(drawInitialsPicture).mock.calls.map(([name]) => name)).toEqual([
-    "Guard",
-    "Guard 2",
-    "Guard 3",
-    "Guard 4", // prettier-ignore
-  ]);
+  expect(creature("Guard 4").appearances[0]).not.toHaveProperty("imageId");
+  expect(button("Guard 4").querySelector(".thumbnail")?.textContent).toBe("G4");
   expect(screen.queryByText(/^Placing/)).toBeNull();
 });
 

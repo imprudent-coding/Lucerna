@@ -259,6 +259,9 @@ describe("private changes leave the message as it was", () => {
         Object.assign(creature, { armorClass: 1, speed: 1, initiativeBonus: 1, quickCards: [] });
       }
     }],
+    ["size of the creatures, as their tokens have it", (state) => {
+      for (const creature of state.creatures) creature.size = 7;
+    }],
     ["darkvision of the monsters", (state) => {
       for (const creature of state.creatures) {
         if (creature.kind === "monster") creature.darkvision = 1;

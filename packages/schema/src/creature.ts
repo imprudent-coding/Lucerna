@@ -15,7 +15,8 @@ import { tokenSizeSchema } from "./token.ts";
 export const appearanceSchema = z.strictObject({
   id: idSchema,
   name: nameSchema,
-  imageId: idSchema,
+  /** Without one, the initials of the creature are shown. */
+  imageId: idSchema.optional(),
   /** While the appearance is active, it replaces the size of the token. */
   size: tokenSizeSchema.optional(),
 });
@@ -44,6 +45,8 @@ const writtenFields = {
   speed: distanceSchema,
   /** Range of darkvision: 0 without it. */
   darkvision: distanceSchema.default(0),
+  /** For its tokens, in squares. */
+  size: tokenSizeSchema.default(1),
   initiativeBonus: z.int().min(-MAX_INITIATIVE).max(MAX_INITIATIVE).default(0),
 };
 
@@ -126,6 +129,7 @@ export const creatureChangesSchema = z.strictObject({
   armorClass: writtenFields.armorClass.exactOptional(),
   speed: writtenFields.speed.exactOptional(),
   darkvision: writtenFields.darkvision.removeDefault().exactOptional(),
+  size: tokenSizeSchema.exactOptional(),
   initiativeBonus: writtenFields.initiativeBonus.removeDefault().exactOptional(),
   maxHitPoints: maxHitPointsSchema.exactOptional(),
   defaultAppearanceId: idSchema.exactOptional(),
