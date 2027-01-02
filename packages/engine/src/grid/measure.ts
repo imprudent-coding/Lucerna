@@ -9,20 +9,28 @@ export type DiagonalRule = "same" | "alternating";
 /** In squares. Hides the rounding errors of positions in pixels. */
 const TOLERANCE = 1e-6;
 
-/** Half a square, from the middle of a token as wide as two, does not count: it is still on it. */
-const wholeSquares = (pixels: number, size: number) =>
-  Math.max(0, Math.ceil(Math.abs(pixels) / size - 0.5 - TOLERANCE));
+/** From the nearest squares of two places as wide as `widths` together. Half a square does not count. */
+const squaresBetween = (pixels: number, size: number, widths: number) =>
+  Math.max(0, Math.ceil(Math.abs(pixels) / size - widths / 2 + 0.5 - TOLERANCE));
 
 /**
  * The squares of each leg of a path, whose points are in pixels. The alternation goes on from a leg to
- * the next, so a leg can be worth more than the same one alone.
+ * the next, so a leg can be worth more than the same one alone. `widths` are the squares on a side of the
+ * tokens in the middle of the first and of the last point, whose nearest square counts.
  */
-export function countLegs(points: readonly Point[], size: number, rule: DiagonalRule): number[] {
+export function countLegs(
+  points: readonly Point[],
+  size: number,
+  rule: DiagonalRule,
+  widths: { readonly first?: number; readonly last?: number } = {},
+): number[] {
+  const { first = 1, last = 1 } = widths;
   let diagonals = 0;
   return points.slice(1).map(([x, y], index) => {
     const [fromX, fromY] = points[index] ?? [x, y];
-    const columns = wholeSquares(x - fromX, size);
-    const rows = wholeSquares(y - fromY, size);
+    const both = (index === 0 ? first : 1) + (index === points.length - 2 ? last : 1);
+    const columns = squaresBetween(x - fromX, size, both);
+    const rows = squaresBetween(y - fromY, size, both);
     const before = Math.floor(diagonals / 2);
     diagonals += Math.min(columns, rows);
     const added = rule === "alternating" ? Math.floor(diagonals / 2) - before : 0;

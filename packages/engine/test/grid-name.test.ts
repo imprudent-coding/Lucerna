@@ -108,4 +108,5 @@ test("the drawing wins over the pixels of a name", () => {
 test("the squares cut by half at the border count", () => {
   expect(countSquares(LARGE, { size: 200, offsetX: 50, offsetY: 0 })).toEqual({ columns: 33, rows: 20 }); // prettier-ignore
   expect(countSquares({ width: 1030, height: 960 }, { size: 100, offsetX: 0, offsetY: 0 })).toEqual({ columns: 10, rows: 10 }); // prettier-ignore
+  expect(countSquares({ width: 1, height: 9 }, { size: 8, offsetX: 0, offsetY: 0 })).toEqual({ columns: 1, rows: 1 }); // prettier-ignore
 });

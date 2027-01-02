@@ -151,6 +151,8 @@ export function Selection({ scene, placing }: Props) {
   const { say, focusMap } = useEditor();
   const notify = useNotify();
   const [chosen, choose] = useState(NOTHING);
+  /** The light just placed stays selected, but what is chosen then is for the next one. */
+  const [placedId, setPlacedId] = useState<string | null>(null);
   /** Where a wall was last clicked: its segment can be deleted, and the wall divided there. */
   const [lastSpot, setSpot] = useState<Spot | null>(null);
   const [grab, setGrab, readGrab] = useLive<Grab | null>(null);
@@ -179,6 +181,8 @@ export function Selection({ scene, placing }: Props) {
   );
   const openings = scene.openings.filter(({ id }) => ids.has(id));
   const lights = scene.lights.filter(({ id }) => ids.has(id));
+  /** Those that the settings change. */
+  const changedLights = lights.filter(({ id }) => id !== placedId);
   const zones = scene.zones.filter(({ id }) => ids.has(id));
   const doors = openings.filter((opening) => opening.type === "door");
   const spotWall = lastSpot && scene.walls.find(({ id }) => id === lastSpot.wallId);
@@ -197,6 +201,7 @@ export function Selection({ scene, placing }: Props) {
     });
   const select = (next: ReadonlySet<string>, at: Spot | ZoneSpot | null) => {
     choose(next);
+    setPlacedId(null);
     setSpot(at && "wallId" in at ? at : null);
     setZoneSpot(at && "zoneId" in at ? at : null);
     say(describeElements(t, next, scene));
@@ -381,6 +386,7 @@ export function Selection({ scene, placing }: Props) {
     }
     if (editing.commit(held.before, after) !== "sent") return;
     setSpot(null);
+    setPlacedId(null);
     if (held.kind === "zoneCorner") {
       setZoneSpot({ zoneId: held.zoneId, index: held.index, point: target.point, isCorner: true });
     }
@@ -455,6 +461,7 @@ export function Selection({ scene, placing }: Props) {
     const after = { ...scene, lights: [...scene.lights, light] };
     if (editing.commit(scene, after) !== "sent") return;
     choose(new Set([light.id]));
+    setPlacedId(light.id);
     say(`${t("gm.editor.lights.placed")} ${describeElements(t, new Set([light.id]), after)}`);
   };
 
@@ -535,6 +542,7 @@ export function Selection({ scene, placing }: Props) {
     const { scene: after, added } = duplicateLights(scene, ids, newId);
     if (editing.commit(scene, after) !== "sent") return;
     choose(added);
+    setPlacedId(null);
     say(`${t("gm.editor.lights.duplicated")} ${describeElements(t, added, after)}`);
   };
   const removeSegment = () => {
@@ -559,14 +567,16 @@ export function Selection({ scene, placing }: Props) {
   const setLook = (look: Partial<LightLook>) => {
     // The next light is as the last one.
     placing?.setLook({ ...placing.look, ...look });
-    if (lights.length > 0) change(changeLights(scene, ids, withLook(look)));
+    if (changedLights.length > 0) change(changeLights(scene, ids, withLook(look)));
+    else if (lights.length > 0) select(NOTHING, null);
   };
-  const looks = lights.length > 0 ? lights : placing ? [placing.look] : [];
+  const looks = changedLights.length > 0 ? changedLights : placing ? [placing.look] : [];
   const nextType = () => {
     if (looks.length > 0 && openings.length === 0) {
       const preset = nextPreset(looks);
-      if (lights.length === 0) say(t(`gm.editor.lights.preset.${preset}`));
-      return setLook(LIGHT_PRESETS[preset]);
+      setLook(LIGHT_PRESETS[preset]);
+      if (changedLights.length === 0) say(t(`gm.editor.lights.preset.${preset}`));
+      return;
     }
     const [first] = openings;
     const index = first ? OPENING_TYPES.indexOf(first.type) : -1;
@@ -726,12 +736,14 @@ export function Selection({ scene, placing }: Props) {
       <p className="editor-count">{countElements(t, ids, scene)}</p>
       {looks.length > 0 && (
         <LightSettings
-          key={[...ids].join()}
+          key={changedLights.map(({ id }) => id).join()}
           looks={looks}
           onChange={setLook}
           onPreview={(look) => {
             if (isHolding()) return;
-            editing.preview(look && changeLights(scene, ids, withLook(look)));
+            editing.preview(
+              look && changedLights.length > 0 ? changeLights(scene, ids, withLook(look)) : null,
+            );
           }}
         />
       )}

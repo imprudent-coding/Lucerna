@@ -52,6 +52,8 @@ where a click on an empty place puts one. So what was just put can be moved, res
 - Only the middle of the squares attracts a light, and a light never stays on a wall: there it would reach nothing (note 0005).
   Near a wall it goes a tenth of a square away, on the side of the pointer. `lights.ts` does it for every light that is put,
   moved with others or copied. A copy is never on another light.
+- The light just put is selected, but the kind, the sizes and the color chosen then are for the next one. To change
+  it with them, it is clicked first.
 - The circles of the selected lights are dragged from any point, but a click on them is for what is under them, as another light
   is often put there. A circle moves alone until it meets the other.
 - What is typed, or tried in the color chooser of the browser, is a preview. It is one step when the field is left.

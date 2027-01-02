@@ -26,7 +26,9 @@ const EXTENSION = 4;
 
 const modulo = (value: number, by: number): number => ((value % by) + by) % by;
 
-export const largestSquare = ({ width, height }: ImageSize): number => Math.max(width, height);
+/** A tiny image has one square, larger than it. */
+export const largestSquare = ({ width, height }: ImageSize): number =>
+  Math.max(width, height, MIN_SQUARE);
 
 /** The same lines, with the offset in the first square. */
 export function normalizeGrid({ size, offsetX, offsetY }: Grid, image: ImageSize): Grid {

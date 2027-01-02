@@ -1,4 +1,4 @@
-import { distance, type Point } from "@lucerna/engine";
+import { distance, firstCorner, type Point } from "@lucerna/engine";
 import type { Light, Opening, Scene, Wall, Zone } from "@lucerna/schema";
 import type { SceneEdit, Snapped } from "@lucerna/table";
 import type { TFunction } from "i18next";
@@ -9,12 +9,15 @@ const round = (value: number) => Math.round(value * 10) / 10;
 export const describeLength = (t: TFunction, pixels: number, { grid }: Pick<Scene, "grid">) =>
   t("gm.editor.squares", { count: round(pixels / grid.size) });
 
-/** In squares from the top left corner of the grid. */
-export const describePoint = (t: TFunction, [x, y]: Point, { grid }: Pick<Scene, "grid">) =>
-  t("gm.editor.point", {
-    x: round((x - grid.offsetX) / grid.size),
-    y: round((y - grid.offsetY) / grid.size),
+/** In squares from the top left corner of the first one, which is also where the columns start. */
+export function describePoint(t: TFunction, [x, y]: Point, { grid }: Pick<Scene, "grid">): string {
+  const [left, top] = firstCorner(grid);
+  // Without the sum, a little before the corner it would be "-0".
+  return t("gm.editor.point", {
+    x: round((x - left) / grid.size) + 0,
+    y: round((y - top) / grid.size) + 0,
   });
+}
 
 /** A place of the cursor, and what it is on. */
 export function describeAim(t: TFunction, { point, to }: Snapped, scene: Scene): string {
