@@ -261,7 +261,8 @@ describe("a door or a window that overlaps a secret door", () => {
   test.each<[string, Opening, Point, Point, [Point, Point][]]>([
     ["partly", openDoor([200, 300], [260, 300]), [240, 300], [300, 300], [[[200, 300], [240, 300]]]], // prettier-ignore
     ["backwards", openDoor([260, 300], [200, 300]), [240, 300], [300, 300], [[[240, 300], [200, 300]]]], // prettier-ignore
-    ["in the middle", window([200, 301], [300, 301]), [240, 299], [260, 299], [[[200, 301], [240, 299]], [[260, 299], [300, 301]]]], // prettier-ignore
+    ["in the middle", window([200, 301], [300, 301]), [240, 299], [260, 299], [[[200, 301], [240, 301]], [[260, 301], [300, 301]]]], // prettier-ignore
+    ["on a slanted line", window([200, 300], [300, 301]), [240, 298], [260, 298], [[[200, 300], [240, 300]], [[260, 301], [300, 301]]]], // prettier-ignore
     ["entirely", window([200, 300], [240, 300]), [190, 300], [260, 300], []],
     ["but for a sliver", openDoor([238, 300], [300, 300]), [240, 300], [300, 300], []], // prettier-ignore
     ["by less than the tolerance", openDoor([200, 300], [241, 300]), [240, 300], [300, 300], [[[200, 300], [240, 300]]]], // prettier-ignore
