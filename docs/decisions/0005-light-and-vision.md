@@ -84,5 +84,6 @@ which does not change its result.
 - The fuzz test compares both outputs with an independent brute-force check, on generated maps and on
   random walls that cross, overlap and touch. Raise its number of seeds when changing `reach.ts`.
 - The first computation can miss a frame: do it while the map loads, behind the curtain.
-- A renderer that fills a zone that crosses itself must use the even-odd rule too.
+- A renderer that fills a zone that crosses itself must use the even-odd rule too. New ones are refused (note 0024),
+  but some can be stored.
 - The engine depends on `@lucerna/schema` for types only, so it does not bring zod with it.
