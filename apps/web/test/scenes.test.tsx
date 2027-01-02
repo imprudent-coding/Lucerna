@@ -344,6 +344,10 @@ test("a rectangle is corrected by its corners, goes farther away, and a drag can
     await Promise.resolve();
   });
   expect(screen.getByText(/^No grid was found in the drawing: drag over 3 × 3/)).toBeTruthy();
+  // Nothing is proposed as if it were known.
+  expect(screen.queryByText(/^The map is/)).toBeNull();
+  await user.click(button("Use this grid"));
+  await findScale();
   drag([200, 200], [794, 794]);
   expect(screen.getByText(/squares of 198 pixels\.$/)).toBeTruthy();
   // By its bottom right corner.

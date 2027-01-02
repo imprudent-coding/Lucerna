@@ -71,7 +71,12 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const [grid, setGrid] = useState<Grid>(named?.grid ?? scene.grid);
   const [suggestion, setSuggestion] = useState<SuggestedGrid | "none" | null>(null);
   const [isShown, setIsShown] = useState(true);
-  const change = (next: Grid) => setGrid(normalizeGrid(next, image));
+  /** Not while the grid is only the one that a new scene must have. */
+  const [isKnown, setIsKnown] = useState(!isNew || named !== null);
+  const change = (next: Grid) => {
+    setGrid(normalizeGrid(next, image));
+    setIsKnown(true);
+  };
 
   // The area.
   const [drawn, setDrawn] = useState<Drawn | null>(null);
@@ -119,6 +124,8 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const isTouched = useRef(false);
   const chooseWay = (next: Method) => {
     chooseMethod(next);
+    // Back from the far corner.
+    if (isExtended) view?.fit({ animate: true });
     setIsExtended(false);
     if (next === "suggested" && suggestion && suggestion !== "none") change(suggestion.grid);
     if (next === "area" && drawn) showArea(drawn);
@@ -136,7 +143,10 @@ function ScaleStep({ scene }: { scene: Scene }) {
       const suggested = suggestGrid(named, found);
       setSuggestion(suggested ?? "none");
       if (!suggested) chooseMethod("area");
-      else if (!isTouched.current) setGrid(normalizeGrid(suggested.grid, image));
+      else if (!isTouched.current) {
+        setGrid(normalizeGrid(suggested.grid, image));
+        setIsKnown(true);
+      }
     });
     return () => controller.abort();
   }, [isSearching, source, named, image]);
@@ -243,13 +253,15 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const [isBusy, run] = useBusy();
   const leave = () => setMode("select");
   const squares = countSquares(image, grid);
-  const apply = () =>
+  const apply = () => {
+    if (!isKnown) return;
     run(async () => {
       const answer = await send({ type: "set_grid", sceneId: scene.id, grid });
       if (!answer.ok) return;
       notify.info(t("gm.scale.applied", squares));
       leave();
     });
+  };
   useShortcuts([
     { keys: ["Enter"], name: t("gm.scale.apply"), run: apply },
     { keys: ["Escape"], name: t("gm.scale.leave"), run: leave },
@@ -289,7 +301,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
 
   return (
     <>
-      {isShown && <GridLines grid={grid} image={image} />}
+      {isShown && isKnown && <GridLines grid={grid} image={image} />}
       <MapOverlay shapes={shapes} layer="above" />
       {points.map((position, index) => (
         <Handle
@@ -370,9 +382,11 @@ function ScaleStep({ scene }: { scene: Scene }) {
             <CountField label={t("gm.scale.width")} value={width} onChange={showWidth} />
           )}
 
-          <p className="scale-result">{t("gm.scale.result", { ...squares, size: grid.size })}</p>
+          {isKnown && (
+            <p className="scale-result">{t("gm.scale.result", { ...squares, size: grid.size })}</p>
+          )}
           <div className="actions">
-            <Button kind="primary" isBusy={isBusy} onClick={apply}>
+            <Button kind="primary" isBusy={isBusy} isBlocked={!isKnown} onClick={apply}>
               {t("gm.scale.apply")}
             </Button>
             <Button isBlocked={isBusy} onClick={leave}>
