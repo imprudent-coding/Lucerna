@@ -69,7 +69,8 @@ export function isOnWall(opening: Opening, segments: Float64Array): boolean {
   let found = false;
   for (const [cell, start] of starts.entries()) {
     if (start === Infinity) continue;
-    if (start > covered + WALL_TOLERANCE) return false;
+    // What starts after the end of the opening cannot open a gap in it.
+    if (start > covered + WALL_TOLERANCE) break;
     covered = Math.max(covered, ends[cell] ?? 0);
     found = true;
   }

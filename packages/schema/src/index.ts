@@ -1,6 +1,7 @@
 export {
   ambientLightSchema,
   doorSchema,
+  isInsideImage,
   lightSchema,
   openingSchema,
   pointSchema,
@@ -87,6 +88,7 @@ export {
 export { explorationSchema, type Exploration } from "./exploration.ts";
 export { imageKindSchema, imageSchema, type Image, type ImageKind } from "./image.ts";
 export { parseEntity, type EntityResult } from "./parse-entity.ts";
+export { isOnWall, listSegments, WALL_TOLERANCE } from "./opening-on-wall.ts";
 export {
   commandSchema,
   parseCommand,

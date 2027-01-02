@@ -10,7 +10,8 @@ does, and note 0012 how it is saved.
 
 ### Messages
 
-Version 2 of the protocol, the first one that runs commands.
+These are the messages since version 2 of the protocol, the first one that runs commands. Version 4 added `edit_scene`
+(note 0024).
 
 | From the client               | Answer                                                              |
 | ----------------------------- | ------------------------------------------------------------------- |

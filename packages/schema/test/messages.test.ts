@@ -76,6 +76,44 @@ const commands: Record<CommandType, object> = {
   move_token: { tokenId: "tk1", position: [10, 20.5] },
   set_token_hidden: { tokenId: "tk1", hidden: true },
   set_tokens_hidden: { tokenIds: ["tk1", "tk2"], hidden: true },
+  edit_scene: {
+    sceneId: "s1",
+    remove: [{ id: "Wall n. 1", fingerprint: "abc" }],
+    put: [
+      {
+        kind: "wall",
+        index: 0,
+        element: {
+          id: "Wall n. 1",
+          points: [
+            [1, 2],
+            [3, 4],
+          ],
+        },
+      },
+      { kind: "opening", index: 0, element: { id: "o", type: "window", from: [1, 2], to: [2, 3] } },
+      {
+        kind: "light",
+        index: 1,
+        element: { id: "l", position: [1, 2], bright: 4, dim: 4, color: "#ffb066" },
+      },
+      {
+        kind: "zone",
+        index: 0,
+        element: {
+          id: "z",
+          type: "indoor",
+          polygon: [
+            [0, 0],
+            [9, 0],
+            [9, 9],
+          ],
+        },
+      },
+    ],
+    tolerated: ["z"],
+    ambientLight: { before: "day", after: "night" },
+  },
   set_door_state: { sceneId: "s1", openingId: "Door n. 1", state: "open" },
   reveal_secret_door: { sceneId: "s1", openingId: "Door n. 1" },
   set_ambient_light: { sceneId: "s1", ambientLight: "night" },
@@ -104,7 +142,7 @@ describe("the handshake", () => {
   test("names both versions when they differ, even if the hello has other fields", () => {
     expect(parseHello({ type: "hello", protocolVersion: 99, future: true })).toEqual({
       ok: false,
-      error: { code: "unsupported_protocol_version", params: { supported: 3, received: 99 } },
+      error: { code: "unsupported_protocol_version", params: { supported: 4, received: 99 } },
     });
   });
 
@@ -113,8 +151,8 @@ describe("the handshake", () => {
     ["hello"],
     [{}],
     [{ type: "hello" }],
-    [{ type: "hello", protocolVersion: "3" }],
-    [{ type: "hello", protocolVersion: 3, extra: 1 }],
+    [{ type: "hello", protocolVersion: "4" }],
+    [{ type: "hello", protocolVersion: 4, extra: 1 }],
     [{ type: "next_turn", requestId }],
   ])("refuses %j", (input) => {
     expect(parseHello(input)).toEqual({ ok: false, error: { code: "hello_expected", params: {} } });
@@ -181,6 +219,8 @@ describe("commands", () => {
     ["a token twice", "move_tokens", { moves: [{ tokenId: "a", position: [0, 0] }, { tokenId: "a", position: [1, 1] }] }, { code: "duplicate_id" }], // prettier-ignore
     ["a token that may be hidden", "place_tokens", { tokens: [{ creatureId: "k1", position: [0, 0], size: 1 }] }, { code: "missing_field" }], // prettier-ignore
     ["a flat area", "set_framing", { area: { x: 0, y: 0, width: 9, height: 0 } }, { code: "out_of_range" }], // prettier-ignore
+    ["an element twice", "edit_scene", { remove: [{ id: "a", fingerprint: "" }, { id: "a", fingerprint: "" }] }, { code: "duplicate_id", path: ["remove", 1, "id"] }], // prettier-ignore
+    ["an effect in an edit", "edit_scene", { put: [{ kind: "effect", index: 0, element: { id: "e" } }] }, { code: "invalid_value", path: ["put", 0, "kind"] }], // prettier-ignore
     ["a door ajar", "set_door_state", { state: "ajar" }, { code: "invalid_value" }],
     [
       "a marker without visibility",
@@ -264,6 +304,7 @@ describe("permissions", () => {
     ["move_token", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_token_hidden", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_tokens_hidden", { administrator: true, gm: true, player: false, players_screen: false }],
+    ["edit_scene", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_door_state", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_ambient_light", { administrator: true, gm: true, player: false, players_screen: false }],
     ["set_vision_mode", { administrator: true, gm: true, player: false, players_screen: false }],
@@ -292,7 +333,7 @@ describe("permissions", () => {
     expect(commandSchema.options.map(({ shape }) => shape.type.value)).toEqual(
       entries.map(([type]) => type),
     );
-    expect(entries).toHaveLength(40);
+    expect(entries).toHaveLength(41);
   });
 
   test.each(["unknown", "toString", "__proto__", "hello"])("denies %s to everyone", (command) => {
@@ -317,7 +358,7 @@ describe("server messages", () => {
     monsterTemplates: [valid.template],
     explorations: [valid.exploration],
   };
-  const welcome = { type: "welcome", protocolVersion: 3 };
+  const welcome = { type: "welcome", protocolVersion: 4 };
   const forbidden = { code: "forbidden", params: {} };
 
   test.each([

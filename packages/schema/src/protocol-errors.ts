@@ -41,8 +41,21 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
   /** The command makes no sense in the current state, such as the next turn outside combat. */
   z.strictObject({
     code: z.literal("not_applicable"),
-    /** `not_supported` is for the commands that this version declares but does not run yet. */
-    params: z.strictObject({ reason: z.literal("not_supported").exactOptional() }),
+    params: z.strictObject({
+      reason: z
+        .enum([
+          /** This version declares the command but does not run it yet. */
+          "not_supported",
+          /** What the command replaces is no longer as the sender saw it. */
+          "changed_elsewhere",
+          "zone_crosses_itself",
+          /** An opening would be left without a wall under it. */
+          "opening_off_wall",
+        ])
+        .exactOptional(),
+      /** The element of the scene that the reason is about. */
+      id: z.string().exactOptional(),
+    }),
   }),
   z.strictObject({ code: z.literal("internal_error"), params: noParams }),
 ]);

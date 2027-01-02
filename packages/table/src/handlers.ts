@@ -1,6 +1,7 @@
 import type { Changes, Command, CommandType, Session, TableState } from "@lucerna/schema";
 import { findImage, type CommandContext } from "./context.ts";
 import * as creatures from "./creatures.ts";
+import { editScene } from "./edit-scene.ts";
 import { Refusal } from "./refusal.ts";
 import * as scenes from "./scenes.ts";
 import * as tokens from "./tokens.ts";
@@ -38,6 +39,7 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   set_framing: scenes.setFraming,
   set_ambient_light: (state, { sceneId, ambientLight }) =>
     scenes.editScene(state, sceneId, { ambientLight }),
+  edit_scene: editScene,
   set_door_state: scenes.setDoorState,
   reveal_secret_door: scenes.revealSecretDoor,
 

@@ -455,6 +455,7 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   move_token: [{ tokenId: "bob-t-hero", position: [1, 1] }, missing("token", "bob-t-hero")],
   set_token_hidden: [{ tokenId: "bob-t-hero", hidden: true }, missing("token", "bob-t-hero")],
   set_tokens_hidden: [{ tokenIds: ["t-hero", "bob-t-hero"], hidden: true }, missing("token", "bob-t-hero")], // prettier-ignore
+  edit_scene: [{ ...bobScene, remove: [], put: [{ kind: "light", index: 0, element: { id: "new", position: [1, 1], bright: 1, dim: 1 } }] }, missing("scene", "bob-s1")], // prettier-ignore
   set_door_state: [{ ...bobScene, openingId: "door", state: "open" }, missing("scene", "bob-s1")],
   reveal_secret_door: [{ ...bobScene, openingId: "door" }, missing("scene", "bob-s1")],
   set_ambient_light: [{ ...bobScene, ambientLight: "day" }, missing("scene", "bob-s1")],
