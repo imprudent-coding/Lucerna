@@ -304,13 +304,7 @@ test("a replaced link closes the players' screens that use it", async () => {
 test("the sample has what the editor draws, and the players receive its secret door as a wall", async () => {
   const gm = await openGm();
   const players = openPlayers();
-  const shownScene = () => {
-    const view = players.table.getSnapshot().content;
-    return view?.stage === "table" ? view.scene : undefined;
-  };
-  // A table without a listener does not follow the GM screen.
-  players.table.subscribe(() => {});
-  await vi.waitFor(() => expect(shownScene()).toBeDefined());
+  await vi.waitFor(() => expect(players.view().scene).toBeDefined());
   const [inn, cave] = gm.table.getSnapshot().content?.scenes ?? [];
   expect(inn?.ambientLight).toBe("night");
   expect(new Set(inn?.openings.map(({ type }) => type))).toEqual(
@@ -328,7 +322,7 @@ test("the sample has what the editor draws, and the players receive its secret d
     expect(points.filter(([x, y]) => x < 0 || y < 0 || x > width || y > height)).toEqual([]);
   }
 
-  expect(shownScene()?.openings).toHaveLength((inn?.openings.length ?? 0) - 1);
+  expect(players.view().scene?.openings).toHaveLength((inn?.openings.length ?? 0) - 1);
   const received = players.tab.received.filter(({ channel }) => channel === PLAYERS_CHANNEL);
   expect(received.length).toBeGreaterThan(0);
   expect(received.filter(({ text }) => text.includes("secret"))).toEqual([]);
