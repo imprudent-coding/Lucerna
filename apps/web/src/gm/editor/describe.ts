@@ -1,5 +1,5 @@
-import type { Point } from "@lucerna/engine";
-import type { Scene, Wall } from "@lucerna/schema";
+import { distance, type Point } from "@lucerna/engine";
+import type { Opening, Scene, Wall } from "@lucerna/schema";
 import type { Snapped } from "@lucerna/table";
 import type { TFunction } from "i18next";
 import { lengthOf } from "./find.ts";
@@ -33,4 +33,37 @@ export function describeWall(t: TFunction, { id, points }: Wall, scene: Scene): 
     from: describePoint(t, first, scene),
     to: describePoint(t, last, scene),
   });
+}
+
+/** What it is, with the state of a door. */
+export const nameOfOpening = (t: TFunction, opening: Opening) =>
+  opening.type === "door"
+    ? t(`gm.openings.${opening.state}`)
+    : t(`gm.openings.type.${opening.type}`);
+
+export const describeOpening = (t: TFunction, opening: Opening, scene: Scene): string =>
+  t("gm.openings.described", {
+    name: nameOfOpening(t, opening),
+    length: describeLength(t, distance(opening.from, opening.to), scene),
+    from: describePoint(t, opening.from, scene),
+    to: describePoint(t, opening.to, scene),
+  });
+
+/** One element in full, or how many of each. */
+export function describeElements(t: TFunction, ids: ReadonlySet<string>, scene: Scene): string {
+  const walls = scene.walls.filter(({ id }) => ids.has(id));
+  const openings = scene.openings.filter(({ id }) => ids.has(id));
+  const [wall] = walls;
+  const [opening] = openings;
+  if (walls.length + openings.length === 1) {
+    if (wall) return describeWall(t, wall, scene);
+    if (opening) return describeOpening(t, opening, scene);
+  }
+  return countElements(t, walls.length, openings.length);
+}
+
+export function countElements(t: TFunction, walls: number, openings: number): string {
+  if (openings === 0) return t("gm.editor.select.selected", { count: walls });
+  const others = t("gm.editor.select.selectedOpenings", { count: openings });
+  return walls === 0 ? others : `${t("gm.editor.select.selected", { count: walls })}, ${others}`;
 }
