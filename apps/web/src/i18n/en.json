@@ -149,7 +149,9 @@
   "map": {
     "loading": "Loading the map…",
     "failed": "The map cannot be shown. This page needs a browser with WebGL.",
-    "imageFailed": "The image of the map cannot be loaded."
+    "imageFailed": "The image of the map cannot be loaded.",
+    "lightShown": "The light is shown on the map",
+    "lightHidden": "The light is not shown on the map"
   },
   "gm": {
     "unavailable": "This campaign cannot be opened",
@@ -175,7 +177,8 @@
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "wholeMap": "Whole map",
-      "selectInView": "Select the tokens in view"
+      "selectInView": "Select the tokens in view",
+      "light": "Show or hide the light"
     },
     "tokens": {
       "hidden": "Hidden",

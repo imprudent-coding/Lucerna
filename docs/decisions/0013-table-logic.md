@@ -57,6 +57,7 @@ Commands not supported yet are refused with `not_applicable` and `reason: "not_s
 - **Framing** is in the session, in pixels, cut to the image. Showing another scene removes it. The command
   names the scene, so that a late one does not frame another map.
 - **Order of the scenes** is a number in the scene, since references go from child to parent (note 0004).
+- **Walls, openings, lights and zones** change with `edit_scene` (note 0024).
 - **Secret doors.** `set_door_state` refuses them, and `reveal_secret_door` turns one into a closed door.
 - **NPCs** have no kind of their own. One is a `monster`, unless the players must see what it sees: then it is a
   `character`.

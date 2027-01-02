@@ -28,6 +28,9 @@ export const MAX_POINTS = 5_000;
 /** Points of all the walls and zones of a scene together. */
 export const MAX_TOTAL_POINTS = 50_000;
 
+/** Elements that one command changes: all those of a scene. */
+export const MAX_EDITED_ELEMENTS = MAX_WALLS + MAX_OPENINGS + MAX_LIGHTS + MAX_ZONES;
+
 export const MAX_ID_LENGTH = 100;
 export const MAX_NOTE_LENGTH = 2_000;
 
