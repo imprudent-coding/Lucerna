@@ -35,7 +35,10 @@ export function suggestGrid(
     : { grid: named.grid, source: "name" };
 }
 
-/** The squares on each side of the image, with those cut by its border if half of them is there. */
+/** The squares on each side of the image, with those cut by its border if half of them is there, and at least one. */
 export function countSquares({ width, height }: ImageSize, { size }: Grid) {
-  return { columns: Math.round(width / size), rows: Math.round(height / size) };
+  return {
+    columns: Math.max(1, Math.round(width / size)),
+    rows: Math.max(1, Math.round(height / size)),
+  };
 }

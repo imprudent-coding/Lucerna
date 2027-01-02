@@ -58,7 +58,8 @@ function Scale() {
 }
 
 /** Enough for a map of squares that can be used. */
-const maxCount = (length: number) => Math.min(MAX_COUNT, Math.floor(length / MIN_SQUARE));
+const maxCount = (length: number) =>
+  Math.min(MAX_COUNT, Math.max(1, Math.floor(length / MIN_SQUARE)));
 const isInRange = (value: number | null, max: number): value is number =>
   value !== null && value >= 1 && value <= max;
 
@@ -91,8 +92,8 @@ function ScaleStep({ scene }: { scene: Scene }) {
 
   // The area.
   const [drawn, setDrawn] = useState<Drawn | null>(null);
-  const [columns, setColumns] = useState<number | null>(3);
-  const [rows, setRows] = useState<number | null>(3);
+  const [columns, setColumns] = useState<number | null>(Math.min(3, maxColumns));
+  const [rows, setRows] = useState<number | null>(Math.min(3, maxRows));
   const area = useMemo(
     () =>
       drawn && isCount(columns, maxColumns) && isCount(rows, maxRows)
@@ -153,7 +154,8 @@ function ScaleStep({ scene }: { scene: Scene }) {
     }
     if (next === "area" && drawn) showArea(drawn);
     if (next === "distance") showLine(line);
-    if (next === "width") showWidth(width ?? countSquares(image, grid).columns);
+    if (next === "width")
+      showWidth(width ?? Math.min(maxColumns, countSquares(image, grid).columns));
   };
 
   const isSearching = method === "suggested" && suggestion === null;
@@ -236,7 +238,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const placeArea = () => {
     if (!isCount(columns, maxColumns) || !isCount(rows, maxRows)) return;
     const place = view?.visibleRect ?? { x: 0, y: 0, ...image };
-    showArea(pointsOf(areaInside(place, grid, { columns, rows })));
+    showArea(pointsOf(areaInside(place, normalizeGrid(grid, image), { columns, rows })));
   };
   const placeLine = () => {
     const { x, y, width: across, height } = view?.visibleRect ?? { x: 0, y: 0, ...image };
@@ -378,7 +380,10 @@ function ScaleStep({ scene }: { scene: Scene }) {
     if (method === "area") {
       if (isExtended) return t("gm.scale.moveFarCorner");
       if (area) return t("gm.scale.moveCorners");
-      const values = columnsError || rowsError ? { columns: 3, rows: 3 } : { columns, rows };
+      const values =
+        columnsError || rowsError
+          ? { columns: Math.min(3, maxColumns), rows: Math.min(3, maxRows) }
+          : { columns, rows };
       return suggestion === "none"
         ? t("gm.scale.notFound", values)
         : t("gm.scale.drawArea", values);

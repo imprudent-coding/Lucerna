@@ -31,8 +31,13 @@ const DOT = { fill: { color: "#ffffff" }, stroke: { color: "#15120f", width: 2 }
 const SQUARE = { color: "#ffffff", alpha: 0.25 };
 const SQUARE_EDGE = { color: "#15120f", width: 1.5 };
 
+/** A point of the path, as it is drawn, and the token there that covers several squares. */
+interface Stop {
+  readonly position: Point;
+  readonly token?: { readonly center: Point; readonly width: number };
+}
 interface Path {
-  readonly points: readonly Point[];
+  readonly points: readonly Stop[];
   /**
    * `open`: the next leg follows the pointer. `dragged`: it stays as it is, and a click adds a leg.
    * `done`: a click starts another one.
@@ -96,20 +101,48 @@ function Ruler({ scene }: { scene: Scene }) {
     setPath(next);
   };
   const middleOf = (position: Point) => snapToken(position, 1, image, grid);
-  /** The middle of the token there, unless it is smaller than its square, or of the square. */
-  const startAt = (position: Point): Point => {
-    const token = tokens.findLast(
+  const tokenAt = (position: Point) =>
+    tokens.findLast(
       (other) => distance(other.position, position) <= (other.size * grid.size) / 2,
-    );
-    return token && token.size >= 1 ? token.position : middleOf(token?.position ?? position);
+    ) ??
+    // A large one has the squares in its corners too.
+    tokens.findLast(({ size, position: [x, y] }) => {
+      const half = size > 1 ? (size * grid.size) / 2 : 0;
+      return Math.abs(x - position[0]) < half && Math.abs(y - position[1]) < half;
+    });
+  const widthOf = (position: Point): Pick<Stop, "token"> => {
+    const token = tokenAt(position);
+    return token && token.size > 1 ? { token: { center: token.position, width: token.size } } : {};
+  };
+  /** The middle of the token there, unless it is smaller than its square, or of the square. */
+  const startAt = (position: Point): Stop => {
+    const token = tokenAt(position);
+    const isWhole = token !== undefined && token.size >= 1;
+    return {
+      position: isWhole ? token.position : middleOf(token?.position ?? position),
+      ...widthOf(position),
+    };
+  };
+  /** The square there, which can be of a large token. */
+  const stopAt = (position: Point): Stop => {
+    const middle = middleOf(position);
+    return { position: middle, ...widthOf(middle) };
   };
   const describe = (squares: number) =>
     t("gm.measure.length", {
       count: squares,
       distance: formatDistance(squares, i18n.language as Language, distanceUnit),
     });
-  const resultOf = (points: readonly Point[], counted: DiagonalRule): string[] => {
-    const legs = countLegs(points, grid.size, counted);
+  const resultOf = (stops: readonly Stop[], counted: DiagonalRule): string[] => {
+    const [first, end] = [stops[0], stops.at(-1)];
+    // Between them the path goes through the squares that were chosen.
+    const centers = stops.map((stop) =>
+      stop === first || stop === end ? (stop.token?.center ?? stop.position) : stop.position,
+    );
+    const legs = countLegs(centers, grid.size, counted, {
+      first: first?.token?.width ?? 1,
+      last: end?.token?.width ?? 1,
+    });
     const last = legs.at(-1);
     if (last === undefined) return [];
     if (legs.length === 1) return [describe(last)];
@@ -121,7 +154,9 @@ function Ruler({ scene }: { scene: Scene }) {
 
   const isSame = (a: Point, b: Point) => distance(a, b) < grid.size * 1e-3;
   const isOnStart = ({ points }: Path, position: Point) =>
-    points.length === 1 && points[0] !== undefined && isSame(startAt(position), points[0]);
+    points.length === 1 &&
+    points[0] !== undefined &&
+    isSame(startAt(position).position, points[0].position);
   const begin = (position: Point): Path => ({ points: [startAt(position)], state: "open" });
   const press = (position: Point, next: Path["state"] = "open") => {
     const last = current.current;
@@ -129,14 +164,14 @@ function Ruler({ scene }: { scene: Scene }) {
     if (!end || last.state === "done") {
       const started = begin(position);
       change(started);
-      const { column, row } = squareAt(started.points[0] ?? position, image, grid);
+      const { column, row } = squareAt(started.points[0]?.position ?? position, image, grid);
       say(t("gm.measure.started", { column: column + 1, row: row + 1 }));
       return;
     }
     // A second click on the start, as in a double click, is nothing.
     if (isOnStart(last, position)) return;
-    const target = middleOf(position);
-    if (isSame(target, end)) {
+    const target = stopAt(position);
+    if (isSame(target.position, end.position)) {
       change({ ...last, state: "done" });
       return;
     }
@@ -206,7 +241,7 @@ function Ruler({ scene }: { scene: Scene }) {
 
   /** Where the keys start from. */
   const cursor = (): Point => {
-    const last = path.points.at(-1);
+    const last = path.points.at(-1)?.position;
     if (aim) return aim.position;
     if (last) return last;
     const { x, y, width, height } = view?.visibleRect ?? { x: 0, y: 0, ...image };
@@ -248,12 +283,12 @@ function Ruler({ scene }: { scene: Scene }) {
   const { points } = path;
   const last = points.at(-1);
   const isFollowed = path.state === "open" && last !== undefined && aim !== null;
-  const end = isFollowed && !isOnStart(path, aim.position) ? middleOf(aim.position) : null;
+  const end = isFollowed && !isOnStart(path, aim.position) ? stopAt(aim.position) : null;
   // After a click the pointer is still on the last point: that leg is the one to read.
-  const next = end && last && !isSame(end, last) ? end : null;
+  const next = end && last && !isSame(end.position, last.position) ? end : null;
   const shown = next ? [...points, next] : points;
   const lines = resultOf(shown, rule);
-  const target = shown.at(-1);
+  const target = shown.at(-1)?.position;
 
   useLayoutEffect(() => {
     const element = label.current;
@@ -272,12 +307,14 @@ function Ruler({ scene }: { scene: Scene }) {
   const drawn = useMemo(
     (): MapShape[] => [
       ...(points.length > 1
-        ? ([
-            { id: "edge", kind: "line", points, stroke: EDGE },
-            { id: "line", kind: "line", points, stroke: LINE },
-          ] as const)
+        ? [EDGE, LINE].map((stroke, index): MapShape => ({
+            id: `line${index}`,
+            kind: "line",
+            points: points.map(({ position }) => position),
+            stroke,
+          }))
         : []),
-      ...points.map((position, index): MapShape => ({
+      ...points.map(({ position }, index): MapShape => ({
         id: `point${index}`,
         kind: "point",
         position,
@@ -297,16 +334,17 @@ function Ruler({ scene }: { scene: Scene }) {
       aimed.push({
         id: "start",
         kind: "point",
-        position: startAt(aim.position),
+        position: startAt(aim.position).position,
         radius: 5,
         ...DOT,
       });
     }
   }
   if (next && last) {
+    const ends = [last.position, next.position];
     aimed.push(
-      { id: "next-edge", kind: "line", points: [last, next], stroke: EDGE },
-      { id: "next", kind: "line", points: [last, next], stroke: NEXT },
+      { id: "next-edge", kind: "line", points: ends, stroke: EDGE },
+      { id: "next", kind: "line", points: ends, stroke: NEXT },
     );
   }
 

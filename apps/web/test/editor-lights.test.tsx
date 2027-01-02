@@ -133,6 +133,7 @@ test("presets, radii and colors change the selected lights, or the next one", as
   await user.click(screen.getByRole("button", { name: "Lantern" }));
   click([105, 105]);
   await expectScene({ lights: [{ bright: 6, dim: 6 }] });
+  click([105, 105]);
   await user.keyboard("t");
   await expectScene({ lights: [{ bright: 4, dim: 4, color: "#8fc4ff" }] });
   click([455, 455]);
@@ -155,6 +156,40 @@ test("presets, radii and colors change the selected lights, or the next one", as
   await undo();
   await undo();
   await expectScene({ lights: [{ bright: 4, color: "#8fc4ff" }, { bright: 4 }] });
+});
+
+test("what is chosen after placing a light is for the next one, and not for that one", async () => {
+  const { user, current, expectScene, undo } = await openEditor();
+  await user.keyboard("5");
+  click([105, 105]);
+  await expectScene({ lights: [{ bright: 4, dim: 4 }] });
+  await user.click(screen.getByRole("button", { name: "Lantern" }));
+  click([245, 245]);
+  await user.keyboard("t");
+  click([385, 385]);
+  const bright = screen.getByLabelText("Bright light (squares)");
+  const before = light();
+  await user.clear(bright);
+  await user.type(bright, "2");
+  expect(light()).toEqual(before);
+  await user.keyboard("{Enter}");
+  await user.click(screen.getByRole("button", { name: "Violet" }));
+  click([525, 525]);
+  const expected = [
+    { bright: 4, dim: 4, color: "#ff9a3c" },
+    { bright: 6, dim: 6, color: "#ffd08a" },
+    { bright: 4, dim: 4, color: "#8fc4ff" },
+    { bright: 2, dim: 4, color: "#b98cff" },
+  ];
+  await expectScene({ lights: expected });
+  // One step for each light, and no other.
+  for (let count = 0; count < 4; count++) await undo();
+  await waitFor(() => expect(current().lights).toEqual([]));
+  // Once it is moved, it is the one to change.
+  click([105, 105]);
+  drag([105, 105], [245, 245]);
+  await user.click(screen.getByRole("button", { name: "Candle" }));
+  await expectScene({ lights: [{ position: [245, 245], bright: 1, dim: 1 }] });
 });
 
 test("the light follows a drag, and nothing is saved before its end", async () => {
