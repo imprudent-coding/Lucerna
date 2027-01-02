@@ -201,6 +201,44 @@ test("a page opened while the screen is frozen says that it does not have the pi
   expect(await screen.findByText(/was frozen before this page was opened/)).toBeTruthy();
 });
 
+test("after a curtain, a frozen screen says what the players read, and goes back to the mode before", async () => {
+  const { user, command, state } = await start();
+  await user.keyboard("2");
+  await user.keyboard("5");
+  await command({ type: "set_curtain", curtain: { lowered: true } });
+  expect(notes()).toContain("The players see the curtain");
+  await command({ type: "set_curtain", curtain: { lowered: false } });
+  expect(notes()).toContain("only a message to wait");
+  await user.keyboard("y");
+  expect(await screen.findByText("The game will go on in a moment")).toBeTruthy();
+  await user.keyboard("5");
+  expect(state().session.visionMode).toBe("party");
+});
+
+test("the panel of the players says that the screen is frozen", async () => {
+  const { user } = await start();
+  await user.click(screen.getByRole("tab", { name: "Players" }));
+  expect(screen.getByText(/^The players see the whole map/)).toBeTruthy();
+  await user.keyboard("5");
+  expect(screen.queryByText(/^The players see the whole map/)).toBeNull();
+  expect(screen.getByText(/When you unfreeze it, they see the whole map/)).toBeTruthy();
+});
+
+test("an undo of the fog of another scene names it", async () => {
+  const { user, command } = await start((table) => {
+    const [scene] = table.scenes;
+    if (scene) table.scenes.push({ ...scene, id: "crypt", name: "Crypt" });
+  });
+  await user.keyboard("c");
+  drag([105, 105], [400, 105]);
+  await waitFor(() => expect(said()).toBe("Covered."));
+  await command({ type: "paint_fog", sceneId: "crypt", action: "cover", shape: { type: "brush", points: [[90, 90]], radius: 50 } }); // prettier-ignore
+  await user.keyboard("{Control>}z{/Control}");
+  await waitFor(() => expect(said()).toBe("Fog of Crypt undone."));
+  await user.keyboard("{Control>}z{/Control}");
+  await waitFor(() => expect(said()).toBe("Fog undone."));
+});
+
 test("the tokens that the players do not see are marked", async () => {
   const { user, players } = await start();
   const unseen = () => gmMap().model?.tokens.filter(({ isUnseen }) => isUnseen).map(({ id }) => id); // prettier-ignore

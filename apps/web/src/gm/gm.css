@@ -384,7 +384,7 @@ kbd {
 .map-task {
   position: absolute;
   /* Under the badge of the scene. */
-  top: 3.5rem;
+  top: 4.25rem;
   left: 50%;
   display: flex;
   align-items: center;
@@ -432,8 +432,7 @@ kbd {
   left: 0.75rem;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  margin: 0;
+  gap: 0.75rem;
   padding: 0.25rem 0.75rem;
   border: 1px dashed var(--accent);
   border-radius: var(--radius);
@@ -441,6 +440,21 @@ kbd {
   color: var(--accent);
   font-size: 0.875rem;
   pointer-events: none;
+}
+
+.scene-badge p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.scene-badge .button {
+  pointer-events: auto;
+}
+
+.scene-badge:has(.button) {
+  padding-inline-end: 0.25rem;
 }
 
 .scene-badge[data-shown="true"] {
@@ -456,10 +470,46 @@ kbd {
   white-space: nowrap;
 }
 
-/* The sun or the moon is enough where there is little room. */
-@media (width < 70rem) {
-  .ambient-light .button span {
-    display: none;
+/*
+ * In play the GM needs who sees what: the scene, the mode and its buttons. The rest gives its place to them, and keeps
+ * its name for the pointer and for screen readers.
+ */
+@media (width < 90rem) {
+  .gm-bar {
+    gap: 0.5rem;
+  }
+
+  .gm-bar h1 {
+    min-width: 6rem;
+  }
+
+  .gm-back span,
+  .players-bar-label,
+  .ambient-light .button > span,
+  .gm-connection[data-connection="connected"] span {
+    position: fixed;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .gm-connection span {
+    overflow: hidden;
+    max-width: 9rem;
+    text-overflow: ellipsis;
+  }
+
+  .gm-bar .user-name {
+    max-width: 5rem;
+  }
+
+  .players-bar .menu-button > .button {
+    max-width: 11rem;
+  }
+
+  .vision-bar .menu-button > .button {
+    padding-inline: 0.5rem;
   }
 }
 
@@ -501,10 +551,6 @@ kbd {
 .players-bar strong {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.players-bar > .button {
-  white-space: nowrap;
 }
 
 .players-panel {

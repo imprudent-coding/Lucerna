@@ -47,17 +47,20 @@ export function useVision({
   isPlayPaused: boolean;
 }): Vision {
   const [players] = useState(() => new PlayersState(table));
-  const shown = useSyncExternalStore(table.subscribe, players.read);
+  const { state: shown, mode: lastMode } = useSyncExternalStore(table.subscribe, players.read);
   const [sight] = useState(() => new Sight());
   const [isAsked, watch] = useState(false);
   if (isAsked && !isMapFree) watch(false);
   const isWatching = isAsked && isMapFree;
 
   const isNeeded = isWatching || !isPlayPaused;
-  const view = useMemo(
-    () => (isNeeded && shown ? playersView(shown, sight) : null),
-    [isNeeded, shown, sight],
-  );
+  const view = useMemo(() => {
+    if (!isNeeded || !shown) return null;
+    const before = playersView(shown, sight);
+    // Without a map to keep, that screen says that the game is paused.
+    const hasMap = before.stage === "table" && before.scene !== undefined;
+    return isFrozen(state) && !hasMap ? playersView(state, sight) : before;
+  }, [isNeeded, shown, sight, state]);
   const sceneId = scene?.id;
   const unseenIds = useMemo(() => {
     if (!view || sceneId === undefined || shown?.session.sceneId !== sceneId) return NO_TOKENS;
@@ -70,17 +73,16 @@ export function useVision({
     () => (view && !isFrozen(state) ? findNote(view, state) : null),
     [view, state],
   );
-  const before = shown?.session.visionMode ?? DEFAULT_MODE;
   return useMemo(
     () => ({
       view,
       isFrozen: state.session.visionMode === "frozen",
-      lastMode: before === "frozen" ? DEFAULT_MODE : before,
+      lastMode: lastMode ?? DEFAULT_MODE,
       note,
       unseenIds,
       isWatching,
       watch,
     }),
-    [view, state.session.visionMode, before, note, unseenIds, isWatching],
+    [view, state.session.visionMode, lastMode, note, unseenIds, isWatching],
   );
 }

@@ -18,12 +18,15 @@ border already say it.
 
 **Frozen.** The server keeps the last picture and does not send it to the GM. The page remembers the last state before the freeze,
 which gives the same view. A page opened later, or that lost the connection in the meantime, says that it cannot show the picture.
-Unfreezing goes back to the mode before, or to the default if the page does not know it.
+Unfreezing goes back to the last mode that was not frozen, even after a curtain, or to the default if the page does not know it.
 
 ### The modes
 
 The three used at each turn have a button in the top bar, and the other two are in the menu, which explains all five. The keys are 1 to 5, and
 do nothing while the map is being edited.
+
+At 1024 pixels, in Italian, the top bar has room only for who sees what. So "Show this scene" is on the map, beside the badge that says that
+only the GM sees it, and below 1440 pixels the rest of the bar loses its text and keeps its name for the pointer and screen readers.
 
 Between the top bar and the map is a row for what must not be forgotten: the frozen screen, the switch, and the warnings. It takes its place
 from the map instead of covering it. The warnings are read from the view: no character, none who can see, and a cover that the mode

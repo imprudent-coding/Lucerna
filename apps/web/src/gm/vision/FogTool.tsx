@@ -195,7 +195,11 @@ function FogOf({ scene }: { scene: Scene }) {
   const undoLast = async () => {
     setCorner(null);
     const undone = await undo();
-    if (undone) say(t(FOG_STEPS.includes(undone) ? "gm.vision.fog.undone" : "gm.vision.fog.undoneOther")); // prettier-ignore
+    if (!undone) return;
+    const { command, elsewhere } = undone;
+    if (!FOG_STEPS.includes(command)) say(t("gm.vision.fog.undoneOther"));
+    else if (elsewhere === null) say(t("gm.vision.fog.undone"));
+    else say(t("gm.vision.fog.undoneIn", { name: elsewhere }));
   };
   const clearWhole = async (type: "clear_fog" | "clear_exploration") => {
     const { ok, isStep } = await clear(type);

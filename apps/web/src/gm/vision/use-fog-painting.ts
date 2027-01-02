@@ -58,15 +58,21 @@ export function useFogPainting(scene: Scene, draft: Draft | null) {
       }),
     [inTurn, send, getState, scene.id],
   );
-  /** Returns the command that was taken back, or null. */
+  /** Returns the command that was taken back, with the scene if it was the fog of another one, or null. */
   const undo = useCallback(
     () =>
       inTurn(async () => {
-        const last = getState().lastStep;
-        if (!last) return null;
-        return (await send({ type: "undo", stepId: last.id })).ok ? last.command : null;
+        const before = getState();
+        const last = before.lastStep;
+        if (!last || !(await send({ type: "undo", stepId: last.id })).ok) return null;
+        const { scenes, explorations } = getState();
+        // What did not change is the same object as before.
+        const fogOf = (list: readonly Exploration[], id: string) => list.find(({ sceneId }) => sceneId === id); // prettier-ignore
+        const changed = scenes.filter(({ id }) => fogOf(before.explorations, id) !== fogOf(explorations, id)); // prettier-ignore
+        const isHere = changed.length === 0 || changed.some(({ id }) => id === scene.id);
+        return { command: last.command, elsewhere: isHere ? null : (changed[0]?.name ?? null) };
       }),
-    [inTurn, send, getState],
+    [inTurn, send, getState, scene.id],
   );
   return { exploration, paintFog, clear, undo };
 }

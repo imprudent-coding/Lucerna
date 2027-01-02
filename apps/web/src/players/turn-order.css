@@ -11,14 +11,14 @@
 }
 
 .turn-order {
-  /* All the rows fit in the height, whatever the screen. */
-  --row: min(8.5vh, 88vh / var(--rows));
+  /* All the rows fit in the height, whatever the screen: the units are those of `.players`. */
+  --row: min(8.5cqh, 88cqh / var(--rows));
 
   display: flex;
   flex: none;
   flex-direction: column;
-  width: clamp(9rem, 18vw, 40vh);
-  padding: 1.2vh 0.8vh;
+  width: clamp(9rem, 18cqw, 40cqh);
+  padding: 1.2cqh 0.8cqh;
   background: var(--surface);
   color: var(--text);
   line-height: 1.1;
@@ -27,7 +27,7 @@
 .turn-order h1 {
   margin: 0;
   color: var(--accent);
-  font-size: 3.6vh;
+  font-size: 3.6cqh;
   text-align: center;
 }
 
@@ -40,10 +40,10 @@
 .turn-order li {
   display: flex;
   align-items: center;
-  gap: 1vh;
+  gap: 1cqh;
   height: var(--row);
-  padding-inline: 0.8vh;
-  border-radius: 0.8vh;
+  padding-inline: 0.8cqh;
+  border-radius: 0.8cqh;
 }
 
 .turn-order li[aria-current] {
@@ -60,7 +60,7 @@
   place-items: center;
   width: calc(var(--row) * 0.84);
   height: calc(var(--row) * 0.84);
-  border: 0.35vh solid #ef8fa9;
+  border: 0.35cqh solid #ef8fa9;
   border-radius: 50%;
   background: #3b3028;
   color: #f4ead8;
@@ -110,6 +110,6 @@ li[data-kind="character"] .turn-order-picture {
 .turn-order-more {
   margin: 0;
   color: var(--muted);
-  font-size: 2.2vh;
+  font-size: 2.2cqh;
   text-align: center;
 }

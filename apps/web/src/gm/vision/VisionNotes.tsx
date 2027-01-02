@@ -7,6 +7,13 @@ import { MODES } from "./modes.tsx";
 export const WATCH_KEY = "Y";
 const FREEZE_KEY = MODES.find(({ id }) => id === "frozen")?.key;
 
+/** `frozen` is a screen that had no map to keep. */
+const FROZEN_HELP = {
+  table: "gm.vision.frozenHelp",
+  curtain: "gm.vision.frozenCurtain",
+  frozen: "gm.vision.frozenPaused",
+} as const;
+
 /**
  * Between the top bar and the map: what the GM must not forget about the players' screen. It is empty most of the time,
  * but always there, as screen readers only follow regions that they already know.
@@ -31,8 +38,7 @@ export function VisionNotes() {
       {isFrozen && (
         <Row kind="frozen">
           <p>
-            <strong>{t("gm.vision.frozen")}</strong>{" "}
-            {t(view?.stage === "curtain" ? "gm.vision.frozenCurtain" : "gm.vision.frozenHelp")}
+            <strong>{t("gm.vision.frozen")}</strong> {t(FROZEN_HELP[view?.stage ?? "table"])}
           </p>
           <Button kind="primary" aria-keyshortcuts={FREEZE_KEY} onClick={resume}>
             {t("gm.vision.unfreeze")}

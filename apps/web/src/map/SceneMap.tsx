@@ -29,7 +29,7 @@ export function SceneMap({
   children,
   ...handlers
 }: Handlers & {
-  /** Null to keep what is shown. */
+  /** Null to keep the last one, even if the map was not ready to draw it. */
   model: SceneModel | null;
   /** It cannot change. */
   isInteractive: boolean;
@@ -96,9 +96,11 @@ export function SceneMap({
 
   const isLightShown = useIsLightShown();
   const [light] = useState(() => new SceneLight());
+  const last = useRef(model);
   useEffect(() => {
-    if (!view || !model) return;
-    const { litScene, ...shown } = model;
+    if (model) last.current = model;
+    if (!view || !last.current) return;
+    const { litScene, ...shown } = last.current;
     if (!litScene) view.update(shown);
     else view.update({ ...shown, light: isLightShown ? light.update(litScene) : null });
   }, [view, model, isLightShown, light]);

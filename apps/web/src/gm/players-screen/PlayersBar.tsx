@@ -6,7 +6,7 @@ import { useGm } from "../gm-context.ts";
 import { useShortcuts } from "../shortcuts.ts";
 import { ScreenIcon } from "./icons.tsx";
 
-/** In the top bar: the scene that the players see now, and the ways to change it. */
+/** In the top bar: the scene that the players see now, and the others to choose from. */
 export function PlayersBar() {
   const { t } = useTranslation();
   const { state, scene, showScene, isPlayPaused } = useGm();
@@ -19,7 +19,11 @@ export function PlayersBar() {
   );
   const name = shown?.name ?? t("gm.players.nothing");
   return (
-    <div className="players-bar" data-shown={shown !== undefined}>
+    <div
+      className="players-bar"
+      title={t("gm.players.chooseScene", { name })}
+      data-shown={shown !== undefined}
+    >
       {state.scenes.length > 0 && (
         <MenuButton
           label={t("gm.players.chooseScene", { name })}
@@ -35,11 +39,18 @@ export function PlayersBar() {
           <span aria-hidden="true">▾</span>
         </MenuButton>
       )}
-      {scene && scene.id !== shown?.id && (
-        <Button kind="primary" aria-keyshortcuts="S" onClick={showThis}>
-          {t("gm.players.showThis")}
-        </Button>
-      )}
     </div>
+  );
+}
+
+/** With the map, as the top bar has little room. Nothing if the players already see the scene. */
+export function ShowThisScene() {
+  const { t } = useTranslation();
+  const { state, scene, showScene } = useGm();
+  if (!scene || scene.id === state.scene?.id) return null;
+  return (
+    <Button kind="primary" aria-keyshortcuts="S" onClick={() => showScene(scene.id)}>
+      {t("gm.players.showThis")}
+    </Button>
   );
 }

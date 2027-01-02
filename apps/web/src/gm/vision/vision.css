@@ -47,28 +47,6 @@
   color: #15120f;
 }
 
-/* The bar has little room: the icon of the screen and the dot of the connection are enough. */
-@media (width < 80rem) {
-  .players-bar-label {
-    display: none;
-  }
-
-  .gm-connection[data-connection="connected"] {
-    overflow: hidden;
-    gap: 0;
-    width: 1rem;
-  }
-
-  .gm-connection[data-connection="connected"]::before {
-    flex: none;
-    margin-inline-end: 1rem;
-  }
-
-  .vision-bar .menu-button > .button {
-    padding-inline: 0.5rem;
-  }
-}
-
 .vision-notes {
   grid-area: notes;
 }

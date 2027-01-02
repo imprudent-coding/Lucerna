@@ -38,7 +38,7 @@ import { NewSceneButton } from "./scenes/NewSceneButton.tsx";
 import { useMapImport } from "./scenes/use-map-import.ts";
 import { ConfirmShowScene } from "./players-screen/ShowScene.tsx";
 import { FramedArea } from "./players-screen/FramedArea.tsx";
-import { PlayersBar } from "./players-screen/PlayersBar.tsx";
+import { PlayersBar, ShowThisScene } from "./players-screen/PlayersBar.tsx";
 import { SceneBadge } from "./players-screen/SceneBadge.tsx";
 import { useShowScene } from "./players-screen/use-show-scene.ts";
 import { SelectedTokens } from "./SelectedTokens.tsx";
@@ -399,16 +399,21 @@ function GmScreen({
     <GmProvider gm={gm}>
       <div className="gm">
         <header className="gm-bar">
-          <a href={hrefOf({ page: "campaigns" })} className="gm-back">
+          <a href={hrefOf({ page: "campaigns" })} className="gm-back" title={t("campaigns.title")}>
             <BackIcon />
-            {t("campaigns.title")}
+            <span>{t("campaigns.title")}</span>
           </a>
           <PageTitle>{state.campaign.name}</PageTitle>
           {scene && model && <AmbientLightMenu scene={scene} />}
           <PlayersBar />
           <VisionBar />
-          <p className="gm-connection" role="status" data-connection={connection}>
-            {t(`gm.connection.${connection}`)}
+          <p
+            className="gm-connection"
+            role="status"
+            title={t(`gm.connection.${connection}`)}
+            data-connection={connection}
+          >
+            <span>{t(`gm.connection.${connection}`)}</span>
           </p>
           {controls}
           <IconButton
@@ -495,6 +500,7 @@ function GmScreen({
             </SceneMap>
           ) : (
             <EmptyState title={scene ? t("gm.map.noImage") : t("gm.map.noScene")}>
+              <ShowThisScene />
               {!scene && (
                 <>
                   <p>{t("gm.scenes.emptyHelp")}</p>
