@@ -1,7 +1,7 @@
 import type { AmbientLight, Light, Opening, Scene, VttScene, Zone } from "@lucerna/schema";
 import type { DaylightSource } from "./daylight.ts";
 import { distance, EPSILON, pointInPolygon, segment, type Point } from "./geometry.ts";
-import { lightSources, lightWork, MAX_LIGHT_WORK } from "./light-work.ts";
+import { lightSources, measureLight } from "./light-work.ts";
 import { cutOpenings } from "./openings.ts";
 import { reachArea, reaches, reachFrom, type Obstacles, type Reach } from "./reach.ts";
 
@@ -66,17 +66,22 @@ const ACCEPTED_PART = 0.8;
 const BEHIND = 0.01;
 const THROUGH_DARKVISION = { darkness: "dim", dim: "bright", bright: "bright" } as const;
 
-/**
- * Whether the light of a scene, whatever its doors and the time of day, stays well within what is ever
- * computed for one. Beyond that, some of it gives no light: see `lightSources`.
- */
-export function hasTooMuchLight(
+/** What light and sight cost for a scene, whatever its doors and the time of day. */
+export interface SceneWork {
+  /** Beyond it, some lights, openings or creatures can be left out: see `lightSources`. */
+  readonly isTooMuch: boolean;
+  /** How many creatures can look at once. */
+  readonly looks: number;
+  /** The lights, and the places from which daylight enters. */
+  readonly sources: number;
+}
+
+export function measureScene(
   scene: Pick<Scene, "image" | "walls" | "openings" | "grid" | "lights" | "zones" | "ambientLight">,
-): boolean {
-  const closed = scene.openings.map((opening) => ({ ...opening, type: "secret_door", state: "closed" }) as const); // prettier-ignore
-  const openings = scene.openings.map(({ id, from, to }) => ({ id, segment: segment(from, to) }));
-  const obstacles = prepareObstacles({ ...scene, openings: closed });
-  return lightWork(obstacles, openings, scene) > ACCEPTED_PART * MAX_LIGHT_WORK;
+): SceneWork {
+  const openings = scene.openings.map((opening) => ({ ...opening, type: "window" }) as const);
+  const { work, ...others } = measureLight(prepareObstacles({ ...scene, openings }), scene);
+  return { ...others, isTooMuch: work > ACCEPTED_PART };
 }
 
 /** To do again only when walls or openings change. */
@@ -95,7 +100,7 @@ export function prepareObstacles(scene: Pick<VttScene, "image" | "walls" | "open
     vertices.set(`${ax},${ay}`, [ax, ay]);
     vertices.set(`${bx},${by}`, [bx, by]);
   }
-  return { segments, vertices: [...vertices.values()], openings, width, height };
+  return { segments, vertices: [...vertices.values()], openings, work: cut.work, width, height };
 }
 
 /** To do again only when the obstacles, the lights, the grid, the zones or the ambient change. */

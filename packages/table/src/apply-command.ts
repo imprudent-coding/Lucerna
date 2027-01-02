@@ -56,11 +56,9 @@ export function applyCommand(
       lastStep,
       ...outcome
     } = handler(state, command, context);
-    const differences = withObserved(
-      state,
-      findDifferences(state, outcome),
-      context.sight ?? new Sight(),
-    );
+    const requested = findDifferences(state, outcome);
+    checkLight(state, requested);
+    const differences = withObserved(state, requested, context.sight ?? new Sight());
     const step = makeStep(state, command, differences, { expired, concentrationChecks }, context);
     const changes: Changes = {
       ...differences,
@@ -121,7 +119,6 @@ function findDifferences(state: TableState, changes: Changes): Changes {
       ({ sceneId }) => sceneId,
     ),
   };
-  checkLight(state.scenes, lists.scenes);
   const deleted = withoutEmpty(changes.deleted ?? {});
   return {
     ...(campaign && { campaign }),

@@ -12,10 +12,11 @@ import {
 export const OPENING_TOLERANCE = 2;
 
 /**
- * Wall segments beside one opening, far above any real map. An opening with more cuts nothing and stays wall:
- * the work on each grows with the cube of them.
+ * What all the openings can cost, in pairs of walls or points beside them, and how many joints they can add. Far
+ * above any real map: past them the openings that remain cut nothing and stay wall.
  */
-const MAX_BESIDE = 64;
+const MAX_CUT_WORK = 5_000_000;
+const MAX_JOINTS = 10_000;
 
 export interface WallLine {
   readonly points: readonly Point[];
@@ -32,6 +33,8 @@ export interface CutWalls {
   readonly walls: Segment[];
   /** One for each opening given, in the same order, also for those that lie on no wall. */
   readonly openings: { readonly id: string; readonly segment: Segment }[];
+  /** The part used of the work allowed: 1 if some openings were left out. */
+  readonly work: number;
 }
 
 interface SnappedOpening {
@@ -49,7 +52,6 @@ interface Cut {
   /** Where the wall stops and where it starts again. */
   readonly lowEnd: Point;
   readonly highEnd: Point;
-  readonly opening: SnappedOpening;
 }
 
 /**
@@ -68,22 +70,43 @@ export function cutOpenings(
   openings: readonly OpeningLine[],
 ): CutWalls {
   const segments = walls.flatMap(wallSegments);
-  const besideWall = new Map<Segment, SnappedOpening[]>();
-  const snapped = openings.map((drawn): SnappedOpening => {
+  const cuts = new Map<Segment, Cut[]>();
+  const added: Segment[] = [];
+  const budget: Budget = { work: 0, joints: 0 };
+  const snapped = openings.map((drawn) => {
     const beside = segments.filter((wall) => !isFarFrom(wall, drawn));
     const opening = { drawn, segment: snapOpening(drawn, beside), beside };
-    if (beside.length > MAX_BESIDE) return opening;
-    for (const wall of beside) {
-      const others = besideWall.get(wall);
-      if (others) others.push(opening);
-      else besideWall.set(wall, [opening]);
+    for (const [wall, cut, joined] of cutsOf(opening, budget)) {
+      const others = cuts.get(wall);
+      if (others) others.push(cut);
+      else cuts.set(wall, [cut]);
+      for (const joint of joined) added.push(joint);
     }
-    return opening;
+    return { id: drawn.id, segment: opening.segment };
   });
   return {
-    walls: segments.flatMap((wall) => cutSegment(wall, besideWall.get(wall) ?? [])),
-    openings: snapped.map(({ drawn, segment }) => ({ id: drawn.id, segment })),
+    walls: [...segments.flatMap((wall) => cutSegment(wall, cuts.get(wall))), ...added],
+    openings: snapped,
+    work: Math.min(1, Math.max(budget.work / MAX_CUT_WORK, budget.joints / MAX_JOINTS)),
   };
+}
+
+interface Budget {
+  work: number;
+  joints: number;
+}
+const isSpent = ({ work, joints }: Budget) => work >= MAX_CUT_WORK || joints >= MAX_JOINTS;
+
+/** What an opening does to each wall, with its joints. Nothing if there is no work left for all of it. */
+function cutsOf(opening: SnappedOpening, budget: Budget): [Segment, Cut, Segment[]][] {
+  const found: [Segment, Cut, Segment[]][] = [];
+  budget.work += opening.beside.length;
+  for (const wall of opening.beside) {
+    if (isSpent(budget)) return [];
+    const cut = findCut(wall, distance(...endsOf(wall)), opening);
+    if (cut) found.push([wall, cut, joints(cut, opening, budget)]);
+  }
+  return isSpent(budget) ? [] : found;
 }
 
 /** The straight pieces of a wall, without those of zero length. */
@@ -135,14 +158,10 @@ function snapPoint(point: Point, walls: readonly Segment[]): Point {
   return pointAt(closest, project(closest, point).along);
 }
 
-function cutSegment(wall: Segment, openings: readonly SnappedOpening[]): Segment[] {
-  if (openings.length === 0) return [wall];
-  const length = distance(...endsOf(wall));
-  const cuts = openings
-    .map((opening) => findCut(wall, length, opening))
-    .filter((cut) => cut !== null)
-    .sort((a, b) => a.low - b.low);
+function cutSegment(wall: Segment, cuts: Cut[] = []): Segment[] {
   if (cuts.length === 0) return [wall];
+  cuts.sort((a, b) => a.low - b.low);
+  const length = distance(...endsOf(wall));
 
   const [start, end] = endsOf(wall);
   const pieces: Segment[] = [];
@@ -156,7 +175,7 @@ function cutSegment(wall: Segment, openings: readonly SnappedOpening[]): Segment
     }
   }
   if (reached < length) addPiece(pieces, reachedPoint, end);
-  return [...pieces, ...cuts.flatMap((cut) => joints(cut))];
+  return pieces;
 }
 
 function findCut(wall: Segment, length: number, opening: SnappedOpening): Cut | null {
@@ -187,7 +206,7 @@ function findCut(wall: Segment, length: number, opening: SnappedOpening): Cut | 
     const point = pointAt(wall, along);
     return existing.find((other) => distance(point, other) <= EPSILON) ?? point;
   };
-  return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high), opening };
+  return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high) };
 }
 
 /** What is farther neither holds an end of the opening nor touches the stretch that it replaces. */
@@ -203,8 +222,13 @@ function isFarFrom(wall: Segment, { from, to }: OpeningLine): boolean {
 }
 
 /** Joins to the opening what the removed stretch touched: the rest of its wall and other walls. */
-function joints({ lowEnd, highEnd, opening: { segment: opening, beside } }: Cut): Segment[] {
+function joints(
+  { lowEnd, highEnd }: Cut,
+  { segment: opening, beside }: SnappedOpening,
+  budget: Budget,
+): Segment[] {
   const removed = segment(lowEnd, highEnd);
+  budget.work += beside.length;
   const touched = beside.flatMap((wall): Point[] => {
     const shared = segmentIntersection(removed, wall);
     if (shared === null) return [];
@@ -213,10 +237,12 @@ function joints({ lowEnd, highEnd, opening: { segment: opening, beside } }: Cut)
   const joined: Point[] = [];
   const pieces: Segment[] = [];
   for (const point of [lowEnd, highEnd, ...touched]) {
+    budget.work += joined.length;
     if (joined.some((other) => distance(point, other) <= EPSILON)) continue;
     joined.push(point);
     addPiece(pieces, point, closestOn(opening, point));
   }
+  budget.joints += pieces.length;
   return pieces;
 }
 

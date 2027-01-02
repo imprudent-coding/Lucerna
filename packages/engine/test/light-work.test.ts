@@ -2,11 +2,11 @@ import { generateMap } from "@lucerna/engine/mapgen";
 import type { Light, Opening, Point, Scene, Wall, Zone } from "@lucerna/schema";
 import { expect, test } from "vitest";
 import {
-  hasTooMuchLight,
   lightLevelAt,
   lightScene,
   lightSources,
   maxLooks,
+  measureScene,
   prepareObstacles,
 } from "../src/index.ts";
 
@@ -34,6 +34,7 @@ const scene = (parts: Partial<LitScene>): LitScene => ({
   zones: [],
   ...parts,
 });
+const hasTooMuchLight = (lit: LitScene) => measureScene(lit).isTooMuch;
 const sourcesOf = (lit: LitScene) => lightSources(prepareObstacles(lit), lit);
 
 test.each([
@@ -79,15 +80,31 @@ test("the limit does not depend on the doors and the time of day", () => {
   expect(hasTooMuchLight(scene(few))).toBe(false);
 });
 
-test("an opening with too many walls beside it stays wall", () => {
-  const beside = (count: number) => {
-    const wall = Array.from({ length: count }, (_, i): Wall => ({ id: `w${i}`, points: [[100, 0], [100, 300 + i]] })); // prettier-ignore
-    const openings: Opening[] = [{ id: "o", type: "window", from: [100, 100], to: [100, 200] }];
-    const lit = scene({ walls: wall, openings, lights: [{ ...lights(1, 9)[0], position: [50, 150] } as Light] }); // prettier-ignore
-    return lightLevelAt(lightScene(prepareObstacles(lit), lit), [150, 150]);
-  };
-  expect(beside(50)).toBe("dim");
-  expect(beside(100)).toBe("darkness");
+test("a window in a straight wall of many short pieces is cut like any other", () => {
+  const points = Array.from({ length: 101 }, (_, i): Point => [100, i * 7]);
+  const lit = scene({
+    walls: [{ id: "w", points }],
+    openings: [{ id: "o", type: "window", from: [100, 150], to: [100, 500] }],
+    lights: [{ ...(lights(1, 9)[0] as Light), position: [50, 300] }],
+  });
+  expect(hasTooMuchLight(lit)).toBe(false);
+  expect(lightLevelAt(lightScene(prepareObstacles(lit), lit), [150, 300])).toBe("dim");
+});
+
+/** Walls that cross each other within the width of a door, and doors along them. */
+const bundle = (doors: number) =>
+  scene({
+    walls: Array.from({ length: 60 }, (_, i): Wall => ({ id: `w${i}`, points: [[100 + (i % 30) * 0.06, 0], [101.8 - ((i * 7) % 30) * 0.06, 9_000]] })), // prettier-ignore
+    openings: Array.from({ length: doors }, (_, i): Opening => ({ id: `o${i}`, type: "door", state: "open", from: [100.9, 500 + i * 10], to: [100.9, 8_000 + i] })), // prettier-ignore
+  });
+
+test.each([40, 400])("%d doors along walls that cross do not multiply them", (doors) => {
+  const heavy = bundle(doors);
+  expect(hasTooMuchLight(heavy)).toBe(true);
+  const { segments, work, openings } = prepareObstacles(heavy);
+  expect(work).toBe(1);
+  expect(segments.length).toBeLessThan(25_000);
+  expect(openings).toHaveLength(doors);
 });
 
 test("a party always looks, and a crowd only among few walls", () => {

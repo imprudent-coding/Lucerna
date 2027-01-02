@@ -10,6 +10,8 @@ export interface Obstacles {
   readonly vertices: readonly Point[];
   /** The openings that stop neither, as placed on their walls. */
   readonly openings: readonly { readonly id: string; readonly segment: Segment }[];
+  /** The part used of the work allowed for the openings: 1 if some of them were left as walls. */
+  readonly work: number;
   /** Size of the map, in pixels. Nothing is reached outside it. */
   readonly width: number;
   readonly height: number;
@@ -57,7 +59,7 @@ function isAround(s: Segment, x: number, y: number, radius: number): boolean {
 }
 
 /** How many obstacles `reachFrom` has to merge, never less. */
-export function countAround({ segments }: Obstacles, [x, y]: Point, radius: number): number {
+export function countAround(segments: readonly Segment[], [x, y]: Point, radius: number): number {
   let count = 0;
   for (const s of segments) if (isAround(s, x, y, radius)) count++;
   return count;

@@ -85,7 +85,7 @@ would save little, and there would be two messages to keep consistent. So the vi
 
 ## Consequences
 
-- The time of light and sight is bounded, as note 0005 says. On a scene past the limit some lights are dark and some tokens are not in sight, and
-  the two screens can differ a little from the server, because the players' walls are not cut in the same pieces.
+- The time of light and sight is bounded, as note 0005 says. On a scene past the limit some lights are dark and some tokens are not in sight.
+- The server looks at the walls and openings **as the players' screen receives them**, not as they were drawn. So the two see the same, also past a limit.
 - A monster smaller than the gaps between the places looked at, or seen through a slit, can be drawn late by a step.
 - `packages/table/test/vision-oracle.test.ts` finds tokens and cells again with rays, without the engine, on random maps.

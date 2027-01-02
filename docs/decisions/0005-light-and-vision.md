@@ -69,14 +69,16 @@ each door, for all the tables of the server. All the bounds count work and not t
 
 - `light-work.ts` adds up, for each source, the walls out of its reach, 80 times those within it, and the corners of zones that
   daylight looks at. Past 20 million, about half a second, **the sources that remain give no light**, in the order of `Lighting.lights`.
-- `hasTooMuchLight` tells if a scene is past four fifths of that, as if every door were open by day. Then `applyCommand` refuses the edit
-  with `too_much_light` and the editor says so. So opening a door or changing the time of day never takes light away. A scene stored like that still opens,
-  and its changes are accepted if they add no element. Undoing one that removed some is refused.
-- At least 6 creatures look, and as many as 200,000 walls allow: 400 with 500 walls. The others see nothing.
-- An opening with more than 64 wall segments beside it cuts none of them, so it stays wall.
-- Looking for tokens stops after 10 million lights asked, and the others are not in sight (note 0030).
+- The openings together have 5 million pairs of walls and points beside them to compare, and can add 10,000 joints. Past that **the openings that remain
+  stay wall**. Walls that cross each other under a door multiply the joints, so a limit on what is beside one door is not enough.
+- At least 6 creatures look, and as many as 150,000 walls allow: 300 with 500 walls. **The others see nothing.**
+- Looking for tokens stops after 10 million lights asked, and **the others are not in sight** (note 0030).
+- **No limit applies in silence.** `hasTooMuchLight` tells if a scene with its tokens can get there, as if every door were open by day, with a fifth to
+  spare for the first three. Then `applyCommand` refuses an edit, a token placed or another size
+  with `too_much_light`, and the GM reads why. For a scene stored like that, the GM is told when it opens. So opening a door or changing the time of day never takes light away. The changes of a stored one
+  are accepted if they add no element. Undoing one that removed some is refused.
 
-A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 45% of the limit, and the map of the measurements at 1%.
+A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 52% of the limit, and the map of the measurements at 2%.
 
 **Rules that the specification leaves open.**
 
@@ -104,13 +106,15 @@ the code.
 By day, with 30 windows on the outer walls, everything takes 14.3 ms, 19.9 in the slowest 5%. On the server, as in note 0030, a door then
 takes 30 ms, 38 in the slowest 5%, and a move 6 ms.
 
-With the limits above, a door opens in 1.1 s on the scene of 999 lights and 20,000 walls, and in 0.3 to 2.1 s on nine other scenes made to be slow,
-each at the limits of the schema in another way. The memory of the process stays within about 1 GB.
+With the limits above, a door opens in 1.1 s on the scene of 999 lights and 20,000 walls, and in 0.2 to 1.9 s on the other scenes made to be slow,
+each at the limits of the schema in another way. The first time takes up to 2.7 s. The memory of the process stays within about 1 GB.
 
 Cutting the openings was the slowest part of (a). `cutOpenings` now discards distant walls early,
 which does not change its result.
 
 ## Consequences
+
+- An opening does not face the outside through another wall, as an inner door beside an outer wall.
 
 - A zone drawn half a square or more beyond a wall gets no daylight from its openings, and so does a house half a square from another.
 - A zone without walls around it stays dark inside by day: only openings let light in.

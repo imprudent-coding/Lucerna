@@ -1,5 +1,13 @@
 import type { AmbientLight, Light, Zone } from "@lucerna/schema";
-import { distance, pointInPolygon, type Point, type Segment } from "./geometry.ts";
+import {
+  distance,
+  EPSILON,
+  pointInPolygon,
+  segment as segmentOf,
+  segmentIntersection,
+  type Point,
+  type Segment,
+} from "./geometry.ts";
 import type { Obstacles } from "./reach.ts";
 
 /** How far daylight goes indoors from an opening, in squares. `dim` is added to `bright`. */
@@ -29,7 +37,7 @@ export interface DaylightSource extends Light {
  * whole width of an opening. One at a time, and null for a place without such sides, as each needs work.
  */
 export function* daylightSources(
-  { openings }: Pick<Obstacles, "openings">,
+  { openings, segments }: Pick<Obstacles, "openings" | "segments">,
   scene: {
     readonly ambientLight: AmbientLight;
     readonly zones: readonly Zone[];
@@ -46,11 +54,29 @@ export function* daylightSources(
       const isIn = isIndoors([x + nx * beside, y + ny * beside]);
       const isOut = !isIndoors([x - nx * beside, y - ny * beside]);
       const inwards: Point = isIn ? [nx, ny] : [-nx, -ny];
-      yield isIn === isOut
+      const outside: Point = [x - inwards[0] * beside, y - inwards[1] * beside];
+      yield isIn === isOut && isClear([x, y], outside, segments)
         ? { id, position: [x, y], ...DAYLIGHT[ambientLight], color: COLOR, inwards }
         : null;
     }
   }
+}
+
+/** What is beyond another wall is not what the opening faces. */
+function isClear([x, y]: Point, to: Point, walls: readonly Segment[]): boolean {
+  const way = segmentOf([x, y], to);
+  const left = Math.min(x, to[0]) - EPSILON;
+  const right = Math.max(x, to[0]) + EPSILON;
+  const top = Math.min(y, to[1]) - EPSILON;
+  const bottom = Math.max(y, to[1]) + EPSILON;
+  return walls.every(
+    (wall) =>
+      (wall.ax < left && wall.bx < left) ||
+      (wall.ax > right && wall.bx > right) ||
+      (wall.ay < top && wall.by < top) ||
+      (wall.ay > bottom && wall.by > bottom) ||
+      segmentIntersection(way, wall) === null,
+  );
 }
 
 function placesOn({ ax, ay, bx, by }: Segment, gridSize: number): Point[] {

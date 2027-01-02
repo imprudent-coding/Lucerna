@@ -11,6 +11,7 @@ import {
 } from "@lucerna/engine";
 import {
   contributesToPartyView,
+  playersOpenings,
   toPlayersWalls,
   type Creature,
   type GameState,
@@ -59,6 +60,8 @@ export class Sight {
   #looks = new Map<string, Look>();
   #lit: { lighting: Lighting; cells: Cells; mask: Uint8Array } | undefined;
   #walls: PlayersWalls | undefined;
+  #seen: { key: readonly unknown[]; mask: Uint8Array } | undefined;
+  #tokens: { key: readonly unknown[]; ids: Set<string> } | undefined;
 
   /** The slow part of `toPlayersView`. */
   wallsOf(scene: Scene): PlayersWalls {
@@ -73,6 +76,11 @@ export class Sight {
     const { lighting } = this.#placeOf(scene);
     const views = this.#viewsOf(state, scene, watcherIds);
     if (views.length === 0) return ids;
+    // The same question comes again after the monsters just met, and for the view.
+    const key = [lighting, exploration?.covered, ...views, state.tokens.length, ...state.tokens, ...state.creatures]; // prettier-ignore
+    const last = this.#tokens;
+    if (last && isSameKey(last.key, key)) return last.ids;
+    this.#tokens = { key, ids };
     const covered = readMask(exploration?.covered);
     const daylight: Lighting = { ...lighting, ambientLight: "day", zones: [], lights: [] };
     const corners = lighting.zones.reduce((sum, { polygon }) => sum + polygon.length, 0);
@@ -112,10 +120,14 @@ export class Sight {
     if (!scene || watcherIds.length === 0) return seen;
     const views = this.#viewsOf(state, scene, watcherIds);
     if (views.length === 0) return seen;
+    const { lighting } = this.#placeOf(scene);
+    const key = [lighting, cells.cellSize, cells.columns, cells.rows, ...views];
+    if (this.#seen && isSameKey(this.#seen.key, key)) return this.#seen.mask.slice();
     for (const { sight } of views) fillPolygon(seen, cells, sight);
-    const lit = this.#litCells(this.#placeOf(scene).lighting, cells);
+    const lit = this.#litCells(lighting, cells);
     for (let i = 0; i < seen.length; i++) seen[i] = (seen[i] ?? 0) & (lit[i] ?? 0);
     for (const { darkvision } of views) fillPolygon(seen, cells, darkvision);
+    this.#seen = { key, mask: seen.slice() };
     return seen;
   }
 
@@ -123,15 +135,22 @@ export class Sight {
     const last = this.#place;
     if (last?.scene === scene) return last;
     // By value, because what is saved comes back as other objects.
-    const { image, walls, openings, grid, lights, zones, ambientLight } = scene;
+    const { image, grid, lights, zones, ambientLight } = scene;
+    // Those that the players' screen receives, and not as they were drawn: both must see the same.
+    const walls = this.wallsOf(scene).pieces.map((points, i) => ({
+      id: `${i}`,
+      points: [...points],
+    }));
+    const openings = playersOpenings(scene.openings);
+    const drawn = { ...scene, walls, openings };
     const wallsKey = JSON.stringify([image.width, image.height, walls, openings]);
     const lightKey = JSON.stringify([grid.size, lights, zones, ambientLight]);
-    const obstacles = last?.wallsKey === wallsKey ? last.obstacles : prepareObstacles(scene);
+    const obstacles = last?.wallsKey === wallsKey ? last.obstacles : prepareObstacles(drawn);
     const lighting =
       last?.obstacles === obstacles && last.lightKey === lightKey
         ? last.lighting
         : // At night it is as dark outdoors as indoors.
-          lightScene(obstacles, ambientLight === "night" ? { ...scene, zones: [] } : scene);
+          lightScene(obstacles, ambientLight === "night" ? { ...drawn, zones: [] } : drawn);
     return (this.#place = { scene, wallsKey, obstacles, lightKey, lighting });
   }
 
@@ -178,7 +197,26 @@ export class Sight {
   }
 }
 
+const isSameKey = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((part, i) => part === b[i]);
+
 const byId = (creatures: readonly Creature[]) => new Map(creatures.map((creature) => [creature.id, creature])); // prettier-ignore
+
+const samplesAcross = (size: number): number =>
+  Math.min(SAMPLES.max, Math.max(SAMPLES.min, Math.round(size * SAMPLES.perSquare)));
+
+/**
+ * Whether looking for tokens of these sizes can take longer than it may, with so many characters, lights and
+ * corners of zones.
+ */
+export function hasTooManyToFind(
+  sizes: readonly number[],
+  { looks, sources, corners }: Record<"looks" | "sources" | "corners", number>,
+): boolean {
+  const each = looks + sources + corners / CORNERS_PER_LIGHT;
+  const places = sizes.reduce((sum, size) => sum + samplesAcross(size) ** 2, 0);
+  return places * each + sizes.length * sources > MAX_LOOKUPS;
+}
 
 /** Looks at places spread over the disc that the screen draws. */
 function isTokenSeen(
@@ -187,8 +225,7 @@ function isTokenSeen(
   gridSize: number,
   isSeen: (point: Point) => boolean,
 ): boolean {
-  const { perSquare, min, max } = SAMPLES;
-  const count = Math.min(max, Math.max(min, Math.round(size * perSquare)));
+  const count = samplesAcross(size);
   const radius = (size * gridSize) / 2;
   const step = (2 * radius) / count;
   let seen = 0;

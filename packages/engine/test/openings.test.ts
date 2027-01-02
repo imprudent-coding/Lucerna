@@ -23,6 +23,7 @@ describe("cutOpenings", () => {
     expect(cutOpenings([straight], [opening([30, 0], [50, 0], "door")])).toEqual({
       walls: [s(0, 0, 30, 0), s(50, 0, 100, 0)],
       openings: [{ id: "door", segment: s(30, 0, 50, 0) }],
+      work: expect.any(Number) as number,
     });
   });
 
@@ -31,6 +32,7 @@ describe("cutOpenings", () => {
     expect(cutOpenings(walls, [])).toEqual({
       walls: [s(0, 0, 10, 0), s(10, 0, 10, 10)],
       openings: [],
+      work: expect.any(Number) as number,
     });
   });
 
@@ -131,6 +133,7 @@ describe("cutOpenings", () => {
     expect(result).toEqual({
       walls: [s(0, 0, 30, 0), s(50, 0, 100, 0)],
       openings: [{ id: "o1", segment: s(30, 0, 50, 0) }],
+      work: expect.any(Number) as number,
     });
   });
 
