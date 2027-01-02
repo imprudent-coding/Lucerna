@@ -25,7 +25,7 @@ export function MarkerIcon({ mark, isPrivate = false }: { mark: Mark; isPrivate?
           strokeDasharray={PRIVATE_DASH.join(" ")}
         />
       )}
-      {drawing.parts.map(({ d, width, dash, isCut }) => {
+      {drawing.parts.map(({ d, width, isCut }) => {
         const color = isCut ? disc : ink;
         return width === undefined ? (
           <path key={d} d={d} fill={color} />
@@ -37,8 +37,7 @@ export function MarkerIcon({ mark, isPrivate = false }: { mark: Mark; isPrivate?
             stroke={color}
             strokeWidth={width}
             strokeLinejoin="round"
-            strokeLinecap={dash ? "butt" : "round"}
-            strokeDasharray={dash?.join(" ")}
+            strokeLinecap="round"
           />
         );
       })}

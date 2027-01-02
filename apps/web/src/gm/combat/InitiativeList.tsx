@@ -32,7 +32,7 @@ export function InitiativeList({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { state, getState } = useGm();
+  const { state, getState, creatures } = useGm();
   const { reorder, remove, describeEffects } = useCombat();
   const { initiative, turn } = state.session;
   const ids = initiative.map(({ creatureId }) => creatureId);
@@ -55,6 +55,12 @@ export function InitiativeList({
     if (turnId !== undefined)
       findRow.current(turnId, ".combat-row")?.scrollIntoView?.({ block: "nearest" });
   }, [turnId, turn?.round]);
+
+  const selectedId = creatures.selectedIds.length === 1 ? creatures.selectedIds[0] : undefined;
+  useEffect(() => {
+    // Its palette takes some of the room of the order. jsdom does not have the function.
+    if (selectedId !== undefined) findRow.current(selectedId, ".health")?.scrollIntoView?.({ block: "nearest" }); // prettier-ignore
+  }, [selectedId]);
 
   const goOn = (id: string) => {
     const next = nextWithoutResult(getState().session.initiative, id);

@@ -6,10 +6,9 @@ const TEXTURE_SIDE = 96;
 const VIEW_SIDE = 25.6;
 const INK = "#15120f";
 
-/** Of an icon among those of a token, whose side is 100. */
-const ICON_SIDE = 36;
-/** With more than three. */
-const CROWDED_SIDE = 31;
+/** Of each icon of a token, whose side is 100: as large as they fit along the lower half. */
+const ICON_SIDES = [44, 44, 44, 40];
+const CROWDED_SIDE = 34;
 /** How far from the center of the token: half out of it, to leave the picture free. */
 const DISTANCE = 39;
 
@@ -22,7 +21,7 @@ export interface IconPlace {
 /** Along the lower border of a token, from the left. On a large token they are not as large as it is. */
 export function placeIcons(count: number, tokenSize: number): IconPlace[] {
   const scale = Math.min(1, 1.4 / tokenSize);
-  const side = (count > 3 ? CROWDED_SIDE : ICON_SIDE) * scale;
+  const side = (ICON_SIDES[count] ?? CROWDED_SIDE) * scale;
   const step = 2 * Math.asin((side * 1.02) / (2 * DISTANCE));
   return Array.from({ length: count }, (_, index) => {
     const angle = Math.PI / 2 + ((count - 1) / 2 - index) * step;
@@ -57,7 +56,7 @@ export function drawIcon(drawing: IconDrawing, isPrivate: boolean): ImageBitmap 
     context.strokeStyle = color;
     context.stroke();
   }
-  for (const { d, width, dash, isCut } of parts) {
+  for (const { d, width, isCut } of parts) {
     const path = new Path2D(d);
     const style = isCut ? disc : ink;
     if (width === undefined) {
@@ -65,8 +64,8 @@ export function drawIcon(drawing: IconDrawing, isPrivate: boolean): ImageBitmap 
       context.fill(path);
       continue;
     }
-    context.setLineDash([...(dash ?? [])]);
-    context.lineCap = dash ? "butt" : "round";
+    context.setLineDash([]);
+    context.lineCap = "round";
     context.lineJoin = "round";
     context.lineWidth = width;
     context.strokeStyle = style;

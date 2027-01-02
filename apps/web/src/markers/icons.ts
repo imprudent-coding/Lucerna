@@ -5,7 +5,6 @@ export interface IconPart {
   readonly d: string;
   /** Width of the line. Without it the shape is filled. */
   readonly width?: number;
-  readonly dash?: readonly number[];
   /** In the color of the disc, over the parts before. */
   readonly isCut?: boolean;
 }
@@ -74,11 +73,17 @@ const ICONS: Record<PlainMark, IconDrawing> = {
     color: "#ff9a84",
     parts: [line("M6.3 12h11.4", 4.4)],
   },
+  // Half of a person is there, and the rest goes away.
   invisible: {
     color: "#bfe3ee",
     parts: [
-      { d: "M12 5a3.3 3.3 0 110 6.6A3.3 3.3 0 0112 5z", width: 2, dash: [2.2, 1.95] },
-      { d: "M5.6 18.6c0-3.6 2.9-5 6.4-5s6.4 1.4 6.4 5z", width: 2, dash: [2.5, 2.1] },
+      shape("M12 4.5a3.9 3.9 0 000 7.8z"),
+      shape("M12 13.3c-4.3 0-7 1.7-7 5.9h7z"),
+      dot(14.6, 6.9, 1.1),
+      dot(14.6, 10.4, 1.1),
+      dot(14.8, 14.8, 1.1),
+      dot(17.8, 17.3, 1.1),
+      dot(14.2, 18.3, 1.1),
     ],
   },
   paralyzed: {

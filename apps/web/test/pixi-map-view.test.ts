@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { MapFog, MapLight, MapModel, MapToken, MapView } from "../src/rendering/map-view.ts";
+import type { TokenMarks } from "../src/markers/seriousness.ts";
 import { PixiMapView } from "../src/rendering/pixi-map-view.ts";
+import { placeIcons } from "../src/rendering/token-icons.ts";
 
 // PixiJS without a graphics card: what it would draw and keep in the graphics memory.
 
@@ -549,3 +551,42 @@ test("2000 updates leave nothing behind", async () => {
   expect(graphics.textures.size).toBe(0);
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
 }, 30_000);
+
+test("the state of a creature changes its token, and its icons are freed with the last one", async () => {
+  vi.stubGlobal("Path2D", class {});
+  const { view } = await open(true);
+  const tokens = [token("one", null), token("two", null, 250)];
+  view.update(map("a", tokens));
+  await answer("a");
+  pass(50);
+  const before = graphics.textures.size;
+  const ids = tokens.map(({ id }) => id);
+  const marks: TokenMarks = {
+    vital: "dead",
+    isProne: false,
+    icons: [{ mark: { type: "dead" }, isPrivate: false }],
+    others: 2,
+  };
+  view.markTokens(new Map(ids.map((id) => [id, marks])));
+  // The icon and the counter, whatever the tokens.
+  expect(graphics.textures.size).toBe(before + 2);
+  view.markTokens(new Map(ids.slice(0, 1).map((id) => [id, marks])));
+  expect(graphics.textures.size).toBe(before + 2);
+  view.markTokens(new Map());
+  expect(graphics.textures.size).toBe(before);
+  view.markTokens(new Map(ids.map((id) => [id, marks])));
+  view.dispose();
+  expect(graphics.textures.size).toBe(0);
+});
+
+test("the icons stay around the lower half of a token, apart from each other", () => {
+  for (const count of [1, 2, 3, 4, 5]) {
+    const places = placeIcons(count, 1);
+    for (const [index, { x, y, side }] of places.entries()) {
+      expect(Math.max(Math.abs(x), y) + side / 2).toBeLessThanOrEqual(62);
+      const next = places[index + 1];
+      if (next) expect(Math.hypot(next.x - x, next.y - y)).toBeGreaterThanOrEqual(side);
+    }
+  }
+  expect(placeIcons(1, 4)[0]?.side).toBeLessThan(placeIcons(1, 1)[0]?.side ?? 0);
+});
