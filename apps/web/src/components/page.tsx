@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { LanguageSwitch } from "../LanguageSwitch.tsx";
-import { DEMO_URL, SOURCE_CODE_URL } from "../links.ts";
+import { APP_NAME, SOURCE_CODE_URL } from "../links.ts";
 
 /** The main heading. It names the window too, and takes the focus when the page appears. */
 export function PageTitle({ children: title }: { children: string }) {
@@ -22,10 +22,13 @@ export function PageTitle({ children: title }: { children: string }) {
 /** A page of text and forms. The screens with a map have their own layout. */
 export function Page({
   title,
+  navigation,
   controls = <LanguageSwitch />,
   children,
 }: {
   title: string;
+  /** Beside the name of the program. */
+  navigation?: ReactNode;
   /** In the top right corner. */
   controls?: ReactNode;
   children: ReactNode;
@@ -33,14 +36,17 @@ export function Page({
   const { t } = useTranslation();
   return (
     <div className="page">
-      <header className="page-header">{controls}</header>
+      <header className="page-header">
+        <span className="page-brand">{APP_NAME}</span>
+        {navigation}
+        <div className="page-controls">{controls}</div>
+      </header>
       <main>
         <PageTitle>{title}</PageTitle>
         {children}
       </main>
       <footer>
         <a href={SOURCE_CODE_URL}>{t("app.sourceCode")}</a>
-        <a href={DEMO_URL}>{t("app.demo")}</a>
       </footer>
     </div>
   );

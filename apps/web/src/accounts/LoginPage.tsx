@@ -1,58 +1,55 @@
-import { useState, type SubmitEvent } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { BackendError } from "../backend/backend.ts";
 import { useBackend } from "../backend/context.tsx";
-import { Button } from "../components/buttons.tsx";
-import { useErrorText } from "../components/error-text.ts";
-import { TextField } from "../components/fields.tsx";
+import { PasswordField, TextField } from "../components/fields.tsx";
+import { Form, useForm } from "../components/form.tsx";
 import { Page } from "../components/page.tsx";
 import { useSession } from "./session.tsx";
 
 /** The page shown after the login is decided by the address: see `App.tsx`. */
-export function LoginPage() {
+export function LoginPage({ hasEnded }: { hasEnded: boolean }) {
   const { t } = useTranslation();
   const { requests } = useBackend();
   const { setUser } = useSession();
-  const errorText = useErrorText();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<BackendError | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-
-  const submit = async (event: SubmitEvent) => {
-    event.preventDefault();
-    setIsBusy(true);
-    setError(null);
-    const result = await requests.logIn({ name, password });
-    setIsBusy(false);
-    if (result.ok) return setUser(result.value);
-    setError(result.error);
-    setPassword("");
-  };
+  const form = useForm({
+    send: () => requests.logIn({ name, password }),
+    onDone: setUser,
+    onError: ({ code }) => {
+      if (code === "wrong_credentials") setPassword("");
+    },
+    fields: ["name", "password"],
+    places: { wrong_credentials: "password" },
+  });
 
   return (
     <Page title={t("account.logIn")}>
-      <form className="form" onSubmit={(event) => void submit(event)}>
+      {hasEnded && (
+        <p className="notice" role="status">
+          {t("account.sessionEnded")}
+        </p>
+      )}
+      <Form form={form} submitLabel={t("account.logIn")}>
         <TextField
           label={t("account.name")}
           value={name}
           onChange={setName}
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
+          error={form.errorOf("name")}
         />
-        <TextField
+        <PasswordField
           label={t("account.password")}
-          type="password"
           value={password}
           onChange={setPassword}
           autoComplete="current-password"
           required
-          error={error ? errorText(error) : undefined}
+          error={form.errorOf("password")}
         />
-        <Button type="submit" kind="primary" isBusy={isBusy}>
-          {t("account.logIn")}
-        </Button>
-      </form>
+      </Form>
     </Page>
   );
 }

@@ -32,3 +32,12 @@ export function saveLanguage(language: Language): void {
     // The choice lasts until the page is closed.
   }
 }
+
+/** To follow the browser again. */
+export function forgetLanguage(): void {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing was saved.
+  }
+}

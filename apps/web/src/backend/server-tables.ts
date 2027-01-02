@@ -10,22 +10,20 @@ export type ServerTables = Pick<Backend, "openGmTable" | "openPlayersTable" | "o
 /** How the tables reach the server. */
 interface ServerAccess {
   createSocket: (path: "/ws" | "/ws/players") => WebSocket;
-  /** Undefined without an answer. */
+  /** As the user that the page shows. Undefined without an answer. */
   isSignedIn: () => Promise<boolean | undefined>;
   /** Shows the key, and receives the cookie for the images with the `id` of their address. */
   openPlayersScreen: (key: string) => Promise<PlayersScreenResponse | Exclude<Check, "ready">>;
 }
 
-export function createServerTables(
-  { createSocket, isSignedIn, openPlayersScreen }: ServerAccess = {
-    createSocket: (path) => new WebSocket(new URL(path, location.href.replace(/^http/, "ws"))),
-    isSignedIn: askServer,
-    openPlayersScreen: (key) => sendKey(key),
-  },
-): ServerTables {
-  const sessionListeners = new Set<() => void>();
+export function createServerTables({
+  createSocket = (path) => new WebSocket(new URL(path, location.href.replace(/^http/, "ws"))),
+  isSignedIn,
+  openPlayersScreen = (key) => sendKey(key),
+}: Pick<ServerAccess, "isSignedIn"> & Partial<ServerAccess>): ServerTables {
+  const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const onSessionEnd = () => {
-    for (const listener of [...sessionListeners]) listener();
+    for (const listener of [...sessionListeners]) listener("ended");
   };
   return {
     openGmTable(campaignId): GmTable {
@@ -65,22 +63,11 @@ export function createServerTables(
       };
     },
     onSessionEnd(listener) {
-      const entry = () => listener();
+      const entry: typeof listener = (reason) => listener(reason);
       sessionListeners.add(entry);
       return () => sessionListeners.delete(entry);
     },
   };
-}
-
-async function askServer(): Promise<boolean | undefined> {
-  try {
-    const signal = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
-    const { status, ok } = await fetch("/api/me", { signal });
-    if (status === 401) return false;
-    return ok ? true : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /** The key is in the body, as addresses end in the logs of proxies. */

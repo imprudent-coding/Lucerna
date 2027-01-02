@@ -1,4 +1,6 @@
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@lucerna/schema";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 interface FieldProps {
   label: string;
@@ -119,7 +121,10 @@ export function Select<Value extends string>({
   value,
   options,
   onChange,
+  isBusy = false,
 }: FieldProps & {
+  /** Waits for an answer. It keeps the value and the focus. */
+  isBusy?: boolean;
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
@@ -130,7 +135,11 @@ export function Select<Value extends string>({
         <select
           {...attributes}
           value={value}
-          onChange={(event) => onChange(event.target.value as Value)}
+          aria-disabled={isBusy || undefined}
+          aria-busy={isBusy || undefined}
+          onChange={(event) => {
+            if (!isBusy) onChange(event.target.value as Value);
+          }}
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>
@@ -141,4 +150,35 @@ export function Select<Value extends string>({
       )}
     </Field>
   );
+}
+
+/** With a box to check what was typed, as nobody can recover a password. */
+export function PasswordField(props: Omit<ComponentProps<typeof TextField>, "type">) {
+  const { t } = useTranslation();
+  const [isShown, setIsShown] = useState(false);
+  return (
+    <div className="password-field">
+      <TextField
+        {...props}
+        type={isShown ? "text" : "password"}
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      <label>
+        <input
+          type="checkbox"
+          checked={isShown}
+          onChange={(event) => setIsShown(event.target.checked)}
+        />
+        {t("form.showPassword")}
+      </label>
+    </div>
+  );
+}
+
+/** Says the rules before they are broken. */
+export function NewPasswordField(props: ComponentProps<typeof PasswordField>) {
+  const { t } = useTranslation();
+  const hint = t("form.passwordRules", { min: MIN_PASSWORD_LENGTH, max: MAX_PASSWORD_LENGTH });
+  return <PasswordField hint={hint} autoComplete="new-password" required {...props} />;
 }

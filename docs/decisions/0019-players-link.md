@@ -79,7 +79,9 @@ asked. The page is closed by then and does not show it.
   someone else's mistakes must not keep it out. The limit does not slow down
   who guesses, which would be hopeless anyway: it only stops a broken program from being told for ever that its key is wrong.
 - **Cutting the oldest** works because a real screen shows its key at once. Who opens many silent
-  connections loses them, and keeps out neither the screens nor the GMs. If all 100 places are taken, a
+  connections and keeps them loses them, and keeps out neither the screens nor the GMs. A continuous flood is another
+  matter: with about 200 new connections per second, a screen is cut before it can show its key, and new
+  screens stay out until the flood ends. Those already open stay. If all 100 places are taken, a
   stranger gives up the place first.
 
 ## Consequences

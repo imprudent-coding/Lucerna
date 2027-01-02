@@ -29,6 +29,8 @@ interface Notify {
   /** The text is already translated. */
   info: (text: string) => void;
   error: (error: BackendError) => void;
+  /** Takes away all of them. */
+  clear: () => void;
 }
 
 const NotifyContext = createContext<Notify | null>(null);
@@ -81,6 +83,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     () => ({
       info: (text: string) => add("info", text),
       error: (error: BackendError) => add("error", errorText(error)),
+      clear: () => setShown([]),
     }),
     [add, errorText],
   );

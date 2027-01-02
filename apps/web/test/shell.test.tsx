@@ -175,7 +175,7 @@ test("the first start leads to the setup from any address", async () => {
   await user.type(screen.getByLabelText("Setup code"), "sample-setup-code");
   await user.type(screen.getByLabelText("Name"), "Ada");
   await user.type(screen.getByLabelText("Password"), "short{Enter}");
-  expect(await screen.findByText(/length of the text. Minimum: 12/)).toBeTruthy();
+  expect(await screen.findByText("Too short: at least 12 characters are needed.")).toBeTruthy();
   await user.type(screen.getByLabelText("Password"), " no more, long enough{Enter}");
   await heading("Campaigns");
   expect(await screen.findByText("There are no campaigns yet")).toBeTruthy();
@@ -437,12 +437,16 @@ test("the players' screen does not keep the notifications of the GM", async () =
 });
 
 test("without a code in the configuration the setup says so", async () => {
-  await start("", (data) => {
+  const { data, user } = await start("", (data) => {
     data.users = [];
     delete data.setupCode;
     signedOut(data);
   });
   await heading("First start");
-  expect(await screen.findByText(/has no setup code/)).toBeTruthy();
+  expect(await screen.findByText(/^To create the administrator/)).toBeTruthy();
+  expect(screen.getByText(/LUCERNA_SETUP_CODE=\$/)).toBeTruthy();
   expect(screen.queryByLabelText("Name")).toBeNull();
+  data.setupCode = "sample-setup-code";
+  await user.click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByLabelText("Name")).toBeTruthy();
 });

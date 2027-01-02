@@ -1,56 +1,47 @@
 // @vitest-environment jsdom
 import type { Language } from "@lucerna/schema";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../src/App.tsx";
+import { createMemoryBackend } from "../src/backend/memory-backend.ts";
+import { createSampleData } from "../src/backend/sample.ts";
 import { createI18n, syncDocument } from "../src/i18n/i18n.ts";
 import { readSavedLanguage } from "../src/i18n/language.ts";
 
-const fetchMock = vi.fn<typeof fetch>();
-
-beforeEach(() => {
-  fetchMock.mockReset().mockResolvedValue(Response.json({ status: "ok" }));
-  vi.stubGlobal("fetch", fetchMock);
-});
-
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
   vi.restoreAllMocks();
+  window.history.replaceState(null, "", "/");
   localStorage.clear();
-  vi.unstubAllGlobals();
 });
 
+/** The login page, which has no account to take the language from. */
 async function renderApp(language: Language = "en") {
+  const data = await createSampleData(() => Promise.resolve(new Blob(["map"])));
+  delete data.currentUserId;
   const i18n = createI18n(language);
   syncDocument(i18n);
-  // Inside an async act, the answer of the mocked server is already shown when this ends.
-  await act(async () => {
-    render(
-      <I18nextProvider i18n={i18n}>
-        <App backend={null} />
-      </I18nextProvider>,
-    );
-    await Promise.resolve();
-  });
+  render(
+    <I18nextProvider i18n={i18n}>
+      <App backend={createMemoryBackend(data)} />
+    </I18nextProvider>,
+  );
+  await screen.findByRole("heading", { level: 1 });
 }
 
-test("the shell shows the name, what it is and the source code link", async () => {
+test("every page shows the name and the source code link", async () => {
   await renderApp();
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Lucerna");
-  expect(screen.getByRole("main").textContent).toContain("virtual tabletop");
+  expect(screen.getByRole("banner").textContent).toContain("Lucerna");
   const link = screen.getByRole("link", { name: "Source code" });
   expect(link.getAttribute("href")).toBe("https://github.com/imprudent-coding/lucerna");
-  const demo = screen.getByRole("link", { name: "Light and vision demo" });
-  expect(demo.getAttribute("href")).toBe("/demo");
 });
 
 test("the switch changes the interface, the page and the saved choice", async () => {
   await renderApp();
   expect(document.documentElement.lang).toBe("en");
-  expect(document.title).toBe("Lucerna: virtual tabletop");
+  expect(document.title).toBe("Log in – Lucerna");
   expect(readSavedLanguage()).toBeNull();
 
   const user = userEvent.setup();
@@ -59,7 +50,7 @@ test("the switch changes the interface, the page and the saved choice", async ()
   expect(screen.getByRole("link", { name: "Codice sorgente" })).toBeTruthy();
   expect(screen.getByRole("group", { name: "Lingua" })).toBeTruthy();
   expect(document.documentElement.lang).toBe("it");
-  expect(document.title).toBe("Lucerna: tavolo da gioco virtuale");
+  expect(document.title).toBe("Accedi – Lucerna");
   expect(readSavedLanguage()).toBe("it");
 });
 
@@ -71,7 +62,10 @@ test("the switch works from the keyboard and tells the current language", async 
   expect(english.getAttribute("aria-pressed")).toBe("false");
 
   const user = userEvent.setup();
-  await user.tab();
+  // The focus starts from the title, which is after it.
+  await user.tab({ shift: true });
+  expect(document.activeElement).toBe(italian);
+  await user.tab({ shift: true });
   expect(document.activeElement).toBe(english);
   await user.keyboard("{Enter}");
   expect(english.getAttribute("aria-pressed")).toBe("true");
@@ -86,44 +80,4 @@ test("the language changes even when the storage is blocked", async () => {
   await userEvent.setup().click(screen.getByRole("button", { name: "Italiano" }));
   expect(screen.getByRole("link", { name: "Codice sorgente" })).toBeTruthy();
   expect(readSavedLanguage()).toBeNull();
-});
-
-test("the status is checking until the server answers, then reachable", async () => {
-  const answer = Promise.withResolvers<Response>();
-  fetchMock.mockReturnValue(answer.promise);
-  await renderApp();
-  expect(screen.getByRole("status").textContent).toBe("Server: checking…");
-  expect(fetchMock.mock.calls[0]?.[0]).toBe("/health");
-
-  await act(async () => {
-    answer.resolve(Response.json({ status: "ok" }));
-    await answer.promise;
-  });
-  expect(await screen.findByText("Server: reachable")).toBeTruthy();
-});
-
-test.each([
-  ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],
-  ["an HTTP error", () => Promise.resolve(Response.json({ status: "ok" }, { status: 503 }))],
-  ["another status", () => Promise.resolve(Response.json({ status: "starting" }))],
-  ["a page instead of JSON", () => Promise.resolve(new Response("<!doctype html>"))],
-  ["an empty JSON", () => Promise.resolve(Response.json(null))],
-])("the server is unreachable after %s", async (_, answer) => {
-  fetchMock.mockImplementation(answer);
-  await renderApp();
-  expect(await screen.findByText("Server: unreachable")).toBeTruthy();
-});
-
-test("the server is unreachable if it never answers", async () => {
-  vi.useFakeTimers();
-  fetchMock.mockImplementation(
-    (_, init) =>
-      new Promise((_, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-      }),
-  );
-  await renderApp();
-  expect(screen.getByRole("status").textContent).toBe("Server: checking…");
-  await act(() => vi.advanceTimersByTimeAsync(5_000));
-  expect(screen.getByRole("status").textContent).toBe("Server: unreachable");
 });

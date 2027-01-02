@@ -1,6 +1,12 @@
-import { scryptSync } from "node:crypto";
-import { expect, test } from "vitest";
+import { scrypt, scryptSync } from "node:crypto";
+import { expect, test, vi } from "vitest";
 import { BusyError, hashPassword, needsNewHash, verifyPassword } from "../src/passwords.ts";
+
+// The real one, which also remembers what it was asked.
+vi.mock("node:crypto", async (importActual) => {
+  const actual = await importActual<typeof import("node:crypto")>();
+  return { ...actual, scrypt: vi.fn(actual.scrypt) };
+});
 
 const PASSWORD = "correct horse";
 
@@ -27,21 +33,21 @@ test("a hash with other costs still works, and is known to be old", async () => 
 
 test("without a hash, or with a damaged one, it answers no after the same work", async () => {
   const hash = await hashPassword(PASSWORD, "known");
-  const time = async (stored: string | undefined) => {
-    const times: number[] = [];
-    for (let i = 0; i < 3; i++) {
-      const start = performance.now();
-      expect(await verifyPassword("another one", stored, "known")).toBe(false);
-      times.push(performance.now() - start);
-    }
-    return Math.min(...times);
+  // Not the time, which depends on what else the computer is doing.
+  const workFor = async (stored: string | undefined) => {
+    vi.mocked(scrypt).mockClear();
+    expect(await verifyPassword("another one", stored, "known")).toBe(false);
+    return vi.mocked(scrypt).mock.calls.map(([password, salt, keyBytes, options]) => ({
+      password,
+      saltBytes: Buffer.byteLength(salt),
+      keyBytes,
+      options,
+    }));
   };
-  const usual = await time(hash);
-  for (const stored of [undefined, "", "hash"]) {
-    const ratio = (await time(stored)) / usual;
-    expect(ratio).toBeGreaterThan(0.4);
-    expect(ratio).toBeLessThan(2.5);
-  }
+  const usual = await workFor(hash);
+  expect(usual).toHaveLength(1);
+  expect(usual[0]?.options).toMatchObject({ N: 2 ** 15, r: 8, p: 3 });
+  for (const stored of [undefined, "", "hash"]) expect(await workFor(stored)).toEqual(usual);
 });
 
 test("many at once wait in turn without stopping the server, and too many are refused", async () => {

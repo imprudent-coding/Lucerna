@@ -31,16 +31,40 @@ Rules for every implementation:
 - `createdIds` must reach the client that sent the command. The `accepted` message does not have it yet.
 - `closed` is final and has an error, such as a revoked link. The other states recover without help.
 - `onSessionEnd` is for a login that ends by itself: `not_signed_in` from a route, or a socket closed with
-  `SESSION_ENDED`. The GM then logs in and comes back to the same page.
+  `SESSION_ENDED`. The GM then logs in and comes back to the same page. Its reason is `replaced` when another
+  window of the browser logged in as someone else: the page then loads that user.
 
-`memory-backend.ts` runs in the page and applies commands with `packages/table`. Tests and `pnpm dev` use
-it, and the preview can. It checks owners and roles and gives the players only their view and its files, as
-the server must.
+`server-backend.ts` is the one of the application. It joins the tables of note 0018 with `http-requests.ts`,
+which makes the requests and checks every answer with its schema. An upload uses `XMLHttpRequest`, because
+`fetch` does not tell how much was sent. An answer that is not of the server, such as the error page of a proxy,
+becomes `connection_lost` or `internal_error`.
 
-**Until the server implementation exists**, the production build shows only the page with the state of the
-server and the link to the demo, because a simulated login would look like a real one. A test checks that
-the simulated backend is not in that build. The task that adds the server one passes it to `App` in
-`main.tsx`, and deletes `HomePage.tsx` and `ServerStatus.tsx`. The demo stays at `/demo`.
+`memory-backend.ts` runs in the page and applies commands with `packages/table`. Tests use it, the preview
+can, and `pnpm dev` does at `/?sample` and `/?empty`. It checks owners and roles and gives the players only
+their view and its files, as the server must. A test checks that it is not in the build of the application,
+because a simulated login would look like a real one.
+
+The demo of light and vision is only in the preview.
+
+### One user for all the windows
+
+The windows of a browser share the cookie, so a login in one changes who the others are. `server-backend.ts`
+remembers the user that the page shows.
+
+- A `BroadcastChannel` tells the other windows about each login and logout.
+- Before each request that needs a login, and before a table connects again, it asks `/api/me`. If the user is
+  another one, the request is not sent. The same happens when a window becomes visible.
+- A login that arrives between that answer and the request, some milliseconds, is not noticed. Only the
+  server could exclude it, if each request said whose it is.
+
+### Forms
+
+`useForm` and `Form` send a form, put each error under the field it is about, and give that field the focus.
+After too many attempts the button counts the seconds. `useLoaded` and `Loaded` are for a list asked from the
+server.
+
+A dialog cannot be closed while its request is running, so the answer finds the dialog that asked. The answer to a
+form of a page that was left does nothing. `useBusy` ignores what is asked twice, as with a double click.
 
 ### Addresses
 
@@ -50,6 +74,8 @@ the simulated backend is not in that build. The task that adds the server one pa
 | `/#/setup`                    | First start                        |
 | `/` or `/#/campaigns`         | Campaigns                          |
 | `/#/campaigns/<id>`           | GM screen                          |
+| `/#/users`                    | Accounts, for the administrators   |
+| `/#/settings`                 | Settings of one's own account      |
 | `/#/players/<key>`            | Players' screen                    |
 
 They are after the `#`, in one file without a library, `routes.ts`. The browser never sends that part:
@@ -60,7 +86,7 @@ They are after the `#`, in one file without a library, `routes.ts`. The browser 
   request that gives a cookie for the images, never in an address. It stays in the history of that browser,
   which is why the link can be revoked.
 
-`next` is read as one of these addresses and accepted only for a campaign, so it cannot lead to another site.
+`next` is read as one of these addresses and accepted only for a campaign, the accounts and the settings, so it cannot lead to another site.
 Note 0014 prefers real files for the pages of the preview. That still holds for its own pages: the campaigns
 have no file, as their ids are not known.
 
@@ -108,4 +134,3 @@ notifications at all. Colors and measures are variables in `theme.css`.
 - Links to a part of a page, such as `#chapter`, cannot be used.
 - The screen shows the scene of the players, or the first one. Choosing another scene to prepare is for a later
   task, which can add it to the address.
-- The pages of accounts and campaigns have only what the addresses need. Their tasks complete them.

@@ -104,8 +104,9 @@ file had: one line of at most 255 characters, without folders or invisible chara
 `GET /api/campaigns/:id/images/:itemId` needs the session of the owner. Anything else, such as the image of someone
 else or a file that is missing, has the same answer as an image that does not exist.
 
-**The players' screen** will use `findPlayersImage(database, ref, view, id)`, which finds an image only if
-`playersFileIds` names it in the view shown now, then `imageAnswer`, like the route above. While the screen is
+**The players' screen** has its own route, with the cookie of its link (note 0019). It uses
+`findPlayersImage(database, ref, view, id)`, which finds an image only if `playersFileIds` names it in the
+view shown now, then `imageAnswer`, like the route above. While the screen is
 frozen, the view to give is the last one before.
 
 **Cache.** `private, no-cache` with an `ETag`: the browser keeps the image but must ask again before each use.

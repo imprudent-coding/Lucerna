@@ -88,7 +88,7 @@ export function createMemoryBackend(
   let userId = data.currentUserId ?? null;
   let isOnline = true;
   const openTables = new Set<MemoryTable<unknown>>();
-  const sessionListeners = new Set<() => void>();
+  const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const newId = () => crypto.randomUUID();
 
   const refresh = () => {
@@ -120,7 +120,7 @@ export function createMemoryBackend(
   const endSession = () => {
     userId = null;
     refresh();
-    for (const listener of sessionListeners) listener();
+    for (const listener of sessionListeners) listener("ended");
   };
 
   /** Runs a request later, as a server does, and only for those who can make it. */
@@ -271,7 +271,7 @@ export function createMemoryBackend(
         data.tables = [...data.tables, state];
         return succeed(summary(state.campaign));
       }),
-    renameCampaign: (id, input) =>
+    changeCampaign: (id, input) =>
       request("gm", () => {
         const body = validate(changeCampaignRequestSchema, input);
         if (!body.ok) return body;
@@ -309,7 +309,7 @@ export function createMemoryBackend(
         return succeed(undefined);
       }),
 
-    uploadImage: (campaignId, file, { onProgress, signal } = {}) =>
+    uploadImage: (campaignId, _kind, file, { onProgress, signal } = {}) =>
       request("gm", async () => {
         if (!ownTable(campaignId)) return notFound("campaign", campaignId);
         onProgress?.(0);

@@ -2,20 +2,23 @@ import type { ComponentProps, MouseEvent, ReactNode } from "react";
 
 type ButtonProps = ComponentProps<"button"> & {
   kind?: "primary" | "secondary" | "danger";
-  /** Ignores the clicks and keeps the focus, which a disabled button would lose. */
+  /** Waits for an answer. It ignores the clicks and keeps the focus, which a disabled button would lose. */
   isBusy?: boolean;
+  /** Ignores the clicks in the same way, for another reason. */
+  isBlocked?: boolean;
 };
 
 export function Button({
   kind = "secondary",
   isBusy = false,
+  isBlocked = false,
   className = "",
   onClick,
   ...props
 }: ButtonProps) {
   const click = (event: MouseEvent<HTMLButtonElement>) => {
     // This also stops the submission of a form, with the Enter key too.
-    if (isBusy) event.preventDefault();
+    if (isBusy || isBlocked) event.preventDefault();
     else onClick?.(event);
   };
   return (
@@ -23,7 +26,8 @@ export function Button({
       type="button"
       {...props}
       className={`button button-${kind} ${className}`}
-      aria-disabled={isBusy || undefined}
+      aria-disabled={isBusy || isBlocked || undefined}
+      aria-busy={isBusy || undefined}
       onClick={click}
     />
   );
