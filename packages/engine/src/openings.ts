@@ -11,6 +11,12 @@ import {
 /** How far from a wall, in pixels, an opening can be drawn and still belong to it. */
 export const OPENING_TOLERANCE = 2;
 
+/**
+ * Wall segments beside one opening, far above any real map. An opening with more cuts nothing and stays wall:
+ * the work on each grows with the cube of them.
+ */
+const MAX_BESIDE = 64;
+
 export interface WallLine {
   readonly points: readonly Point[];
 }
@@ -31,6 +37,8 @@ export interface CutWalls {
 interface SnappedOpening {
   readonly drawn: OpeningLine;
   readonly segment: Segment;
+  /** The only walls that it can cut or touch. */
+  readonly beside: readonly Segment[];
 }
 
 /** The stretch of one wall segment that an opening replaces. */
@@ -41,7 +49,7 @@ interface Cut {
   /** Where the wall stops and where it starts again. */
   readonly lowEnd: Point;
   readonly highEnd: Point;
-  readonly opening: Segment;
+  readonly opening: SnappedOpening;
 }
 
 /**
@@ -60,9 +68,20 @@ export function cutOpenings(
   openings: readonly OpeningLine[],
 ): CutWalls {
   const segments = walls.flatMap(wallSegments);
-  const snapped = openings.map((opening) => snapOpening(opening, segments));
+  const besideWall = new Map<Segment, SnappedOpening[]>();
+  const snapped = openings.map((drawn): SnappedOpening => {
+    const beside = segments.filter((wall) => !isFarFrom(wall, drawn));
+    const opening = { drawn, segment: snapOpening(drawn, beside), beside };
+    if (beside.length > MAX_BESIDE) return opening;
+    for (const wall of beside) {
+      const others = besideWall.get(wall);
+      if (others) others.push(opening);
+      else besideWall.set(wall, [opening]);
+    }
+    return opening;
+  });
   return {
-    walls: segments.flatMap((wall) => cutSegment(wall, snapped, segments)),
+    walls: segments.flatMap((wall) => cutSegment(wall, besideWall.get(wall) ?? [])),
     openings: snapped.map(({ drawn, segment }) => ({ id: drawn.id, segment })),
   };
 }
@@ -82,12 +101,12 @@ export function wallSegments(wall: WallLine): Segment[] {
   return segments;
 }
 
-function snapOpening(drawn: OpeningLine, walls: readonly Segment[]): SnappedOpening {
+function snapOpening(drawn: OpeningLine, walls: readonly Segment[]): Segment {
   const from = snapPoint(drawn.from, walls);
   const to = snapPoint(drawn.to, walls);
   // An opening as short as the tolerance could collapse into a point.
   const collapsed = distance(from, to) <= EPSILON;
-  return { drawn, segment: collapsed ? segment(drawn.from, drawn.to) : segment(from, to) };
+  return collapsed ? segment(drawn.from, drawn.to) : segment(from, to);
 }
 
 function snapPoint(point: Point, walls: readonly Segment[]): Point {
@@ -116,11 +135,8 @@ function snapPoint(point: Point, walls: readonly Segment[]): Point {
   return pointAt(closest, project(closest, point).along);
 }
 
-function cutSegment(
-  wall: Segment,
-  openings: readonly SnappedOpening[],
-  walls: readonly Segment[],
-): Segment[] {
+function cutSegment(wall: Segment, openings: readonly SnappedOpening[]): Segment[] {
+  if (openings.length === 0) return [wall];
   const length = distance(...endsOf(wall));
   const cuts = openings
     .map((opening) => findCut(wall, length, opening))
@@ -140,11 +156,11 @@ function cutSegment(
     }
   }
   if (reached < length) addPiece(pieces, reachedPoint, end);
-  return [...pieces, ...cuts.flatMap((cut) => joints(cut, walls))];
+  return [...pieces, ...cuts.flatMap((cut) => joints(cut))];
 }
 
-function findCut(wall: Segment, length: number, { drawn, segment }: SnappedOpening): Cut | null {
-  if (isFarFrom(wall, drawn)) return null;
+function findCut(wall: Segment, length: number, opening: SnappedOpening): Cut | null {
+  const { drawn, segment } = opening;
   const [a, b] = endsOf(segment);
   const alongA = project(wall, a).along;
   const alongB = project(wall, b).along;
@@ -171,13 +187,13 @@ function findCut(wall: Segment, length: number, { drawn, segment }: SnappedOpeni
     const point = pointAt(wall, along);
     return existing.find((other) => distance(point, other) <= EPSILON) ?? point;
   };
-  return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high), opening: segment };
+  return { low, high, lowEnd: pointNear(low), highEnd: pointNear(high), opening };
 }
 
-/** A quick test on the rectangles around them, as most openings are nowhere near a wall. */
+/** What is farther neither holds an end of the opening nor touches the stretch that it replaces. */
 function isFarFrom(wall: Segment, { from, to }: OpeningLine): boolean {
-  // Across the wall an opening can be off by the tolerance, and along it by as much again.
-  const reach = 2 * OPENING_TOLERANCE;
+  // The opening can be off the wall by the tolerance, and moves along it by as much again at each end.
+  const reach = 4 * OPENING_TOLERANCE;
   return (
     Math.max(wall.ax, wall.bx) < Math.min(from[0], to[0]) - reach ||
     Math.min(wall.ax, wall.bx) > Math.max(from[0], to[0]) + reach ||
@@ -187,9 +203,9 @@ function isFarFrom(wall: Segment, { from, to }: OpeningLine): boolean {
 }
 
 /** Joins to the opening what the removed stretch touched: the rest of its wall and other walls. */
-function joints({ lowEnd, highEnd, opening }: Cut, walls: readonly Segment[]): Segment[] {
+function joints({ lowEnd, highEnd, opening: { segment: opening, beside } }: Cut): Segment[] {
   const removed = segment(lowEnd, highEnd);
-  const touched = walls.flatMap((wall): Point[] => {
+  const touched = beside.flatMap((wall): Point[] => {
     const shared = segmentIntersection(removed, wall);
     if (shared === null) return [];
     return shared.kind === "point" ? [shared.point] : [shared.from, shared.to];

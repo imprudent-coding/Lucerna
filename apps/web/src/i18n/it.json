@@ -886,6 +886,7 @@
     "not_applicable_changed_elsewhere": "Non è stato fatto: nel frattempo un'altra finestra ha modificato gli stessi elementi.",
     "not_applicable_zone_crosses_itself": "Non è stato fatto: il contorno di una zona non può incrociare o toccare sé stesso.",
     "not_applicable_opening_off_wall": "Non è stato fatto: una porta o una finestra resterebbe senza il suo muro.",
+    "not_applicable_too_much_light": "Non è stato fatto: con così tanti muri, luci e finestre, la luce di questa mappa richiederebbe troppo tempo. Usa meno luci o luci più piccole, oppure muri e zone più semplici.",
     "not_applicable_no_combat": "Non è stato fatto: il combattimento non è iniziato.",
     "not_applicable_combat_already_started": "Non è stato fatto: il combattimento è già iniziato.",
     "not_applicable_no_combatants": "Non è stato fatto: non c'è nessuno nell'iniziativa.",

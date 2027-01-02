@@ -26,29 +26,31 @@ export interface DaylightSource extends Light {
 /**
  * The sources that stand for the ambient light in the openings that let it through, where one side is
  * indoors and the other is not. They are at most about a square apart, so that light comes from the
- * whole width of an opening.
+ * whole width of an opening. One at a time, and null for a place without such sides, as each needs work.
  */
-export function daylightSources(
+export function* daylightSources(
   { openings }: Pick<Obstacles, "openings">,
   scene: {
     readonly ambientLight: AmbientLight;
     readonly zones: readonly Zone[];
     readonly grid: { readonly size: number };
   },
-): DaylightSource[] {
+): Generator<DaylightSource | null, void> {
   const { ambientLight, zones, grid } = scene;
-  if (ambientLight === "night" || zones.length === 0) return [];
+  if (ambientLight === "night" || zones.length === 0) return;
   const isIndoors = (point: Point) => zones.some(({ polygon }) => pointInPolygon(point, polygon));
-  return openings.flatMap(({ id, segment }) =>
-    placesOn(segment, grid.size).flatMap((position): DaylightSource[] => {
-      const [nx, ny] = acrossOf(segment);
-      const beside = BESIDE * grid.size;
-      const isIn = isIndoors([position[0] + nx * beside, position[1] + ny * beside]);
-      if (isIn === isIndoors([position[0] - nx * beside, position[1] - ny * beside])) return [];
+  const beside = BESIDE * grid.size;
+  for (const { id, segment } of openings) {
+    const [nx, ny] = acrossOf(segment);
+    for (const [x, y] of placesOn(segment, grid.size)) {
+      const isIn = isIndoors([x + nx * beside, y + ny * beside]);
+      const isOut = !isIndoors([x - nx * beside, y - ny * beside]);
       const inwards: Point = isIn ? [nx, ny] : [-nx, -ny];
-      return [{ id, position: [...position], ...DAYLIGHT[ambientLight], color: COLOR, inwards }];
-    }),
-  );
+      yield isIn === isOut
+        ? { id, position: [x, y], ...DAYLIGHT[ambientLight], color: COLOR, inwards }
+        : null;
+    }
+  }
 }
 
 function placesOn({ ax, ay, bx, by }: Segment, gridSize: number): Point[] {

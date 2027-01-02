@@ -64,6 +64,20 @@ use it without knowing about it.
 is dark. The engine does not intersect these polygons, because masks on the graphics card do it.
 Sight without a limit ends at the edges of the map.
 
+**The work is bounded.** A scene within the limits of the schema can still have 1,000 lights that reach 20,000 walls, and took over 40 seconds at
+each door, for all the tables of the server. All the bounds count work and not time, so that the same scene always gives the same answer.
+
+- `light-work.ts` adds up, for each source, the walls out of its reach, 80 times those within it, and the corners of zones that
+  daylight looks at. Past 20 million, about half a second, **the sources that remain give no light**, in the order of `Lighting.lights`.
+- `hasTooMuchLight` tells if a scene is past four fifths of that, as if every door were open by day. Then `applyCommand` refuses the edit
+  with `too_much_light` and the editor says so. So opening a door or changing the time of day never takes light away. A scene stored like that still opens,
+  and its changes are accepted if they add no element. Undoing one that removed some is refused.
+- At least 6 creatures look, and as many as 200,000 walls allow: 400 with 500 walls. The others see nothing.
+- An opening with more than 64 wall segments beside it cuts none of them, so it stays wall.
+- Looking for tokens stops after 10 million lights asked, and the others are not in sight (note 0030).
+
+A generated map of 160 × 120 squares with 5,000 walls, 200 lights and 393 openings is at 45% of the limit, and the map of the measurements at 1%.
+
 **Rules that the specification leaves open.**
 
 - A radius includes its edge. A radius of 0 reaches nothing.
@@ -89,6 +103,9 @@ the code.
 
 By day, with 30 windows on the outer walls, everything takes 14.3 ms, 19.9 in the slowest 5%. On the server, as in note 0030, a door then
 takes 30 ms, 38 in the slowest 5%, and a move 6 ms.
+
+With the limits above, a door opens in 1.1 s on the scene of 999 lights and 20,000 walls, and in 0.3 to 2.1 s on nine other scenes made to be slow,
+each at the limits of the schema in another way. The memory of the process stays within about 1 GB.
 
 Cutting the openings was the slowest part of (a). `cutOpenings` now discards distant walls early,
 which does not change its result.

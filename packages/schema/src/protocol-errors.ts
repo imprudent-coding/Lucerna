@@ -53,6 +53,8 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
           "zone_crosses_itself",
           /** An opening would be left without a wall under it. */
           "opening_off_wall",
+          /** The light of the scene would take too long to compute. */
+          "too_much_light",
           /** The command needs a turn, and combat has not started. */
           "no_combat",
           "combat_already_started",

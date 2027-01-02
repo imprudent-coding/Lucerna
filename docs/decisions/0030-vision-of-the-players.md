@@ -85,7 +85,7 @@ would save little, and there would be two messages to keep consistent. So the vi
 
 ## Consequences
 
-- **The time of the lights has no limit.** One costs 17 ms with 5,000 wall segments and 67 ms with 20,000, and a scene can have 1,000. A GM who
-  makes such a scene can block the server for everybody.
+- The time of light and sight is bounded, as note 0005 says. On a scene past the limit some lights are dark and some tokens are not in sight, and
+  the two screens can differ a little from the server, because the players' walls are not cut in the same pieces.
 - A monster smaller than the gaps between the places looked at, or seen through a slit, can be drawn late by a step.
 - `packages/table/test/vision-oracle.test.ts` finds tokens and cells again with rays, without the engine, on random maps.

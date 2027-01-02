@@ -1,7 +1,7 @@
 import {
-  daylightSources,
   EPSILON,
   lightFrom,
+  lightSources,
   pointSegmentDistance,
   prepareObstacles,
   type LitArea,
@@ -52,8 +52,7 @@ export class SceneLight {
     const obstacles =
       last && hasSameWalls(last.scene, scene) ? last.obstacles : prepareObstacles(scene);
     const lights = last ? keepLights(last, scene, obstacles) : new Map<string, Lit>();
-    const sources: Source[] = [...scene.lights, ...daylightSources(obstacles, scene)];
-    const wanted = new Map(sources.map((source) => [keyOf(source), source]));
+    const wanted = new Map(lightSources(obstacles, scene).map((source) => [keyOf(source), source]));
     for (const key of lights.keys()) if (!wanted.has(key)) lights.delete(key);
     for (const [key, source] of wanted) {
       if (lights.has(key)) continue;

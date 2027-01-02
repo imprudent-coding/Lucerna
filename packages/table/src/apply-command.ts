@@ -16,6 +16,7 @@ import {
 import { applyChanges } from "./apply-changes.ts";
 import type { CommandContext } from "./context.ts";
 import { HANDLERS, type Outcome } from "./handlers.ts";
+import { checkLight } from "./light-limit.ts";
 import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
 import { isSame } from "./same.ts";
@@ -120,6 +121,7 @@ function findDifferences(state: TableState, changes: Changes): Changes {
       ({ sceneId }) => sceneId,
     ),
   };
+  checkLight(state.scenes, lists.scenes);
   const deleted = withoutEmpty(changes.deleted ?? {});
   return {
     ...(campaign && { campaign }),

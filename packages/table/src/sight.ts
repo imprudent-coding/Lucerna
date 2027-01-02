@@ -1,6 +1,8 @@
 import {
+  distance,
   lightScene,
   lookFrom,
+  maxLooks,
   prepareObstacles,
   viewPoint,
   type CreatureView,
@@ -24,6 +26,14 @@ import { shownSize } from "./tokens.ts";
 const SAMPLES = { perSquare: 5, min: 5, max: 40 } as const;
 /** More than a corner, or than the edge of a token beyond a wall: about a fifth of a token of one square. */
 const SEEN_SAMPLES = 4;
+
+/**
+ * What looking for the tokens can cost, in lights asked about one place: under a second. Past it the others
+ * are not in sight. It is far above any real scene.
+ */
+const MAX_LOOKUPS = 10_000_000;
+/** Corners of zones that take as long as one light. */
+const CORNERS_PER_LIGHT = 8;
 
 interface Place {
   readonly scene: Scene;
@@ -65,17 +75,32 @@ export class Sight {
     if (views.length === 0) return ids;
     const covered = readMask(exploration?.covered);
     const daylight: Lighting = { ...lighting, ambientLight: "day", zones: [], lights: [] };
-    const isSeen = (point: Point) =>
-      // The light is the slow part, so first whether anything stands between.
-      viewPoint(views, daylight, point) !== null &&
-      !(covered && exploration && hasCellAt(covered, exploration, point)) &&
-      viewPoint(views, lighting, point) !== null;
+    const corners = lighting.zones.reduce((sum, { polygon }) => sum + polygon.length, 0);
+    let lookups = 0;
     const creatures = byId(state.creatures);
     for (const token of state.tokens) {
       const creature = creatures.get(token.creatureId);
       if (token.sceneId !== scene.id || token.hidden || !creature) continue;
-      if (isTokenSeen(token, shownSize(token, creature), scene.grid.size, isSeen))
-        ids.add(token.id);
+      const size = shownSize(token, creature);
+      const radius = (size * scene.grid.size) / 2;
+      const lights = lighting.lights.filter(
+        ({ light }) =>
+          distance(light.position, token.position) <=
+          (light.bright + light.dim) * scene.grid.size + radius + 1,
+      );
+      lookups += lighting.lights.length;
+      const around: Lighting = { ...lighting, lights };
+      const isSeen = (point: Point) => {
+        lookups += views.length;
+        if (lookups > MAX_LOOKUPS) return false;
+        // The light is the slow part, so first whether anything stands between.
+        if (viewPoint(views, daylight, point) === null) return false;
+        if (covered && exploration && hasCellAt(covered, exploration, point)) return false;
+        lookups += lights.length + corners / CORNERS_PER_LIGHT;
+        return viewPoint(views, around, point) !== null;
+      };
+      if (isTokenSeen(token, size, scene.grid.size, isSeen)) ids.add(token.id);
+      if (lookups > MAX_LOOKUPS) break;
     }
     return ids;
   }
@@ -121,6 +146,7 @@ export class Sight {
         ({ sceneId, creatureId, hidden }) => creatureId === id && sceneId === scene.id && !hidden,
       );
       if (!creature || !token || !contributesToPartyView(creature.markers)) continue;
+      if (looks.size >= maxLooks(obstacles)) break;
       const { position } = token;
       const { darkvision } = creature;
       const key = JSON.stringify([position, darkvision, scene.grid.size]);
