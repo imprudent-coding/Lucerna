@@ -24,6 +24,7 @@ export {
 export { EMPTY_HISTORY, record, redo, undo, type History, type Move } from "./history.ts";
 export type { CommandContext, StepHistory } from "./context.ts";
 export { moveBySquares } from "./move-by-squares.ts";
+export { Sight } from "./sight.ts";
 export { playersFileIds, playersView } from "./players.ts";
 export { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
 export { sortScenes } from "./scenes.ts";

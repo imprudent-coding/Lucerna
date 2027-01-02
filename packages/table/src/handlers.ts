@@ -10,10 +10,10 @@ import * as combat from "./combat.ts";
 import { findImage, type CommandContext } from "./context.ts";
 import * as creatures from "./creatures.ts";
 import { editScene } from "./edit-scene.ts";
+import * as fog from "./fog.ts";
 import * as hitPoints from "./hit-points.ts";
 import * as markers from "./markers.ts";
 import * as quickCards from "./quick-cards.ts";
-import { refuseBecause } from "./refusal.ts";
 import * as scenes from "./scenes.ts";
 import * as tips from "./tips.ts";
 import * as tokens from "./tokens.ts";
@@ -38,11 +38,6 @@ type Handler<Type extends CommandType> = (
 const editSession = (state: TableState, fields: Partial<Session>): Changes => ({
   session: { ...state.session, ...fields },
 });
-
-/** Of the phases to come. */
-const notSupported = (): never => {
-  throw refuseBecause("not_supported");
-};
 
 /** A command without an entry does not compile. */
 export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
@@ -123,8 +118,8 @@ export const HANDLERS: { readonly [Type in CommandType]: Handler<Type> } = {
   remove_tip: tips.removeTip,
   reorder_tips: tips.reorderTips,
 
-  set_vision_mode: notSupported,
-  paint_fog: notSupported,
-  clear_fog: notSupported,
-  clear_exploration: notSupported,
+  set_vision_mode: (state, { visionMode }) => editSession(state, { visionMode }),
+  paint_fog: fog.paintFog,
+  clear_fog: fog.clearFog,
+  clear_exploration: fog.clearExploration,
 };

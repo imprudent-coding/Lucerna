@@ -28,14 +28,12 @@ error. The command comes from `parseCommand`, and the role was checked with `can
 - **`changes`** has the form that `saveChanges` takes: whole entities, new or changed, and the ids of those
   deleted. It lists the consequences too, with the rules of note 0012, so the storage finds nothing to add.
   Anything that stays as it was is not listed.
+- **What the players learn** from the new state is in `changes` too, with any command (note 0030).
 - **Identity.** What is not in `changes` is the same object in the new state. A command that changes nothing
   returns the same state and empty `changes`: there is nothing to save or send.
 - **`applyChanges(state, changes)`** makes the new state. A client that receives changes uses it too.
 - Every changed entity is checked against its schema. If a limit is exceeded, the error is `invalid_message`
   with the errors of note 0002, whose paths are inside the entity.
-
-Commands not supported yet are refused with `not_applicable` and `reason: "not_supported"`:
-`set_vision_mode`, `paint_fog`, `clear_fog` and `clear_exploration`.
 
 ### Ids and images come from the context
 
@@ -51,7 +49,7 @@ Commands not supported yet are refused with `not_applicable` and `reason: "not_s
 The context has `history`: the revision of the campaign, and `readLast`, which gives the last steps. The result has in
 `history` the step to add or the id of the one undone, which the caller saves **together with the changes**. What a step
 keeps is found by comparing the entities before and after, so a command does not describe its own undo. It is in
-`undo-steps.ts`. The fog is not kept yet: that comes with its commands.
+`undo-steps.ts`.
 
 ### Rules of combat
 
@@ -85,8 +83,8 @@ Those of the 2014 edition. Where they leave room:
 - **Grid.** Correcting it changes only the grid. All the rest is in pixels of the image.
 - **Another image.** With the same proportions, all that is on the map is scaled, tokens, effects and framing
   included, using `rescaleScene` and `scaleBetween`. With other proportions it is another drawing: it is
-  refused if the scene has walls, openings, lights, zones or effects. A provisional grid (note 0020) stays one. What was explored is forgotten when the size
-  changes, because its cells are whole pixels.
+  refused if the scene has walls, openings, lights, zones or effects. A provisional grid (note 0020) stays one. What was explored and the
+  GM's fog are converted or cut as note 0030 says.
 - **Framing** is in the session, in pixels, cut to the image. Showing another scene removes it. The command
   names the scene, so that a late one does not frame another map.
 - **Order of the scenes** is a number in the scene, since references go from child to parent (note 0004).
@@ -100,12 +98,11 @@ Those of the 2014 edition. Where they leave room:
 
 ### The players' screen
 
-`playersView(state)` is what to send. Until phase 4 it calls `toPlayersView` as if the vision mode were
-`everything` and nothing were explored, whatever is stored.
+`playersView(state)` is what to send. It computes what the characters see (note 0030).
 
 `playersFileIds(view)` lists the files that the screen can load: the map shown, the active images of the
 creatures in the view, the videos of visible effects, or only the illustration while the curtain is lowered.
-It reads the view and not the state, so it cannot allow more than what was sent. In phase 4, while the
+It reads the view and not the state, so it cannot allow more than what was sent. While the
 screen is frozen, it must be given the last view of the table.
 
 ## For the synchronization

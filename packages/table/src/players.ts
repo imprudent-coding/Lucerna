@@ -1,17 +1,16 @@
-import {
-  toPlayersView,
-  type GameState,
-  type PlayersView,
-  type PlayersWalls,
-} from "@lucerna/schema";
+import { toPlayersView, type GameState, type PlayersView } from "@lucerna/schema";
+import { meetMonsters, observe } from "./observe.ts";
+import { Sight } from "./sight.ts";
 
 /**
- * The view for the players' screen. Until phase 4 it shows the whole map without fog, whatever
- * vision mode is stored, because the GM cannot change it yet.
+ * The view for the players' screen. `sight` only makes it faster. What the players learn from the state is
+ * in the view even if no command has saved it yet, as with a campaign of an older version.
  */
-export function playersView(state: GameState, walls?: PlayersWalls): PlayersView {
-  const session = { ...state.session, visionMode: "everything" as const };
-  return toPlayersView({ ...state, session, exploration: undefined }, walls);
+export function playersView(state: GameState, sight = new Sight()): PlayersView {
+  const look = state.session.visionMode === "everything" ? meetMonsters : observe;
+  const { state: observed, tokenIds } = look(state, sight);
+  const walls = observed.scene && sight.wallsOf(observed.scene);
+  return toPlayersView(observed, walls, { tokenIds });
 }
 
 /**

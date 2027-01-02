@@ -1,16 +1,21 @@
 import {
+  decodeMask,
+  encodeMask,
   parseEntity,
   stepSummarySchema,
   undoStepSchema,
   type Changes,
   type Command,
   type Creature,
+  type Exploration,
   type StepSummary,
   type TableState,
   type UndoStep,
 } from "@lucerna/schema";
+import { addMask, sameCells } from "./cells.ts";
 import { withoutCombatants } from "./combat.ts";
 import type { CommandContext, StepHistory } from "./context.ts";
+import { withFog } from "./fog.ts";
 import type { CommandOf, Notices } from "./handlers.ts";
 import { Refusal, refuseBecause } from "./refusal.ts";
 import { isSame } from "./same.ts";
@@ -48,7 +53,8 @@ export function makeStep(
     return before ? (creatureBefore(before, after) ?? []) : [];
   });
   const combat = changes.session && combatBefore(state.session, changes.session);
-  if (creatures.length === 0 && !combat) return undefined;
+  const fog = fogBefore(state, command, changes);
+  if (creatures.length === 0 && !combat && !fog) return undefined;
 
   const step: UndoStep = {
     id: historyOf(context).revision + 1,
@@ -56,7 +62,11 @@ export function makeStep(
     creatureIds: listCreatures(command, changes),
     ...(concentrationChecks.length > 0 && { concentrationChecks }),
     expired,
-    before: { ...(creatures.length > 0 && { creatures }), ...(combat && { combat }) },
+    before: {
+      ...(creatures.length > 0 && { creatures }),
+      ...(combat && { combat }),
+      ...(fog && { fog }),
+    },
   };
   const result = parseEntity(undoStepSchema, step);
   if (result.ok) return step;
@@ -88,6 +98,26 @@ function combatBefore(
   return { initiative, ...(turn && { turn }) };
 }
 
+/** Of the masks, those that the command itself changed: any command can make the party explore. */
+function fogBefore(
+  state: TableState,
+  command: Command,
+  { explorations = [] }: Changes,
+): Before["fog"] {
+  if (!("sceneId" in command)) return undefined;
+  const after = explorations.find(({ sceneId }) => sceneId === command.sceneId);
+  if (!after) return undefined;
+  const { sceneId, cellSize, columns, rows, seen, covered, revealed } = after;
+  const before = state.explorations.find((exploration) => exploration.sceneId === sceneId);
+  const changed = {
+    ...(covered !== before?.covered && { covered: before?.covered ?? null }),
+    ...(revealed !== before?.revealed && { revealed: before?.revealed ?? null }),
+    ...(command.type === "clear_exploration" && before && seen !== before.seen && { seen: before.seen }), // prettier-ignore
+  };
+  if (Object.keys(changed).length === 0) return undefined;
+  return { sceneId, cellSize, columns, rows, ...changed };
+}
+
 /** Whom the command was about: with a new turn, who has it. */
 function listCreatures(command: Command, { session }: Changes): string[] {
   switch (command.type) {
@@ -114,7 +144,7 @@ export function undo(
 ): Changes {
   const [step, previous] = historyOf(context).readLast(2);
   if (step?.id !== stepId) throw refuseBecause("changed_elsewhere");
-  const { creatures = [], combat } = step.before;
+  const { creatures = [], combat, fog } = step.before;
   const byId = new Map(state.creatures.map((creature) => [creature.id, creature]));
   return {
     creatures: creatures.flatMap(({ creatureId, ...before }) => {
@@ -122,6 +152,7 @@ export function undo(
       return creature ? restore(creature, before) : [];
     }),
     ...(combat && { session: restoreCombat(state, combat, byId) }),
+    ...(fog && { explorations: restoreFog(state, fog) }),
     lastStep: previous ? summarizeStep(previous) : null,
   };
 }
@@ -141,6 +172,21 @@ function restore(
       return { ...card, uses: { ...card.uses, remaining: Math.min(old.remaining, card.uses.max) } };
     }),
   };
+}
+
+/** Nothing if the cells are other ones now, as after another image. */
+function restoreFog(state: TableState, before: NonNullable<Before["fog"]>): Exploration[] {
+  const exploration = state.explorations.find(({ sceneId }) => sceneId === before.sceneId);
+  if (!exploration || !sameCells(exploration, before)) return [];
+  const { covered = exploration.covered, revealed = exploration.revealed } = before;
+  const restored = withFog(exploration, {
+    covered: covered ?? undefined,
+    revealed: revealed ?? undefined,
+  });
+  if (before.seen === undefined) return [restored];
+  const seen = decodeMask(exploration.seen);
+  addMask(seen, decodeMask(before.seen));
+  return [{ ...restored, seen: encodeMask(seen) }];
 }
 
 function restoreCombat(

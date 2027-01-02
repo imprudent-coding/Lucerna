@@ -26,7 +26,13 @@ import {
   type Tip,
   type UndoStep,
 } from "@lucerna/schema";
-import { applyCommand, playersFileIds, playersView, type HistoryChange } from "@lucerna/table";
+import {
+  applyCommand,
+  playersFileIds,
+  playersView,
+  Sight,
+  type HistoryChange,
+} from "@lucerna/table";
 import { defaultDistanceUnit } from "../i18n/format.ts";
 import type {
   Backend,
@@ -105,6 +111,14 @@ export function createMemoryBackend(
   const openTables = new Set<MemoryTable<unknown>>();
   const sessionListeners = new Set<Parameters<Backend["onSessionEnd"]>[0]>();
   const newId = () => crypto.randomUUID();
+  /** Of each campaign: what was computed, and what the players see while their screen is frozen. */
+  const sights = new Map<string, Sight>();
+  const kept = new Map<string, PlayersView>();
+  const sightOf = (campaignId: string) => {
+    const sight = sights.get(campaignId) ?? new Sight();
+    sights.set(campaignId, sight);
+    return sight;
+  };
 
   const refresh = () => {
     for (const table of openTables) table.refresh();
@@ -376,9 +390,12 @@ export function createMemoryBackend(
       const { revision, steps } = historyOf(campaignId);
       const readLast = (count: number) => steps.slice(-count).reverse();
       const history = { revision, readLast };
-      const result = applyCommand(state, parsed.command, { newId, findImage, history });
+      const sight = sightOf(campaignId);
+      const result = applyCommand(state, parsed.command, { newId, findImage, history, sight });
       if (!result.ok) return fail(result.error);
       if (result.state !== state) {
+        if (!isFrozen(result.state)) kept.delete(campaignId);
+        else if (!isFrozen(state)) kept.set(campaignId, playersView(state, sight));
         changeHistory(campaignId, result.history);
         replaceTable(result.state);
       }
@@ -394,14 +411,21 @@ export function createMemoryBackend(
 
   const openPlayersTable = (key: string): PlayersTable => {
     let allowed = new Set<string>();
-    const table = connect<PlayersView>(
+    const table: MemoryTable<PlayersView> = connect<PlayersView>(
       () => {
         const state = findTable(data.playersKeys.get(key) ?? "");
         if (!state) {
           allowed = new Set();
           return fail({ code: "link_not_valid", params: {} });
         }
-        const view = playersView(state);
+        const { id } = state.campaign;
+        let view = playersView(state, sightOf(id));
+        const last = kept.get(id);
+        if (view.stage === "frozen" && last && !table.getSnapshot().content) {
+          // As the server does for a screen that opens now. Later, so that the page has shown the first one.
+          view = last;
+          setTimeout(() => table.refresh());
+        }
         // A frozen screen keeps its last image.
         if (view.stage !== "frozen") allowed = playersFileIds(view);
         return succeed(view);
@@ -525,6 +549,10 @@ const shareTips = (tables: readonly TableState[]): TableState[] =>
     const isSame = JSON.stringify(otherGeneralTips) === JSON.stringify(table.otherGeneralTips);
     return isSame ? table : { ...table, otherGeneralTips };
   });
+
+/** As on the server. */
+const isFrozen = ({ session }: TableState) =>
+  session.visionMode === "frozen" && !session.curtain.lowered;
 
 const publicUser = (user: MemoryUser): PublicUser =>
   toPublicUser({ ...user, passwordHash: "none" });

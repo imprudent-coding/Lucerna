@@ -11,15 +11,15 @@ function tableOf(state: ReturnType<typeof tableState>): Extract<PlayersView, { s
   return view;
 }
 
-test.each(["party", "frozen", "active_only"] as const)(
-  "until phase 4 the whole map is shown, even if the stored mode is %s",
+test.each(["everything", "party", "active_only", "active_highlighted"] as const)(
+  "the view has the stored mode, here %s, and only what is not hidden",
   (visionMode) => {
     const state = tableState();
     state.session.visionMode = visionMode;
     const view = tableOf(state);
-    expect(view.visionMode).toBe("everything");
+    expect(view.visionMode).toBe(visionMode);
     expect(view.scene).toMatchObject({
-      exploration: undefined,
+      exploration: visionMode === "everything" ? undefined : { cellSize: 80, explored: "/8A=" },
       framing: { x: 100, y: 50, width: 200, height: 100 },
     });
     expect(view.scene?.tokens.map(({ id }) => id)).toEqual(["t-hero", "t-guard"]);

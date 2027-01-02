@@ -3,8 +3,8 @@
 ## Context
 
 Phase 4 is built by several people at once. This note fixes what they share: commands, stored fields, the view of
-the players, and what the players' screen can say. The commands are declared here and answer `not_supported` until their own
-task runs them. Notes 0004, 0006, 0012, 0013 and 0018 stay valid except where this one says otherwise.
+the players, and what the players' screen can say. The commands are declared here, and their own
+tasks run them. Notes 0004, 0006, 0012, 0013 and 0018 stay valid except where this one says otherwise.
 
 ## Decision
 
@@ -127,13 +127,13 @@ call the engine. Without it, only the tokens of the characters that look are sen
   of the players, and while one is out of sight only its name is sent, without image, markers or `wounded`.
 - An effect attached to a creature out of sight is not sent, because it would tell where the creature is.
 
-The task that computes the vision must also:
+What computes the vision (note 0030) must also:
 
 - add to `knownCreatureIds` the monsters in sight, in the same change as the command, and not while the curtain is lowered or the
   screen is frozen. A new one can change whose turn the players see, and so who looks: repeat until nothing is added;
 - remove a monster from it when the GM hides it. Changing scene already empties it;
 - leave out of `vision` the tokens in covered cells;
-- replace `playersView` of `packages/table`, which still shows everything, and keep the last view while the screen is frozen.
+- keep the last view while the screen is frozen.
 
 ### Loading the next map
 
@@ -156,8 +156,7 @@ every screen. The measuring tool needs no message.
   `version-6.json` was written by the program before this change, and a test reads it.
 - Changing scene under the curtain now changes what is sent: the id of the next file, which is random.
 - A monster that goes out of sight loses its picture in the turn order.
-- Replacing the image of a scene with one of another size still deletes the exploration (note 0013), now with the GM's fog. The task on the fog
-  must scale the covered cells or tell the GM, or what was covered would appear.
+- Replacing the image of a scene keeps what was covered (note 0030).
 - Walls, lights and effects that follow nobody are still sent for the whole scene, like the image. The browser needs the first two to
   draw what is seen.
 - A critical hit on a creature that is down counts as two failures in the rules. The command does not know it: the GM sets the second one.

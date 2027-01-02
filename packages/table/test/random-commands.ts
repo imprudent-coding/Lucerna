@@ -180,7 +180,9 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     },
     set_door_state: () => ({ sceneId, openingId, state: pick(["open", "closed", "ajar"], "") }),
     set_ambient_light: () => ({ sceneId, ambientLight: pick(["day", "night"], "") }),
-    set_vision_mode: () => ({ visionMode: pick(["party", "frozen"], "") }),
+    set_vision_mode: () => ({
+      visionMode: pick(["everything", "party", "active_only", "active_highlighted", "frozen"], ""),
+    }),
     set_curtain: () => ({ curtain: { lowered: chance(0.3), imageId: image() } }),
     set_players_screen_language: () => ({ language: pick(["en", "it"], "") }),
     apply_damage: () => ({ creatureIds, amount: integer(0, 9) }),
@@ -244,8 +246,10 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
     prepare_scene: () => ({ sceneId: chance(0.3) ? null : sceneId }),
     paint_fog: () => ({
       sceneId,
-      action: "cover",
-      shape: { type: "brush", points: [[1, 1]], radius: 9 },
+      action: pick(["cover", "reveal", "erase"], ""),
+      shape: chance(0.5)
+        ? { type: "brush", points: Array.from({ length: integer(1, 4) }, point), radius: number(1, 90) } // prettier-ignore
+        : { type: "rectangle", area: { x: number(-50, 500), y: number(-50, 400), width: number(0, 300), height: 90 } }, // prettier-ignore
     }),
     clear_fog: () => ({ sceneId }),
     clear_exploration: () => ({ sceneId }),
