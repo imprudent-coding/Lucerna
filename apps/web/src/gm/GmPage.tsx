@@ -45,6 +45,11 @@ import { SelectionBox } from "./SelectionBox.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
 import { useSelection } from "./use-selection.ts";
+import { FogOnMap } from "./vision/FogOnMap.tsx";
+import { PlayersPreview } from "./vision/PlayersPreview.tsx";
+import { useVision } from "./vision/use-vision.ts";
+import { VisionBar } from "./vision/VisionBar.tsx";
+import { VisionNotes } from "./vision/VisionNotes.tsx";
 import { useTokenRemoval } from "./use-token-removal.ts";
 import { positionsOf, useTokenMoves } from "./use-token-moves.ts";
 
@@ -206,6 +211,12 @@ function GmScreen({
   });
   const ActiveTool = mode?.kind === "mode" ? mode.Active : undefined;
   const isMovable = mode?.kind === "mode" && mode.movesTokens === true;
+  const isPlayPaused = mode?.kind === "mode" && mode.pausesPlay === true;
+  const vision = useVision({
+    ...{ table, state, scene, tokens, isPlayPaused },
+    isMapFree: modeId === "select" && !creatures.placing,
+  });
+  const { unseenIds } = vision;
   const model = useMemo(
     () =>
       drawnScene
@@ -214,11 +225,11 @@ function GmScreen({
             hasFocus: hasMapFocus,
             isMovable,
             hasGrid: !isGridHidden && !hasProvisionalGrid(drawnScene),
+            unseenIds,
           })
         : null,
-    [drawnScene, tokens, table, selectedIds, hasMapFocus, isMovable, isGridHidden],
+    [drawnScene, tokens, table, selectedIds, hasMapFocus, isMovable, isGridHidden, unseenIds],
   );
-  const isPlayPaused = mode?.kind === "mode" && mode.pausesPlay === true;
   const mapHelp = mode?.kind === "mode" ? mode.mapHelp : undefined;
   const isOnMap = mode?.kind === "mode" && mode.takesFocus === true;
   useEffect(() => {
@@ -289,6 +300,7 @@ function GmScreen({
       removeTokens,
       creatures,
       moveSelected,
+      vision,
     }),
     [
       state,
@@ -315,6 +327,7 @@ function GmScreen({
       removeTokens,
       creatures,
       moveSelected,
+      vision,
     ],
   );
 
@@ -391,6 +404,7 @@ function GmScreen({
           <PageTitle>{state.campaign.name}</PageTitle>
           {scene && model && <AmbientLightMenu scene={scene} />}
           <PlayersBar />
+          <VisionBar />
           <p className="gm-connection" role="status" data-connection={connection}>
             {t(`gm.connection.${connection}`)}
           </p>
@@ -406,6 +420,7 @@ function GmScreen({
             onClick={togglePanel}
           />
         </header>
+        <VisionNotes />
         <Toolbar />
         <main className="gm-map" data-shown={scene && scene.id === state.scene?.id}>
           {model ? (
@@ -465,6 +480,7 @@ function GmScreen({
                 )}
               </LayerContext>
               <FramedArea />
+              <FogOnMap />
               {isMovable && !creatures.placing && (
                 <>
                   <SelectionBox />
@@ -483,6 +499,11 @@ function GmScreen({
                 </>
               )}
             </EmptyState>
+          )}
+          {vision.isWatching && (
+            <LayerContext value="tool">
+              <PlayersPreview connection={connection} />
+            </LayerContext>
           )}
         </main>
         {hasToolPanel && (

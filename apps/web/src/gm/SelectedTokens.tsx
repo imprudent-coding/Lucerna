@@ -5,7 +5,7 @@ import { useGm } from "./gm-context.ts";
 /** Says which token is selected and where it is, or how many are, also to screen readers. */
 export function SelectedTokens() {
   const { t } = useTranslation();
-  const { scene, selected } = useGm();
+  const { scene, selected, vision } = useGm();
   const [token] = selected;
   const hidden = selected.filter(({ isHidden }) => isHidden).length;
   const describe = () => {
@@ -30,6 +30,10 @@ export function SelectedTokens() {
             ? t("gm.tokens.hiddenCount", { count: hidden })
             : t("gm.tokens.isHidden")}
         </span>
+      )}
+      {/* A hidden one is never seen. */}
+      {token && selected.length === 1 && !token.isHidden && vision.unseenIds.has(token.id) && (
+        <span>{t("gm.vision.unseen")}</span>
       )}
     </p>
   );

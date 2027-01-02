@@ -6,6 +6,7 @@ import type { SceneToken } from "../map/map-model.ts";
 import type { MapView, TokenMove } from "../rendering/map-view.ts";
 import type { Creatures } from "./creatures/use-creatures.ts";
 import type { Editing } from "./editor/use-scene-edits.ts";
+import type { Vision } from "./vision/use-vision.ts";
 
 /** What the tools and the panels can use. */
 export interface Gm {
@@ -61,6 +62,8 @@ export interface Gm {
   /** Their creatures stay. A notification offers to put them back. */
   readonly removeTokens: (tokens: readonly SceneToken[]) => Promise<void>;
   readonly creatures: Creatures;
+  /** What the players see now. */
+  readonly vision: Vision;
   /** The selected tokens, by one square. */
   readonly moveSelected: (squares: Point) => void;
 }

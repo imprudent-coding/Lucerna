@@ -549,3 +549,23 @@ test("2000 updates leave nothing behind", async () => {
   expect(graphics.textures.size).toBe(0);
   expect(document.querySelectorAll("canvas")).toHaveLength(0);
 }, 30_000);
+
+test("the fog of the GM is under the shapes of the tools, only while there is some", async () => {
+  const { view } = await open(true);
+  view.update(map("a"));
+  await answer("a");
+  view.draw("tool", [{ id: "1", kind: "rect", rect: { x: 0, y: 0, width: 9, height: 9 } }]);
+  pass(50);
+  const below = () => world().children[2]?.children ?? [];
+  const [shapes] = below();
+  const cells = { cellSize: 250, columns: 8, rows: 4, explored: new Uint8Array(4) };
+  view.markFog({ cells, isStrong: true });
+  view.markFog({ cells, isStrong: false });
+  expect(below()).toHaveLength(2);
+  expect(below()[1]).toBe(shapes);
+  view.markFog(null);
+  expect(below()).toEqual([shapes]);
+  view.markFog({ cells, isStrong: true });
+  view.dispose();
+  view.markFog(null);
+});

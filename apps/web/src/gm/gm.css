@@ -9,7 +9,9 @@
 .gm {
   display: grid;
   flex: 1;
-  grid-template: "bar bar bar" auto "tools map panel" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
+  grid-template:
+    "bar bar bar" auto "notes notes notes" auto "tools map panel" minmax(0, 1fr)
+    / auto minmax(0, 1fr) auto;
   min-height: 0;
 }
 

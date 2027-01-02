@@ -62,7 +62,15 @@ export function toGmMapModel(
     hasFocus,
     isMovable,
     hasGrid,
-  }: { selectedIds: readonly string[]; hasFocus: boolean; isMovable: boolean; hasGrid: boolean },
+    unseenIds,
+  }: {
+    selectedIds: readonly string[];
+    hasFocus: boolean;
+    isMovable: boolean;
+    hasGrid: boolean;
+    /** Those that the players do not see now. */
+    unseenIds: ReadonlySet<string>;
+  },
 ): SceneModel | null {
   const model = toModel(
     scene,
@@ -81,6 +89,7 @@ export function toGmMapModel(
       isSelected: selectedIds.includes(id),
       isFocused: selectedIds.includes(id) && hasFocus,
       isHidden,
+      isUnseen: unseenIds.has(id),
     })),
     hasGrid,
   );

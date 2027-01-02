@@ -12,6 +12,7 @@ const SELECTION = "#ffffff";
 const FOCUS = "#ffc14d";
 /** The turn of its creature, to be found at once on a TV. */
 const ACTIVE = "#ffc14d";
+const UNSEEN = "#f4ecdf";
 const HIDDEN_ALPHA = 0.5;
 const FADE_MS = 300;
 
@@ -46,6 +47,7 @@ export class PixiToken {
     .stroke({ width: 18, color: INK })
     .circle(0, 0, RADIUS + 9)
     .stroke({ width: 12, color: ACTIVE });
+  readonly #unseen = crossedEye();
   #token: MapToken | null = null;
   #initialsTexture: Texture | null = null;
   /** The last one is the current one. The one before it, if any, is being replaced. */
@@ -56,7 +58,14 @@ export class PixiToken {
   constructor(context: TokenContext) {
     this.#context = context;
     this.#body.addChild(this.#initials, this.#covers, this.#ring);
-    this.container.addChild(this.#body, this.#active, this.#hidden, this.#selection, this.#focus);
+    this.container.addChild(
+      this.#body,
+      this.#active,
+      this.#hidden,
+      this.#selection,
+      this.#focus,
+      this.#unseen,
+    );
   }
 
   update(token: MapToken, gridSize: number): void {
@@ -67,6 +76,9 @@ export class PixiToken {
     this.#body.alpha = token.isHidden ? HIDDEN_ALPHA : 1;
     this.#ring.tint = token.color;
     this.#hidden.visible = token.isHidden;
+    this.#unseen.visible = token.isUnseen ?? false;
+    // As large as on a token of one square.
+    this.#unseen.scale.set(Math.min(1, 1 / token.size));
     this.#active.visible = token.isActive ?? false;
     this.#selection.visible = token.isSelected;
     this.#focus.visible = token.isFocused;
@@ -166,6 +178,27 @@ function outline(radius: number, color: string): Graphics {
     .stroke({ width: 8, color: INK })
     .circle(0, 0, radius)
     .stroke({ width: 5, color });
+}
+
+/** On the upper right border of a token. */
+function crossedEye(): Graphics {
+  const size = 17;
+  const eye = new Graphics()
+    .circle(0, 0, size)
+    .fill({ color: INK })
+    .circle(0, 0, size)
+    .stroke({ width: 2.5, color: UNSEEN })
+    .moveTo(-11, 0)
+    .quadraticCurveTo(0, -12, 11, 0)
+    .quadraticCurveTo(0, 12, -11, 0)
+    .stroke({ width: 2.5, color: UNSEEN })
+    .circle(0, 0, 3)
+    .fill({ color: UNSEEN })
+    .moveTo(-9, 10)
+    .lineTo(9, -10)
+    .stroke({ width: 3.5, color: UNSEEN });
+  eye.position.set(RADIUS * Math.SQRT1_2, -RADIUS * Math.SQRT1_2);
+  return eye;
 }
 
 function dashedCircle(radius: number, dashes: number): Graphics {

@@ -72,7 +72,8 @@ function Closed({ error }: { error: BackendError }) {
   );
 }
 
-function Shown({
+/** What the screen shows of a view. The GM can look at it too. */
+export function Shown({
   view,
   connection,
   findImage,

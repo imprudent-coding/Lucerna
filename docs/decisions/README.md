@@ -53,3 +53,5 @@ One note for each relevant choice: context, decision, consequences.
   frozen screen and the fog on another image.
 - [0031: Light and fog on the players' screen](0031-light-and-fog-on-the-players-screen.md): how no frame shows what is not allowed, the
   looks of what is seen and explored, and when the sight follows a token.
+- [0033: Vision and fog for the GM](0033-vision-and-fog-for-the-gm.md): how the GM sees the players' screen, the frozen
+  picture, the warnings, and how the fog is painted before the answer.
