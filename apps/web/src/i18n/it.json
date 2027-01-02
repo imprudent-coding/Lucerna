@@ -506,6 +506,15 @@
       "language": "Lingua",
       "languageLabel": "Lingua dello schermo dei giocatori"
     },
+    "ambientLight": {
+      "label": "Luce all'aperto",
+      "day": "Giorno",
+      "twilight": "Crepuscolo",
+      "night": "Notte",
+      "choose": "Luce all'aperto: {{name}}",
+      "now": "Luce all'aperto: {{name}}.",
+      "next": "Giorno, crepuscolo o notte"
+    },
     "editor": {
       "title": "Modifica la mappa",
       "mode": "Modifica della mappa: {{tool}}",
@@ -519,7 +528,7 @@
       "snapOn": "Aggancio attivo.",
       "snapOff": "Aggancio disattivato.",
       "snapHelp": "Tieni premuto Alt per cambiarlo un momento. Due dita, il tasto centrale o la barra spaziatrice spostano la mappa.",
-      "mapHelp": "I tasti freccia spostano un cursore di una casella, e di meno con Maiusc. Invio fa quello che fa un clic. Con lo strumento di selezione, Tab passa tra i muri, le porte e le finestre.",
+      "mapHelp": "I tasti freccia spostano un cursore di una casella, e di meno con Maiusc. Invio fa quello che fa un clic. Con lo strumento di selezione, Tab passa tra tutto quello che è disegnato.",
       "tooLarge": "Questa modifica è troppo grande per essere fatta in una volta sola, quindi non è stata fatta. Seleziona meno elementi e ripeti.",
       "squares_one": "{{count, number(maximumFractionDigits: 1)}} casella",
       "squares_many": "{{count, number(maximumFractionDigits: 1)}} caselle",
@@ -555,7 +564,7 @@
       },
       "select": {
         "name": "Seleziona",
-        "help": "Trascina un angolo per spostare tutti i muri che vi si uniscono, oppure trascina un muro. Una porta o una finestra scorre lungo il suo muro, e quando è selezionata le sue estremità la allargano o la stringono. Trascina da un punto vuoto per selezionare quello che c'è in un rettangolo. Maiusc aggiunge alla selezione, e un doppio clic divide un muro.",
+        "help": "Trascina un angolo per spostare tutti i muri che vi si uniscono, oppure trascina un muro, una porta, una luce o il lato di una zona. Un clic dentro una zona la seleziona. Trascina da un punto vuoto per selezionare quello che c'è in un rettangolo. Maiusc aggiunge alla selezione, e un doppio clic divide un muro o aggiunge un angolo a una zona.",
         "selected_one": "{{count, number}} muro selezionato",
         "selected_many": "{{count, number}} muri selezionati",
         "selected_other": "{{count, number}} muri selezionati",
@@ -566,9 +575,9 @@
         "stretch": "I muri uniti seguono",
         "all": "Seleziona tutto",
         "enter": "Seleziona, prendi o lascia",
-        "nextWall": "Muro, porta o finestra successiva, o precedente con Maiusc",
-        "nextCorner": "Angolo successivo, o estremità di una porta",
-        "previousCorner": "Angolo o estremità precedente",
+        "nextWall": "Muro, porta, luce o zona successiva, o precedente con Maiusc",
+        "nextCorner": "Angolo, estremità o cerchio successivo",
+        "previousCorner": "Angolo, estremità o cerchio precedente",
         "moved": "Spostato a {{place}}.",
         "divided": "Muro diviso.",
         "joined": "Muri uniti.",
@@ -592,9 +601,16 @@
         "endTaken": "Estremità presa. Le frecce la spostano lungo il muro, Invio la lascia.",
         "taken": "Selezione presa. Le frecce la spostano, Invio la lascia.",
         "deletedElements": "Eliminato.",
-        "nextType": "Porta, porta segreta o finestra",
+        "nextType": "Tipo di porta, o di luce, successivo",
         "toggleDoors": "Apri o chiudi le porte",
-        "endOf": "Estremità {{number, number}} di {{total, number}}: {{place}}"
+        "endOf": "Estremità {{number, number}} di {{total, number}}: {{place}}",
+        "selectedLights_one": "{{count, number}} luce selezionata",
+        "selectedLights_many": "{{count, number}} luci selezionate",
+        "selectedLights_other": "{{count, number}} luci selezionate",
+        "selectedZones_one": "{{count, number}} zona al chiuso selezionata",
+        "selectedZones_many": "{{count, number}} zone al chiuso selezionate",
+        "selectedZones_other": "{{count, number}} zone al chiuso selezionate",
+        "nothing": "Niente di selezionato"
       },
       "shortcuts": {
         "redo": "Ctrl+Maiusc+Z"
@@ -614,7 +630,80 @@
         "taken": "Qui c'è già una porta o una finestra.",
         "too_narrow": "Qui non ci sta."
       },
-      "legend": "Che cosa significano i segni"
+      "legend": "Che cosa significano i segni",
+      "lights": {
+        "name": "Luci",
+        "help": "Fai clic per mettere una luce. Trascina una luce per spostarla, o uno dei suoi cerchi per cambiare fin dove arriva. Maiusc o un rettangolo ne seleziona più di una.",
+        "enter": "Metti una luce, o prendine e lasciane una",
+        "presets": "Tipo di luce",
+        "preset": {
+          "candle": "Candela",
+          "torch": "Torcia",
+          "lantern": "Lanterna",
+          "magic": "Luce magica"
+        },
+        "bright": "Luce piena (caselle)",
+        "dim": "Penombra oltre quella (caselle)",
+        "levels": "In luce piena tutti vedono normalmente, mentre in penombra è più difficile notare cose e persone.",
+        "badRadius": "Scrivi un numero da 0 a {{max, number}}.",
+        "color": "Colore",
+        "colors": {
+          "flame": "Fiamma",
+          "warm": "Caldo",
+          "white": "Bianco",
+          "cold": "Freddo",
+          "green": "Verde",
+          "violet": "Viola"
+        },
+        "anyColor": "Altro colore",
+        "byDay": "È giorno: una luce si vede solo nelle zone al chiuso, oppure al crepuscolo e di notte.",
+        "hidden": "La luce è nascosta su questo schermo. I la mostra di nuovo.",
+        "placed": "Luce messa.",
+        "duplicate": "Duplica le luci",
+        "duplicated": "Duplicato.",
+        "circleTaken": "Cerchio preso. Le frecce lo allargano o lo stringono, Invio lo lascia.",
+        "on": {
+          "center": "Centro della luce",
+          "bright": "Bordo della luce piena",
+          "dim": "Bordo della penombra"
+        },
+        "described": "Luce, {{bright}} di luce piena e altre {{dim, number}} di penombra. A {{place}}",
+        "legend": "Luce",
+        "legendBright": "Bordo della luce piena",
+        "legendDim": "Bordo della penombra"
+      },
+      "zones": {
+        "name": "Al chiuso",
+        "label": "Al chiuso: niente luce del giorno",
+        "what": "Una zona sotto un tetto è buia, anche di giorno. La rischiarano solo le luci: per la luce del giorno di una finestra, metti lì una luce.",
+        "ways": "Come crearla",
+        "way": {
+          "draw": "Disegnala",
+          "room": "Riempi una stanza"
+        },
+        "nextWay": "Disegna una zona, o riempi una stanza",
+        "help": "Trascina per un rettangolo, o fai clic per ogni angolo di un'altra forma.",
+        "helpOpen": "Fai clic sul primo angolo, o premi Invio, per finire. I lati non possono incrociarsi.",
+        "helpRoom": "Fai clic dentro una stanza chiusa da muri. Porte e finestre non contano.",
+        "enter": "Metti un angolo, o finisci la zona",
+        "escape": "Finisci la zona, o annullala",
+        "finish": "Finisci la zona",
+        "done": "Zona salvata.",
+        "roomHere": "Invio fa di questa stanza una zona.",
+        "crosses": "Il contorno di una zona non può incrociarsi né toccarsi.",
+        "flat": "Una zona ha bisogno di almeno tre angoli non allineati.",
+        "noRoom": "Qui non c'è una stanza chiusa da muri. Chiudi i varchi, o disegna la zona.",
+        "noRoomShort": "Nessuna stanza chiusa qui",
+        "alreadyZone": "Questa stanza è già una zona.",
+        "described": "Zona al chiuso, {{corners, number}} angoli. Da {{from}}",
+        "selected": "Trascina i suoi angoli o i suoi lati. Fai clic su un lato, poi aggiungi lì un angolo.",
+        "addCorner": "Aggiungi qui un angolo",
+        "removeCorner": "Togli l'angolo",
+        "cornerAdded": "Angolo aggiunto.",
+        "cornerRemoved": "Angolo tolto.",
+        "cornerTaken": "Angolo preso. Le frecce lo spostano, Invio lo lascia.",
+        "onCorner": "Su un angolo di una zona"
+      }
     },
     "openings": {
       "types": "Tipo",

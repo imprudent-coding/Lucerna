@@ -1,17 +1,28 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { COLORS, SECRET_MARK } from "./elements.ts";
+import { COLORS, DIM_DASH, SECRET_MARK, ZONE_DASH } from "./elements.ts";
+import { LIGHT_COLORS } from "./lights.ts";
 
-const { edge, wall, door, secret_door: secret, window } = COLORS;
+const { edge, wall, door, secret_door: secret, window, zone, circle } = COLORS;
 
-function Line({ d, color, width }: { d: string; color: string; width: number }) {
+interface LineProps {
+  readonly d: string;
+  readonly color: string;
+  readonly width: number;
+  readonly dash?: readonly [number, number];
+}
+
+function Line({ d, color, width, dash }: LineProps) {
   return (
     <>
       <path d={d} stroke={edge} strokeWidth={width + 4} />
-      <path d={d} stroke={color} strokeWidth={width} />
+      <path d={d} stroke={color} strokeWidth={width} strokeDasharray={dash?.join(" ")} />
     </>
   );
 }
+
+const ARC = "M6 32Q36 -4 66 32";
+const OUTLINE = "M6 6H66V34H6z";
 
 /** The same signs as on the map: see `elements.ts`. */
 export function Legend() {
@@ -60,6 +71,25 @@ export function Legend() {
         {ends}
         <Line d="M22 26H50" color={window} width={9} />
         <path d="M22 26H50" stroke={edge} strokeWidth={3} />
+      </>,
+    ],
+    [
+      t("gm.editor.lights.legend"),
+      <>
+        <circle cx={36} cy={20} r={11} fill={edge} stroke="#ffffff" strokeWidth={2} />
+        <circle cx={36} cy={20} r={6.5} fill={LIGHT_COLORS.flame} />
+      </>,
+    ],
+    [t("gm.editor.lights.legendBright"), <Line key="bright" d={ARC} color={circle} width={2.5} />],
+    [
+      t("gm.editor.lights.legendDim"),
+      <Line key="dim" d={ARC} color={circle} width={2.5} dash={DIM_DASH} />,
+    ],
+    [
+      t("gm.editor.zones.label"),
+      <>
+        <path d={OUTLINE} fill={zone} fillOpacity={0.2} />
+        <Line d={OUTLINE} color={zone} width={2} dash={ZONE_DASH} />
       </>,
     ],
   ];

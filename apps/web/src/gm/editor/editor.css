@@ -5,7 +5,7 @@
 
 .editor-tools {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.5rem;
 }
 
@@ -54,6 +54,65 @@
 
 .editor-types .button {
   padding-inline: 0.25rem;
+}
+
+.editor-group {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.editor-group h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.editor-pairs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.editor-pairs .button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.editor-dot {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #15120f;
+  border-radius: 50%;
+}
+
+.editor-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.editor-colors .button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  padding: 0;
+}
+
+.editor-any-color {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.editor-any-color input {
+  width: 2.75rem;
+  height: 2.5rem;
+  padding: 0.25rem;
 }
 
 .editor-legend {

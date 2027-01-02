@@ -1,6 +1,8 @@
-import { cutOpenings, distance, type Point } from "@lucerna/engine";
-import type { Opening, Scene, Wall } from "@lucerna/schema";
+import { crossesItself, cutOpenings, distance, type Point } from "@lucerna/engine";
+import type { Light, Opening, Scene, Wall, Zone } from "@lucerna/schema";
 import type { MapShape } from "../../rendering/map-view.ts";
+import { circleHandle, radiusOf, type LightCircle } from "./lights.ts";
+import { labelPlace } from "./zones.ts";
 
 /** `editor` is clear on every drawing, `play` is only a reminder for the GM. */
 export type Look = "editor" | "play";
@@ -36,6 +38,8 @@ export const COLORS = {
   door: "#c6f06a",
   secret_door: "#d9b0ff",
   window: "#ffffff",
+  zone: "#ffb3d1",
+  circle: "#ffe9a8",
   edge: EDGE,
 } as const;
 /** In both languages: "secret" and "segreta". */
@@ -269,4 +273,104 @@ export function snapSign(
     ...around(length, { color, width: 2.5 }),
     ...(to === "wall" ? [dot] : []),
   ];
+}
+
+/** Of a zone, in the editor and in the legend. */
+export const ZONE_DASH = [10, 6] as const;
+
+const zoneShapes = remember(({ id, polygon }: Zone): Shapes => {
+  const points = [...polygon, ...polygon.slice(0, 1)];
+  // A stored one can cross itself, and would not be filled correctly.
+  const fill: Shapes = !crossesItself(polygon)
+    ? [{ id: `${id} fill`, kind: "polygon", points: polygon, fill: { color: COLORS.zone, alpha: 0.1 } }] // prettier-ignore
+    : [];
+  return [
+    ...fill,
+    { id: `${id} edge`, kind: "line", points, stroke: { color: EDGE, width: 4.5, alpha: 0.55 } },
+    { id: `${id} line`, kind: "line", points, stroke: { color: COLORS.zone, width: 2, dash: ZONE_DASH } }, // prettier-ignore
+  ];
+});
+
+const places = new WeakMap<readonly Point[], ReturnType<typeof labelPlace>>();
+function placeOfName(polygon: readonly Point[]) {
+  let place = places.get(polygon);
+  if (!place) places.set(polygon, (place = labelPlace(polygon)));
+  return place;
+}
+/** Of a letter of 13 pixels, with some space. */
+const LETTER = 7;
+
+/** The zones, each with what it is, unless it is too small on the page to hold that. */
+export const shapesOfZones = (
+  zones: readonly Zone[],
+  { text, scale }: { text: string; scale: number },
+): MapShape[] => [
+  ...zones.flatMap(zoneShapes),
+  ...zones.flatMap(({ id, polygon }): MapShape[] => {
+    const { point, width } = placeOfName(polygon);
+    if (width * scale < text.length * LETTER) return [];
+    return [
+      { id: `${id} name`, kind: "label", position: point, text, color: COLORS.zone, size: 13 },
+    ];
+  }),
+];
+
+/** A point of the color of the light, in two rings: no other sign on the map is so. */
+const lightShapes = remember(({ id, position, color }: Light): Shapes => [
+  { id: `${id} mark`, kind: "point", position, radius: 11, fill: { color: EDGE }, stroke: { color: "#ffffff", width: 2 } }, // prettier-ignore
+  { id: `${id} flame`, kind: "point", position, radius: 6.5, fill: { color } },
+]);
+export const shapesOfLights = (lights: readonly Light[]): MapShape[] => lights.flatMap(lightShapes);
+
+export const DIM_DASH = [7, 6] as const;
+/** How far a light goes: a whole line for the bright light, a dashed one for the dim light around it. */
+export function circlesOf(
+  light: Pick<Light, "id" | "position" | "bright" | "dim">,
+  gridSize: number,
+): MapShape[] {
+  return (["bright", "dim"] as const).flatMap((circle): MapShape[] => {
+    const radius = radiusOf(light, circle) * gridSize;
+    if (radius === 0 || (circle === "dim" && light.dim === 0)) return [];
+    const ring = { kind: "circle", center: light.position, radius } as const;
+    const line = { color: COLORS.circle, width: 2.5 };
+    return [
+      { ...ring, id: `${light.id} ${circle} edge`, stroke: { color: EDGE, width: 5, alpha: 0.6 } },
+      { ...ring, id: `${light.id} ${circle}`, stroke: circle === "dim" ? { ...line, dash: DIM_DASH } : line }, // prettier-ignore
+    ];
+  });
+}
+
+/** What is selected of the lights and the zones, with what to grab. */
+export function selectedLightsAndZones(
+  scene: Pick<Scene, "lights" | "zones" | "grid" | "image">,
+  ids: ReadonlySet<string>,
+): { below: MapShape[]; above: MapShape[] } {
+  const zones = scene.zones.filter(({ id }) => ids.has(id));
+  const lights = scene.lights.filter(({ id }) => ids.has(id));
+  const handle = (light: Light, circle: LightCircle): MapShape => ({
+    id: `${light.id} ${circle} handle`,
+    kind: "point",
+    position: circleHandle(light, circle, scene),
+    radius: 6,
+    ...HANDLE,
+  });
+  return {
+    below: zones.flatMap(({ id, polygon }): MapShape[] => {
+      const points = [...polygon, ...polygon.slice(0, 1)];
+      return [
+        { id: `${id} selected-edge`, kind: "line", points, stroke: { color: EDGE, width: 8 } },
+        { id: `${id} selected`, kind: "line", points, stroke: { color: SELECTED.color, width: 4, dash: ZONE_DASH } }, // prettier-ignore
+      ];
+    }),
+    above: [
+      ...zones.flatMap(({ id, polygon }) => handlesOfWall({ id, points: polygon })),
+      ...lights.flatMap((light) => circlesOf(light, scene.grid.size)),
+      ...lights.flatMap((light) => [handle(light, "dim"), handle(light, "bright")]),
+      ...lights.flatMap(({ id, position }): MapShape[] => [
+        { id: `${id} halo-edge`, kind: "point", position, radius: 17, fill: { color: EDGE } },
+        { id: `${id} halo`, kind: "point", position, radius: 15, fill: { color: SELECTED.color } },
+      ]),
+      ...shapesOfLights(lights),
+    ],
+  };
 }

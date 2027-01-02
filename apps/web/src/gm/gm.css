@@ -436,6 +436,14 @@ kbd {
   color: var(--good);
 }
 
+.ambient-light .button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.75rem;
+  white-space: nowrap;
+}
+
 .players-bar {
   display: flex;
   align-items: center;

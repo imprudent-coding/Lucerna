@@ -1,5 +1,7 @@
 import { distance, pointSegmentDistance, segment, type Point as Place } from "@lucerna/engine";
-import type { Opening, Point, Scene, Wall } from "@lucerna/schema";
+import type { Light, Opening, Point, Scene, Wall, Zone } from "@lucerna/schema";
+import { circleHandle, radiusOf, type LightCircle } from "./lights.ts";
+import { outlinesOf } from "./zones.ts";
 
 type Walls = Pick<Scene, "walls">;
 
@@ -122,13 +124,15 @@ export function wallIdsInside(
   return walls.filter(({ points }) => points.every(isInside)).map(({ id }) => id);
 }
 
-/** The walls and the openings there. */
+/** What is there of every kind, if the whole of it is. The circles of a light do not count. */
 export const idsInside = (
-  { walls, openings }: Elements,
+  { walls, openings, lights, zones }: Pick<Scene, "walls" | "openings" | "lights" | "zones">,
   rect: Parameters<typeof wallIdsInside>[1],
 ): string[] => [
   ...wallIdsInside({ walls }, rect),
   ...wallIdsInside({ walls: openings.map(({ id, from, to }) => ({ id, points: [from, to] })) }, rect), // prettier-ignore
+  ...wallIdsInside({ walls: lights.map(({ id, position }) => ({ id, points: [position] })) }, rect),
+  ...wallIdsInside({ walls: outlinesOf(zones) }, rect),
 ];
 
 /** In pixels. */
@@ -138,3 +142,82 @@ export const lengthOf = (points: readonly Point[]): number =>
 /** The walls with a point there. */
 export const countAt = ({ walls }: Walls, corner: Point): number =>
   walls.filter(({ points }) => points.some((point) => distance(point, corner) < 1e-6)).length;
+
+export type FoundAny =
+  | FoundElement
+  | { readonly kind: "light"; readonly light: Light; readonly point: Point }
+  /** The edge of the bright or of the dim light of a selected light. */
+  | {
+      readonly kind: "circle";
+      readonly light: Light;
+      readonly circle: LightCircle;
+      readonly point: Point;
+    }
+  /** On the side of a zone that starts at `index`, or on the corner with that index. */
+  | {
+      readonly kind: "zone" | "zoneCorner";
+      readonly zone: Zone;
+      readonly index: number;
+      readonly point: Point;
+    };
+
+/** The corner or the side of a zone under the pointer. */
+function findZone(zones: readonly Zone[], place: Place, reach: number): FoundAny | null {
+  const found = findAt({ walls: outlinesOf(zones) }, place, reach);
+  const zone = zones.find(({ id }) => id === found?.spot.wallId);
+  if (!found || !zone) return null;
+  if (found.kind === "wall") return { kind: "zone", zone, ...found.spot };
+  const { point } = found;
+  // Two zones can share a corner.
+  const index = zone.polygon.findIndex((corner) => distance(corner, point) < 1e-6);
+  return index < 0 ? { kind: "zone", zone, ...found.spot } : { kind: "zoneCorner", zone, index, point }; // prettier-ignore
+}
+
+interface FindOptions {
+  readonly reach: number;
+  readonly selected: ReadonlySet<string>;
+  /** Only the handles of the circles, and not their whole line: a click there is for what is under it. */
+  readonly onlyHandles: boolean;
+}
+
+/**
+ * What is under the pointer, of any kind. A light comes first, as it is small, then what is selected, and the
+ * outlines of zones last: they often run along a wall.
+ */
+export function findAny(
+  scene: Pick<Scene, "walls" | "openings" | "lights" | "zones" | "grid" | "image">,
+  place: Place,
+  { reach, selected, onlyHandles }: FindOptions,
+): FoundAny | null {
+  let light: { light: Light; away: number } | null = null;
+  for (const other of scene.lights) {
+    const away = distance(other.position, place);
+    if (away <= reach && (!light || away < light.away)) light = { light: other, away };
+  }
+  if (light) return { kind: "light", light: light.light, point: light.light.position };
+
+  const chosen = scene.lights.filter(({ id }) => selected.has(id));
+  const circles = chosen.flatMap((light) =>
+    // The outer one first: where they are equal, it can go both ways.
+    (["dim", "bright"] as const).map((circle) => ({ light, circle })),
+  );
+  for (const { light, circle } of circles) {
+    const point = circleHandle(light, circle, scene);
+    if (distance(point, place) <= reach) return { kind: "circle", light, circle, point };
+  }
+  const zones = scene.zones.filter(({ id }) => selected.has(id));
+  const found = findZone(zones, place, reach) ?? findElementAt(scene, place, reach, selected);
+  if (found) return found;
+  if (!onlyHandles) {
+    for (const { light, circle } of circles) {
+      const radius = radiusOf(light, circle) * scene.grid.size;
+      const away = distance(light.position, place);
+      if (radius === 0 || Math.abs(away - radius) > reach) continue;
+      const [x, y] = light.position;
+      const part = radius / away;
+      const point: Point = [x + (place[0] - x) * part, y + (place[1] - y) * part];
+      return { kind: "circle", light, circle, point };
+    }
+  }
+  return findZone(scene.zones, place, reach);
+}

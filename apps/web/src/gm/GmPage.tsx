@@ -19,6 +19,7 @@ import { SceneMap } from "../map/SceneMap.tsx";
 import type { MapView } from "../rendering/map-view.ts";
 import { hrefOf, navigate } from "../routes.ts";
 import { PANELS, TOKEN_ACTIONS, TOOLS, type TokenAction } from "./extensions.ts";
+import { AmbientLightMenu } from "./AmbientLight.tsx";
 import { Doors } from "./Doors.tsx";
 import { CreatureDialogs } from "./creatures/CreatureDialogs.tsx";
 import { PlaceCreatures } from "./creatures/PlaceCreatures.tsx";
@@ -387,6 +388,7 @@ function GmScreen({
             {t("campaigns.title")}
           </a>
           <PageTitle>{state.campaign.name}</PageTitle>
+          {scene && model && <AmbientLightMenu scene={scene} />}
           <PlayersBar />
           <p className="gm-connection" role="status" data-connection={connection}>
             {t(`gm.connection.${connection}`)}

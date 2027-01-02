@@ -494,6 +494,15 @@
       "language": "Language",
       "languageLabel": "Language of the players' screen"
     },
+    "ambientLight": {
+      "label": "Light outdoors",
+      "day": "Day",
+      "twilight": "Twilight",
+      "night": "Night",
+      "choose": "Light outdoors: {{name}}",
+      "now": "Light outdoors: {{name}}.",
+      "next": "Day, twilight or night"
+    },
     "editor": {
       "title": "Edit the map",
       "mode": "Editing the map: {{tool}}",
@@ -507,7 +516,7 @@
       "snapOn": "Snapping is on.",
       "snapOff": "Snapping is off.",
       "snapHelp": "Hold Alt to switch it for a moment. Two fingers, the middle button or the space bar move the map.",
-      "mapHelp": "The arrow keys move a cursor by one square, and more finely with Shift. Enter does what a click does. With the selection tool, Tab goes through the walls, the doors and the windows.",
+      "mapHelp": "The arrow keys move a cursor by one square, and more finely with Shift. Enter does what a click does. With the selection tool, Tab goes through everything that is drawn.",
       "tooLarge": "This changes too much at once, so it was not done. Select fewer elements and repeat.",
       "squares_one": "{{count, number(maximumFractionDigits: 1)}} square",
       "squares_other": "{{count, number(maximumFractionDigits: 1)}} squares",
@@ -541,7 +550,7 @@
       },
       "select": {
         "name": "Select",
-        "help": "Drag a corner to move all the walls joined there, or drag a wall. A door or a window slides along its wall, and when it is selected its ends make it wider or narrower. Drag from an empty place to select what is in a rectangle. Shift adds to the selection, and a double click divides a wall.",
+        "help": "Drag a corner to move all the walls joined there, or drag a wall, a door, a light or the side of a zone. A click inside a zone selects it. Drag from an empty place to select what is in a rectangle. Shift adds to the selection, and a double click divides a wall or adds a corner to a zone.",
         "selected_one": "{{count, number}} wall selected",
         "selected_other": "{{count, number}} walls selected",
         "delete": "Delete",
@@ -551,9 +560,9 @@
         "stretch": "Joined walls follow",
         "all": "Select everything",
         "enter": "Select, take or leave",
-        "nextWall": "Next wall, door or window, or the one before with Shift",
-        "nextCorner": "Next corner, or end of a door",
-        "previousCorner": "Corner or end before",
+        "nextWall": "Next wall, door, light or zone, or the one before with Shift",
+        "nextCorner": "Next corner, end or circle",
+        "previousCorner": "Corner, end or circle before",
         "moved": "Moved to {{place}}.",
         "divided": "Wall divided.",
         "joined": "Walls joined.",
@@ -573,9 +582,14 @@
         "endTaken": "End taken. The arrows move it along the wall, Enter leaves it.",
         "taken": "Taken. The arrows move the selection, Enter leaves it.",
         "deletedElements": "Deleted.",
-        "nextType": "Door, secret door or window",
+        "nextType": "Next type of door, or of light",
         "toggleDoors": "Open or close the doors",
-        "endOf": "End {{number, number}} of {{total, number}}: {{place}}"
+        "endOf": "End {{number, number}} of {{total, number}}: {{place}}",
+        "selectedLights_one": "{{count, number}} light selected",
+        "selectedLights_other": "{{count, number}} lights selected",
+        "selectedZones_one": "{{count, number}} indoor zone selected",
+        "selectedZones_other": "{{count, number}} indoor zones selected",
+        "nothing": "Nothing selected"
       },
       "shortcuts": {
         "redo": "Ctrl+Shift+Z"
@@ -594,7 +608,80 @@
         "taken": "There is already a door or a window here.",
         "too_narrow": "It does not fit here."
       },
-      "legend": "What the signs mean"
+      "legend": "What the signs mean",
+      "lights": {
+        "name": "Lights",
+        "help": "Click to put a light there. Drag a light to move it, or one of its circles to change how far it goes. Shift or a rectangle selects several.",
+        "enter": "Put a light, or take and leave one",
+        "presets": "Kind of light",
+        "preset": {
+          "candle": "Candle",
+          "torch": "Torch",
+          "lantern": "Lantern",
+          "magic": "Magic light"
+        },
+        "bright": "Bright light (squares)",
+        "dim": "Dim light beyond it (squares)",
+        "levels": "In bright light everyone sees normally, while in dim light it is harder to notice things and people.",
+        "badRadius": "Write a number from 0 to {{max, number}}.",
+        "color": "Color",
+        "colors": {
+          "flame": "Flame",
+          "warm": "Warm",
+          "white": "White",
+          "cold": "Cold",
+          "green": "Green",
+          "violet": "Violet"
+        },
+        "anyColor": "Any color",
+        "byDay": "It is day: a light is only seen in the indoor zones, or at twilight and at night.",
+        "hidden": "The light is hidden on this screen. I shows it again.",
+        "placed": "Light placed.",
+        "duplicate": "Duplicate the lights",
+        "duplicated": "Duplicated.",
+        "circleTaken": "Circle taken. The arrows make it larger or smaller, Enter leaves it.",
+        "on": {
+          "center": "Middle of the light",
+          "bright": "Edge of the bright light",
+          "dim": "Edge of the dim light"
+        },
+        "described": "Light, {{bright}} of bright light and {{dim, number}} more of dim light. At {{place}}",
+        "legend": "Light",
+        "legendBright": "Edge of the bright light",
+        "legendDim": "Edge of the dim light"
+      },
+      "zones": {
+        "name": "Indoors",
+        "label": "Indoors: no daylight",
+        "what": "A zone under a roof is dark, also by day. Only lights brighten it: for the daylight of a window, put a light there.",
+        "ways": "How to make it",
+        "way": {
+          "draw": "Draw it",
+          "room": "Fill a room"
+        },
+        "nextWay": "Draw a zone, or fill a room",
+        "help": "Drag for a rectangle, or click for each corner of another shape.",
+        "helpOpen": "Click the first corner, or press Enter, to finish. The sides cannot cross.",
+        "helpRoom": "Click inside a room closed by walls. Doors and windows do not matter.",
+        "enter": "Put a corner, or finish the zone",
+        "escape": "Finish the zone, or cancel it",
+        "finish": "Finish the zone",
+        "done": "Zone saved.",
+        "roomHere": "Enter makes a zone of this room.",
+        "crosses": "The outline of a zone cannot cross or touch itself.",
+        "flat": "A zone needs at least three corners that are not in line.",
+        "noRoom": "There is no room closed by walls here. Close the gaps, or draw the zone.",
+        "noRoomShort": "No closed room here",
+        "alreadyZone": "This room is already a zone.",
+        "described": "Indoor zone, {{corners, number}} corners. From {{from}}",
+        "selected": "Drag its corners or its sides. Click a side, then add a corner there.",
+        "addCorner": "Add a corner here",
+        "removeCorner": "Remove the corner",
+        "cornerAdded": "Corner added.",
+        "cornerRemoved": "Corner removed.",
+        "cornerTaken": "Corner taken. The arrows move it, Enter leaves it.",
+        "onCorner": "On a corner of a zone"
+      }
     },
     "openings": {
       "types": "Type",
