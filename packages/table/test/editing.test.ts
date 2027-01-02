@@ -51,6 +51,29 @@ const corner = () =>
     ],
   });
 
+/** Each end that was along another wall still is, except the one that was dragged. Returns how many. */
+function expectAttached(before: Scene, after: Scene, dragged?: Point): number {
+  let count = 0;
+  const [old, now] = [sides(before.walls), sides(after.walls)];
+  expect(now).toHaveLength(old.length);
+  const gap = (point: Point, [a, b]: [Point, Point]) =>
+    pointSegmentDistance(point[0], point[1], segment(a, b));
+  for (const [index, wallBefore] of before.walls.entries()) {
+    for (const [at, point] of wallBefore.points.entries()) {
+      if (dragged && distance(point, dragged) < 1e-6) continue;
+      for (const [host, side] of old.entries()) {
+        if (gap(point, side) > 1e-6) continue;
+        const end = after.walls[index]?.points[at];
+        const hostNow = now[host];
+        if (!end || !hostNow) throw new Error("A wall is missing");
+        expect(gap(end, hostNow)).toBeLessThan(2e-6);
+        count++;
+      }
+    }
+  }
+  return count;
+}
+
 describe("moving a corner", () => {
   test("moves every wall joined there, with the openings on those pieces", () => {
     const before = corner();
@@ -140,7 +163,7 @@ describe("whole elements", () => {
     expect(joined.walls[2]?.points[0]).toEqual([300, 150]);
   });
 
-  test("walls that end along one that moves follow it, unless they end on one that stays too", () => {
+  test("walls that end along one that moves follow it, along the one that stays if they end on both", () => {
     const scene = make({
       walls: [
         wall("w", [100, 100], [500, 100]),
@@ -151,7 +174,7 @@ describe("whole elements", () => {
     });
     const move = (stretch: boolean) =>
       pointsOf(moveElements(scene, new Set(["w"]), [0, -30], { stretch })).map(([first]) => first);
-    expect(move(true)).toEqual([[100, 70], [300, 70], [400, 50], [400, 100]]); // prettier-ignore
+    expect(move(true)).toEqual([[100, 70], [300, 70], [400, 50], [400, 70]]); // prettier-ignore
     expect(move(false)).toEqual([[100, 70], [300, 100], [400, 50], [400, 100]]); // prettier-ignore
   });
 
@@ -205,6 +228,57 @@ describe("whole elements", () => {
       }
     }
     expect(attached).toBeGreaterThan(1_000);
+  });
+
+  test("walls that end on each other stay joined when both ends of one move", () => {
+    const scene = make({
+      walls: [
+        wall("room", [200, 150], [500, 150], [500, 450], [200, 450], [200, 150]),
+        wall("a", [500, 300], [200, 400]),
+        wall("b", [200, 300], [350, 350]),
+        wall("c", [275, 325], [275, 150]),
+      ],
+    });
+    const after = moveCorner(scene, [200, 450], [120, 450]);
+    expectAttached(scene, after, [200, 450]);
+    expect(after.walls[3]?.points[1]).toEqual([275, 150]);
+  });
+
+  test("walls with both ends on others never come off, in any order and also in a circle", () => {
+    let attached = 0;
+    for (let seed = 0; seed < 1_000; seed++) {
+      const random = makeRandom(seed);
+      const room: Point[] = [[200, 150], [500, 150], [500, 450], [200, 450], [200, 150]]; // prettier-ignore
+      const walls = [wall("room", ...room)];
+      if (random.chance(0.3)) {
+        // Each ends on the next one.
+        walls.push(
+          wall("p1", [200, 250], [400, 250]),
+          wall("p2", [400, 150], [400, 380]),
+          wall("p3", [500, 380], [300, 380]),
+          wall("p4", [300, 450], [300, 250]),
+        );
+        const spin = [[1, 1, [400, 250]], [2, 1, [400, 380]], [3, 1, [300, 380]], [4, 1, [300, 250]]] as const; // prettier-ignore
+        for (const [index, end, point] of spin) expect(walls[index]?.points[end]).toEqual(point);
+      }
+      const on = (): Point => {
+        const [a, b]: [Point, Point] = random.pick(sides(walls), [[200, 150], [500, 150]]); // prettier-ignore
+        const t = 0.1 + random.next() * 0.8;
+        return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+      };
+      for (let index = 0; index < 6; index++) walls.push(wall(`w${index}`, on(), on()));
+      const scene = make({ walls: walls.filter(({ points: [a, b] }) => a && b && distance(a, b) > 20) }); // prettier-ignore
+      const by: Point = [random.next() * 160 - 80, random.next() * 160 - 80];
+      const corner: Point = random.pick<Point>(room, [200, 150]);
+      if (random.chance(0.5)) {
+        const after = moveCorner(scene, corner, [corner[0] + by[0], corner[1] + by[1]]);
+        attached += expectAttached(scene, after, corner);
+      } else {
+        const after = moveElements(scene, new Set(["room"]), by, { stretch: true });
+        attached += expectAttached(scene, after);
+      }
+    }
+    expect(attached).toBeGreaterThan(5_000);
   });
 
   test("they move together only as far as all are inside the image", () => {
