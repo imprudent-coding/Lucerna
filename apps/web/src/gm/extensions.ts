@@ -44,8 +44,20 @@ export interface GmPanel extends Extension {
   readonly Content: ComponentType;
 }
 
+/** One of the entries that an action has in the menu of a token. */
+export interface TokenChoice {
+  readonly label: string;
+  readonly icon?: ReactNode;
+  readonly isChecked?: boolean;
+  readonly run: () => void;
+}
+
 /** An entry of the menu of a token. */
 export interface TokenAction extends Extension {
+  /** Its shortcut for the selected token: the first is shown, the others do the same. */
+  readonly keys?: readonly string[];
+  /** The entries of the menu, in the place of one with the name of the action. */
+  readonly choices?: (gm: Gm, token: SceneToken, t: TFunction) => readonly TokenChoice[];
   readonly isDangerous?: boolean;
   /** Also done by a double click and by Enter. Of more than one, the first. */
   readonly isMain?: boolean;

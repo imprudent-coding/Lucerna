@@ -273,7 +273,10 @@ input[type="checkbox"] {
   position: absolute;
   z-index: 3;
   display: grid;
+  overflow-y: auto;
   min-width: 11rem;
+  max-width: calc(100vw - 1rem);
+  max-height: 80dvh;
   padding: 0.25rem;
   border: 1px solid var(--border);
   border-radius: var(--radius);

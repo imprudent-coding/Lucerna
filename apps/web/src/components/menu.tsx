@@ -13,6 +13,8 @@ export interface MenuItem {
   onSelect: () => void;
   /** Present for an item that is one of several choices. */
   isChecked?: boolean;
+  /** Before the label, which says all by itself. */
+  icon?: ReactNode;
   isDisabled?: boolean;
   isDangerous?: boolean;
 }
@@ -98,9 +100,10 @@ export function Menu({
       aria-label={label}
       onKeyDown={moveFocus}
     >
-      {items.map((item) => (
+      {items.map((item, index) => (
         <button
-          key={item.label}
+          // Two items can have the same name.
+          key={index}
           type="button"
           role={item.isChecked === undefined ? "menuitem" : "menuitemradio"}
           aria-checked={item.isChecked}
@@ -112,6 +115,7 @@ export function Menu({
             item.onSelect();
           }}
         >
+          {item.icon}
           {item.label}
         </button>
       ))}

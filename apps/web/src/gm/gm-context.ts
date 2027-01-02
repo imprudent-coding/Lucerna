@@ -4,10 +4,13 @@ import { createContext, use } from "react";
 import type { CommandInput, GmTable } from "../backend/backend.ts";
 import type { SceneToken } from "../map/map-model.ts";
 import type { MapView, TokenMove } from "../rendering/map-view.ts";
+import type { Creatures } from "./creatures/use-creatures.ts";
 
 /** What the tools and the panels can use. */
 export interface Gm {
   readonly state: TableState;
+  /** With the changes of the last answer, which `state` has from the next rendering. */
+  readonly getState: () => TableState;
   /** The one on the map. */
   readonly scene: Scene | undefined;
   /** Puts another scene on the map, for this window only. The players go on seeing theirs. */
@@ -42,6 +45,9 @@ export interface Gm {
   ) => ReturnType<GmTable["send"]>;
   /** Shows the tokens there at once. The promise is rejected if the move is refused. */
   readonly moveTokens: (moves: readonly TokenMove[]) => Promise<void>;
+  /** Its creature stays. A notification offers to put it back. */
+  readonly removeToken: (token: SceneToken) => Promise<void>;
+  readonly creatures: Creatures;
   /** The selected token, by whole squares. */
   readonly moveSelected: (squares: Point) => void;
 }

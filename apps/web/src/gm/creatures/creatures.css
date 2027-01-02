@@ -1,0 +1,257 @@
+.thumbnail {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 2px solid #ef8fa9;
+  border-radius: 50%;
+  /* As the initials on the map. */
+  background: #3b3028;
+  color: #f4ead8;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.thumbnail[data-kind="character"] {
+  border-color: #e9b45c;
+}
+
+.thumbnail img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #3b3028;
+}
+
+.menu button:has(.thumbnail) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.creatures {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.creatures .gm-panel-help,
+.creatures-none {
+  margin: 0;
+}
+
+.creatures-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 0.25rem 0.375rem;
+}
+
+.creatures-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.creatures-head .button {
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.creatures-item {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.gm-list .creatures-item > button:first-child,
+.creatures-template {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  width: auto;
+  min-width: 0;
+  min-height: 2.875rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.gm-list .creatures-item > button.creatures-draggable {
+  cursor: grab;
+}
+
+.creatures-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.creatures-badge {
+  flex: none;
+  padding: 0 0.5rem;
+  border: 1px solid var(--good);
+  border-radius: 1rem;
+  color: var(--good);
+  font-size: 0.75rem;
+}
+
+.creatures-badge[data-hidden="true"] {
+  border-color: var(--muted);
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.gm-list .creatures-item > .button,
+.gm-list .creatures-item > .icon-button,
+.gm-list .creatures-item .menu-button .button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: var(--control);
+  padding: 0.25rem 0.625rem;
+  text-align: center;
+}
+
+.gm-list .creatures-item > .icon-button {
+  padding: 0;
+}
+
+.creatures-all {
+  width: 100%;
+  margin-block-start: 0.375rem;
+}
+
+.creature-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.creature-pictures {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.creature-pictures h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: normal;
+}
+
+.creature-pictures ul,
+.uploads,
+.appearances-list {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.creature-pictures li,
+.uploads li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.creature-pictures li span:not(.thumbnail):first-of-type,
+.uploads-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.uploads progress {
+  flex: 1;
+  min-width: 6rem;
+  height: 0.75rem;
+  accent-color: var(--accent);
+}
+
+.uploads .field-error {
+  flex: 2;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.appearances {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.appearances p {
+  margin: 0;
+}
+
+.appearances-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+  border-block-start: 1px solid var(--line);
+}
+
+.appearances-list .thumbnail {
+  width: 4rem;
+  height: 4rem;
+  font-size: 1.5rem;
+}
+
+.appearances-fields {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 2fr 3fr;
+  gap: 0.5rem 0.75rem;
+  min-width: 0;
+}
+
+.placing {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateX(-50%);
+  /* The map under it can still be reached. */
+  pointer-events: none;
+}
+
+.placing .button {
+  pointer-events: auto;
+}
+
+.placing p {
+  margin: 0;
+}
+
+.placing-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}

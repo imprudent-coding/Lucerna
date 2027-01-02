@@ -1,4 +1,4 @@
-import { IMAGE_LIMITS, MAX_NAME_LENGTH } from "@lucerna/schema";
+import { IMAGE_LIMITS, MAX_NAME_LENGTH, type ImageKind } from "@lucerna/schema";
 import type { BackendError } from "../../backend/backend.ts";
 
 const SIGNATURES = [/^\x89PNG\r\n\x1a\n/, /^\xff\xd8\xff/, /^RIFF[^]{4}WEBP/]; // eslint-disable-line no-control-regex
@@ -6,8 +6,8 @@ const SIGNATURES = [/^\x89PNG\r\n\x1a\n/, /^\xff\xd8\xff/, /^RIFF[^]{4}WEBP/]; /
 export const ACCEPTED_IMAGES = "image/png,image/jpeg,image/webp";
 
 /** What the server would refuse after receiving the whole file, or null. The type is in the content. */
-export async function checkMapFile(file: File): Promise<BackendError | null> {
-  const { megabytes } = IMAGE_LIMITS.map;
+export async function checkImageFile(file: File, kind: ImageKind): Promise<BackendError | null> {
+  const { megabytes } = IMAGE_LIMITS[kind];
   let start: string;
   try {
     start = String.fromCharCode(...new Uint8Array(await file.slice(0, 12).arrayBuffer()));
