@@ -180,8 +180,11 @@ test("the link works only while its owner can run campaigns", async () => {
   ] as const) {
     const screen = await openPlayers(port);
     await change(stop);
-    expect(await screen.closed).toBe(TABLE_CLOSED);
-    expect(await tryKey(port, PLAYERS_KEY)).toEqual(refusedKey);
+    // The screen tries again: as far as it knows, something is busy.
+    expect(await screen.closed).toBe(TRY_AGAIN_LATER);
+    for (let i = 0; i < 25; i++) {
+      expect(await tryKey(port, PLAYERS_KEY)).toEqual({ ...refusedKey, code: TRY_AGAIN_LATER });
+    }
     expect((await load("map-1")).status).toBe(404);
     await change(resume);
     await openPlayers(port);
@@ -192,6 +195,33 @@ test("the link works only while its owner can run campaigns", async () => {
   await expect(open(port, { cookie })).rejects.toThrow("401");
   await screen.settle();
   expect(screen.socket.readyState).toBe(screen.socket.OPEN);
+});
+
+test("a visitor cannot tell that the owner is disabled, and a link revoked meanwhile is final", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  onTestFinished(() => void vi.useRealTimers());
+  const { port, database, bobCookie } = await startWithFiles();
+  updateUser(database, "bob-u1", (user) => ({ ...user, role: "administrator" }));
+  const screen = await openPlayers(port);
+  const ask = async (key: string) => {
+    const answer = await call(port, "POST", SCREENS, { body: { key } });
+    const headers = [...answer.headers].filter(([name]) => name !== "date");
+    return { status: answer.status, headers, text: await answer.text() };
+  };
+  const body = { disabled: true };
+  await call(port, "PATCH", "/users/u1", { cookie: bobCookie, body });
+  await screen.closed;
+  const paused = await ask(PLAYERS_KEY);
+  expect(screen.received).toHaveLength(2);
+  for (let i = 0; i < 20; i++) await ask(`wrong-key-${i}`);
+  // The same bytes as after too many wrong keys.
+  expect(paused).toEqual(await ask("wrong-key-20"));
+  expect(paused.status).toBe(429);
+
+  vi.advanceTimersByTime(60_000);
+  database.exec("DELETE FROM players_links WHERE campaign_id = 'c1'");
+  expect(JSON.parse((await ask(PLAYERS_KEY)).text)).toEqual(notValid);
+  expect(await tryKey(port, PLAYERS_KEY)).toEqual(refusedKey);
 });
 
 // The socket
