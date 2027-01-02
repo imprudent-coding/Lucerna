@@ -54,4 +54,5 @@ export {
   readPlayersLink,
   type OpenPlayersLink,
 } from "./players-links.ts";
+export { readLastSteps } from "./undo-steps.ts";
 export { changeCampaign, saveChanges, type Changes, type SavedChanges } from "./changes.ts";
