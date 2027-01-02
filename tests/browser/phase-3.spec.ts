@@ -9,8 +9,10 @@ import {
 } from "./drawing.ts";
 import {
   chooseAmbientLight,
+  chooseTool,
   clickDoor,
   correctScale,
+  deleteAt,
   drawCave,
   drawRoom,
   drawZone,
@@ -153,6 +155,32 @@ test("the GM draws a house and a cave, opens a door and the light goes through",
     // One for each change, both ways, but for the secret door.
     const visible = pictures.length - 2;
     await expectViews(players, 1 + 3 * visible);
+  });
+
+  await test.step("undo puts back a deleted door, and the deleted walls with their openings", async () => {
+    const whole = last();
+    const before = scenesOf(players.received);
+    const openingsNow = () => scenesOf(players.received).at(-1)?.openings.length;
+    const deleteAndUndo = async (place: Place, visibleOpenings: number) => {
+      const count = scenesOf(players.received).length;
+      await deleteAt(gm.page, map, place);
+      await rest(gm.page);
+      await pictureOf(gm.page, map, whole);
+      await expectViews(players, count + 1);
+      expect(openingsNow()).toBe((before.at(-1)?.openings.length ?? 0) - visibleOpenings);
+      await undoOrRedo(gm.page, "Undo");
+      // What comes back is selected again, until another tool is chosen.
+      await chooseTool(gm.page, "Room");
+      await rest(gm.page);
+      await expectPicture(gm.page, map, whole, "the map with what was deleted");
+      await expectViews(players, count + 2);
+      expect(scenesOf(players.received).at(-1)).toEqual(before.at(-1));
+    };
+    await deleteAndUndo([2.5, 5], 1);
+    await deleteAndUndo([5.5, 1], 1);
+    // With the secret door, which the players did not have.
+    await deleteAndUndo([7, 4.2], 0);
+    expect(openingsNow()).toBe(4);
   });
 
   const closed =

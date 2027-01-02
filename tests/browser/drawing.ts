@@ -194,6 +194,13 @@ export async function pictureOf(page: Page, map: TestMap, last?: Picture): Promi
   return picture;
 }
 
+/** Light computed again can round a pixel at its border in another way. In levels from 0 to 255. */
+const ROUNDING = 2;
+
+const isAlike = (a: Picture, b: Picture) =>
+  a.data.length === b.data.length &&
+  a.data.every((level, i) => Math.abs(level - (b.data[i] ?? 0)) <= ROUNDING);
+
 /** Waits until every pixel of the map is as in a picture. */
 export async function expectPicture(
   page: Page,
@@ -202,7 +209,7 @@ export async function expectPicture(
   what: string,
 ): Promise<void> {
   await expect(async () => {
-    expect(isSame(await takePicture(page, map), wanted), what).toBe(true);
+    expect(isAlike(await takePicture(page, map), wanted), what).toBe(true);
   }).toPass();
 }
 

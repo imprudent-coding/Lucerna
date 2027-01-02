@@ -38,7 +38,8 @@ rules are those of `packages/table`. It holds a Web Lock, which the browser give
 page. Reloading or closing the last one starts the sample again, as does "Start again". Nothing is written on the disk: with
 IndexedDB, maps of the visitor would stay there after a crash, and the notice would be wrong.
 
-**Images.** The maps and the pictures of the sample are drawn in the browser, so there are no images to download. An image
+**Images.** The maps and the pictures of the sample are drawn in the browser, so there are no images to download.
+Their ids have a hash of the picture: a players' screen left open keeps the images that it knows, and must get those of a new version. An image
 of the visitor is copied in memory and has the limits of the server. The picture of a token is made smaller. A map is not
 encoded again: nobody else receives it, so its metadata does no harm.
 

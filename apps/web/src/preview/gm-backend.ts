@@ -14,7 +14,6 @@ import {
   GM_CHANNEL,
   GM_LOCK,
   PLAYERS_CHANNEL,
-  SAMPLE_IMAGE,
   SAMPLE_PLAYERS_KEY,
   type Campaign,
   type GmMessage,
@@ -24,7 +23,8 @@ import {
 } from "./sync.ts";
 
 export interface Sample {
-  createTable: (language: string) => TableState;
+  /** With the ids of these images. */
+  createTable: (language: string, images: ReadonlyMap<string, StoredImage>) => TableState;
   drawImages: () => Promise<Map<string, StoredImage>>;
 }
 
@@ -78,7 +78,7 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
     post({ type: "campaign", from: self, campaign: { tables, images, playersKeys } });
   };
 
-  const perform = (operation: Operation): Promise<Result<unknown>> | Result<unknown> => {
+  const perform = async (operation: Operation): Promise<Result<unknown>> => {
     switch (operation.type) {
       case "send":
         return ownTable.send(operation.command);
@@ -93,11 +93,12 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
         return { ok: true, value: { id, width: image.width, height: image.height } };
       }
       case "reset": {
-        const images = [...data.images].filter(([id]) => id.startsWith(SAMPLE_IMAGE));
+        // The campaign can come from a tab with an older sample.
+        const images = await sample.drawImages();
         const hasLink = data.playersKeys.size > 0;
         adopt({
-          tables: [sample.createTable(operation.language)],
-          images: new Map(images),
+          tables: [sample.createTable(operation.language, images)],
+          images,
           playersKeys: hasLink ? data.playersKeys : sampleKeys(),
         });
         return { ok: true, value: undefined };
@@ -195,9 +196,10 @@ export function createGmBackend(sample: Sample, language: string): Promise<GmBac
 
     const takeCampaign = async () => {
       if (data.tables.length === 0) {
+        const images = await sample.drawImages();
         adopt({
-          tables: [sample.createTable(language)],
-          images: await sample.drawImages(),
+          tables: [sample.createTable(language, images)],
+          images,
           playersKeys: sampleKeys(),
         });
       }

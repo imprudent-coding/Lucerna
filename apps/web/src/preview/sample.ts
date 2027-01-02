@@ -14,7 +14,7 @@ import { defaultDistanceUnit } from "../i18n/format.ts";
 import type { Sample } from "./gm-backend.ts";
 import { drawClearing, drawMapPart, type MapPart } from "./map-images.ts";
 import { drawPortrait, type Portrait } from "./portraits.ts";
-import { CAMPAIGN_ID, SAMPLE_IMAGE, type StoredImage } from "./sync.ts";
+import { CAMPAIGN_ID, type StoredImage } from "./sync.ts";
 
 const SQUARE = 70;
 const CLEARING: ImageSize = { width: 2100, height: 1400 };
@@ -61,12 +61,22 @@ const CAVE_LIGHTS: Lights = [
   { at: [19.5, 4.5], ...MAGIC },
 ];
 
-const imageId = (name: string) => `${SAMPLE_IMAGE}${name}`;
+/** The same picture always has the same id. A screen that is still open keeps those it knows. */
+async function idOfImage(name: string, source: Blob): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", await source.arrayBuffer()));
+  const digits = Array.from(hash.subarray(0, 8), (byte) => byte.toString(16).padStart(2, "0"));
+  return `sample-${name}-${digits.join("")}`;
+}
 
 /** Names are written once, in the language that the visitor reads when the sample starts. */
 export function createSample(i18n: i18n): Sample {
   return {
-    createTable(tag) {
+    createTable(tag, images) {
+      const imageId = (name: string) => {
+        const id = [...images.keys()].find((id) => id.startsWith(`sample-${name}-`));
+        if (id === undefined) throw new Error(`The sample has no image for ${name}`);
+        return id;
+      };
       const language = languageSchema.parse(tag);
       const t = i18n.getFixedT(language);
       const grid: Grid = { size: SQUARE, offsetX: 0, offsetY: 0 };
@@ -149,18 +159,20 @@ export function createSample(i18n: i18n): Sample {
     async drawImages() {
       const inn = innMap();
       const cave = caveMap();
-      const portraits = Object.entries(PORTRAITS).map(
-        async ([name, portrait]): Promise<[string, StoredImage]> => [
-          imageId(name),
-          { width: 256, height: 256, source: await drawPortrait(portrait) },
-        ],
-      );
-      return new Map<string, StoredImage>([
-        [imageId("inn"), { ...sizeOf(inn), source: await drawMapPart(inn) }],
-        [imageId("cave"), { ...sizeOf(cave), source: await drawMapPart(cave) }],
-        [imageId("clearing"), { ...CLEARING, source: await drawClearing(CLEARING, SQUARE) }],
-        ...(await Promise.all(portraits)),
-      ]);
+      const drawn: readonly (readonly [string, ImageSize, Promise<Blob>])[] = [
+        ["inn", sizeOf(inn), drawMapPart(inn)],
+        ["cave", sizeOf(cave), drawMapPart(cave)],
+        ["clearing", CLEARING, drawClearing(CLEARING, SQUARE)],
+        ...Object.entries(PORTRAITS).map(
+          ([name, portrait]) =>
+            [name, { width: 256, height: 256 }, drawPortrait(portrait)] as const,
+        ),
+      ];
+      const images = drawn.map(async ([name, size, drawing]): Promise<[string, StoredImage]> => {
+        const source = await drawing;
+        return [await idOfImage(name, source), { ...size, source }];
+      });
+      return new Map(await Promise.all(images));
     },
   };
 }

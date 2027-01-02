@@ -115,6 +115,14 @@ export async function fillRoom(page: Page, map: TestMap, inside: Place): Promise
   await expectSaid(page, "Zone saved.");
 }
 
+/** Selects what is at a place, and deletes it. */
+export async function deleteAt(page: Page, map: TestMap, place: Place): Promise<void> {
+  await chooseTool(page, "Select");
+  await clickAt(page, map, place);
+  await press(page, "Delete");
+  await expectSaid(page, /^(Deleted|1 wall deleted)\.$/);
+}
+
 /** From the top bar, in play too. */
 export async function chooseAmbientLight(page: Page, now: string, next: string): Promise<void> {
   await page.getByRole("button", { name: `Light outdoors: ${now}` }).click();

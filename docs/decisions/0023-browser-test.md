@@ -32,7 +32,7 @@ picture, creature and token.
 
 **Walls and light (phase 3).** The GM traces a generated house and cave with the tools of the editor. After each change the test
 keeps a picture of the map, with nothing selected. Undo must give the same pictures back, and redo again, **pixel by pixel**:
-the drawing is done by the processor, always in the same way. So must a door closed again, a scale put right and a loaded page. The light
+the drawing is done by the processor, always in the same way, and only 2 levels of 255 are allowed for the rounding of light computed again. So must a door closed again, a scale put right and a loaded page. The light
 is measured as the mean brightness of an area, in the next room and where it must not arrive. The line of a wall has to
 be on every wall of the drawing, before and after the scale changes.
 

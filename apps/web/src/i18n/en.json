@@ -774,7 +774,7 @@
       "title": "What to try",
       "screens": "Open the GM screen, then the players' screen in a second window beside it.",
       "token": "Drag a token on the GM screen: it moves on the other one too. The translucent token is hidden, and the players do not receive it.",
-      "door": "Click a door to open it: the light goes into the next room. In the inn it is night, and an S marks a secret door, which the players receive as a wall. For now only the GM screen shows the light.",
+      "door": "Click the closed door beside Mira to open it: the light of her room goes into the corridor. In the inn it is night, and an S marks a secret door, which the players receive as a wall. For now only the GM screen shows the light.",
       "editor": "With \"Edit the map\" draw walls, doors, lights and indoor zones. Every step can be undone.",
       "scene": "In the \"Scenes\" panel, open another scene and show it to the players, or frame a part of it for them.",
       "image": "Add a map of yours with \"New scene\", or set the scale of the scene that has no grid yet.",

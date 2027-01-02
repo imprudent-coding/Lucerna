@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CommandInput, Result, Table } from "../src/backend/backend.ts";
 import { createI18n } from "../src/i18n/i18n.ts";
-import { createGmBackend, type GmBackend } from "../src/preview/gm-backend.ts";
+import { createGmBackend, type GmBackend, type Sample } from "../src/preview/gm-backend.ts";
 import { createPlayersBackend } from "../src/preview/players-backend.ts";
 import { createSample } from "../src/preview/sample.ts";
 import {
@@ -12,6 +12,15 @@ import {
   type StoredImage,
 } from "../src/preview/sync.ts";
 
+/** What the sample draws, which another version can change. */
+const drawing = vi.hoisted(() => ({ map: new Blob(["old"]) }));
+vi.mock("../src/preview/map-images.ts", () => ({
+  drawMapPart: () => Promise.resolve(drawing.map),
+  drawClearing: () => Promise.resolve(drawing.map),
+}));
+vi.mock("../src/preview/portraits.ts", () => ({
+  drawPortrait: () => Promise.resolve(new Blob(["token"])),
+}));
 vi.mock("../src/preview/prepare-image.ts", () => ({
   prepareImage: (source: Blob) =>
     Promise.resolve({ ok: true, value: { width: 700, height: 350, source } }),
@@ -110,7 +119,7 @@ const NAMES = "inn cave clearing mira wolf tobin sela goblin ogre shade".split("
 const drawImages = () =>
   Promise.resolve(
     new Map<string, StoredImage>(
-      NAMES.map((name) => [`sample-${name}`, { width: 10, height: 10, source: PICTURE }]),
+      NAMES.map((name) => [`sample-${name}-1`, { width: 10, height: 10, source: PICTURE }]),
     ),
   );
 
@@ -121,9 +130,9 @@ async function follow<Content>(table: Table<Content>) {
   return { listener, close };
 }
 
-async function openGm() {
+async function openGm(draw: Partial<Sample> = { drawImages }) {
   const owner = openTab();
-  const sample = { ...createSample(createI18n("en")), drawImages };
+  const sample = { ...createSample(createI18n("en")), ...draw };
   const backend = await createGmBackend(sample, "en");
   const table = backend.openGmTable(CAMPAIGN_ID);
   await follow(table);
@@ -176,11 +185,11 @@ test("a moved token reaches the players, and nothing private ever does", async (
   const received = players.tab.received;
   expect(new Set(received.map(({ channel }) => channel))).toEqual(new Set([PLAYERS_CHANNEL]));
   const text = received.map((message) => message.text).join("\n");
-  expect(text).toContain("sample-mira");
+  expect(text).toContain("sample-mira-1");
   const secrets = ["shade", "Shade", "The old inn", "cave", "ogre", "wolf", "hitPoints", upload.id];
   for (const secret of secrets) expect(text).not.toContain(secret);
-  expect(players.table.imageSource("sample-inn")).toBe(PICTURE);
-  expect(players.table.imageSource("sample-cave")).toBeUndefined();
+  expect(players.table.imageSource("sample-inn-1")).toBe(PICTURE);
+  expect(players.table.imageSource("sample-cave-1")).toBeUndefined();
 });
 
 test("another scene, its framing and an image of the visitor reach the players", async () => {
@@ -198,7 +207,7 @@ test("another scene, its framing and an image of the visitor reach the players",
   await vi.waitFor(() => expect(players.view().scene?.framing).toEqual(framing));
   expect(players.view().scene?.tokens).toEqual([]);
   expect(players.table.imageSource(imageId)).toBe(file);
-  expect(players.table.imageSource("sample-inn")).toBeUndefined();
+  expect(players.table.imageSource("sample-inn-1")).toBeUndefined();
 });
 
 test("a players' screen alone waits, and follows the GM screen that opens, closes and returns", async () => {
@@ -272,15 +281,40 @@ test("start again forgets the changes and the images of the visitor, in every GM
   const { id } = valueOf(upload);
   valueOf(await first.table.send(move(105)));
   valueOf(await first.table.send({ type: "show_scene", sceneId: "cave" }));
-  await vi.waitFor(() => expect(players.table.imageSource("sample-cave")).toBeDefined());
+  await vi.waitFor(() => expect(players.table.imageSource("sample-cave-1")).toBeDefined());
 
   valueOf(await second.backend.reset("en"));
   for (const { table } of [first, second]) {
     expect(table.getSnapshot().content).toEqual(before);
     expect(table.imageSource(id)).toBeUndefined();
-    expect(table.imageSource("sample-inn")).toBe(PICTURE);
+    expect(table.imageSource("sample-inn-1")).toBe(PICTURE);
   }
-  await vi.waitFor(() => expect(players.table.imageSource("sample-inn")).toBe(PICTURE));
+  await vi.waitFor(() => expect(players.table.imageSource("sample-inn-1")).toBe(PICTURE));
+});
+
+test("a screen of the players left open gets the new map of another version of the sample", async () => {
+  const pictureOf = ({ table, view }: ReturnType<typeof openPlayers>) =>
+    table.imageSource(view().scene?.image.fileId ?? "");
+  const old = await openGm({});
+  const players = openPlayers();
+  await vi.waitFor(() => expect(pictureOf(players)).toBe(drawing.map));
+  const portrait = players.view().creatures[0]?.imageId;
+  const before = drawing.map;
+
+  drawing.map = new Blob(["new"]);
+  const next = openGm({});
+  closeTab(old.tab);
+  // It took the campaign of the old one, and starts it again.
+  valueOf(await (await next).backend.reset("en"));
+  await vi.waitFor(() => expect(pictureOf(players)).toBe(drawing.map));
+  expect(pictureOf(players)).not.toBe(before);
+  // What did not change is not another picture.
+  expect(players.view().creatures[0]?.imageId).toBe(portrait);
+
+  closeTab((await next).tab);
+  drawing.map = new Blob(["newest"]);
+  await openGm({});
+  await vi.waitFor(() => expect(pictureOf(players)).toBe(drawing.map), 5000);
 });
 
 test("a replaced link closes the players' screens that use it", async () => {
@@ -297,7 +331,7 @@ test("a replaced link closes the players' screens that use it", async () => {
     content: null,
     error: { code: "link_not_valid" },
   });
-  expect(players.table.imageSource("sample-inn")).toBeUndefined();
+  expect(players.table.imageSource("sample-inn-1")).toBeUndefined();
   await openPlayers(key).isConnected();
 });
 
