@@ -14,11 +14,10 @@ players' screen on a sample campaign that stays in your browser, and the light a
 
 ## Status
 
-Early. You cannot play with it yet.
-
-What works: the first start, accounts, campaigns, and the GM screen, which follows the server and recovers after a
-restart. The server can already store images, scenes and tokens and has the link of the players' screen, but
-the interface has no way to add them yet. Light and vision are only in the preview.
+Early. You can already share a map: the GM creates a campaign, turns an image into a scaled map, adds
+characters and monsters, and moves, hides and shows their tokens, while the players' screen follows on
+a TV. Walls, light, vision and combat are not there yet: light and vision are only in a demo of the
+preview.
 The [specification](docs/SPEC.md) describes what is planned.
 
 ## Start with Docker
@@ -88,10 +87,10 @@ With Node 22.18 or newer and the pnpm version pinned in `package.json`:
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-pnpm --filter @lucerna/server start
+LUCERNA_SETUP_CODE=choose-a-code pnpm --filter @lucerna/server start
 ```
 
-Then open http://127.0.0.1:3000. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get pnpm, how to
+Then open http://127.0.0.1:3000 and enter that code to create the administrator. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to get pnpm, how to
 work with reloading and how to run the checks.
 
 ## More
