@@ -45,3 +45,5 @@ One note for each relevant choice: context, decision, consequences.
   again, and what sight will add.
 - [0026: Editor of the map](0026-map-editor.md): the editing mode, how another tool joins it, edits before their
   answer, and the use without a mouse.
+- [0028: Measuring](0028-measuring.md): how squares are counted from wide tokens, on the diagonal and over
+  several legs.
