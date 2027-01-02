@@ -298,6 +298,30 @@ test("start again forgets the changes and the images of the visitor, in every GM
   await vi.waitFor(() => expect(players.table.imageSource("sample-inn-1")).toBe(PICTURE));
 });
 
+test("what happened in play can be undone in another GM screen, and not after starting again", async () => {
+  const first = await openGm();
+  const second = await openGm();
+  const contentOf = ({ table }: typeof first) => table.getSnapshot().content;
+  const before = contentOf(first)?.creatures;
+  const creatureIds = [before?.[0]?.id ?? ""];
+  const damage: CommandInput = { type: "apply_damage", creatureIds, amount: 1 };
+  valueOf(await first.table.send(damage));
+  await vi.waitFor(() => expect(contentOf(second)?.lastStep).toBeDefined());
+  closeTab(first.tab);
+  await settle();
+  const stepId = contentOf(second)?.lastStep?.id ?? 0;
+  valueOf(await second.table.send({ type: "undo", stepId }));
+  expect(contentOf(second)?.creatures).toEqual(before);
+
+  valueOf(await second.table.send(damage));
+  const old = contentOf(second)?.lastStep?.id ?? 0;
+  valueOf(await second.backend.reset("en"));
+  expect(contentOf(second)?.lastStep).toBeUndefined();
+  valueOf(await second.table.send(damage));
+  expect(contentOf(second)?.lastStep?.id).toBeGreaterThan(old);
+  expect(codeOf(await second.table.send({ type: "undo", stepId: old }))).toBe("not_applicable");
+});
+
 test("a screen of the players left open gets the new map of another version of the sample", async () => {
   const pictureOf = ({ table, view }: ReturnType<typeof openPlayers>) =>
     table.imageSource(view().scene?.image.fileId ?? "");

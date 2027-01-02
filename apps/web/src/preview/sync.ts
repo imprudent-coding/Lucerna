@@ -1,5 +1,6 @@
 import type { ImageSize, PlayersView, TableState } from "@lucerna/schema";
 import type { CommandInput, Result } from "../backend/backend.ts";
+import type { MemoryHistory } from "../backend/memory-backend.ts";
 
 // How the tabs of the preview talk to each other. See docs/decisions/0014.
 
@@ -19,6 +20,7 @@ export type StoredImage = ImageSize & { source: Blob };
 /** All that the GM screens share. */
 export interface Campaign {
   tables: TableState[];
+  histories: Map<string, MemoryHistory>;
   images: Map<string, StoredImage>;
   playersKeys: Map<string, string>;
 }
