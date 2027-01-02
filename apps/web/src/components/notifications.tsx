@@ -42,7 +42,8 @@ interface Notify {
    * is a button that also closes the message.
    */
   info: (text: string, topic?: string, action?: NotificationAction) => void;
-  error: (error: BackendError) => void;
+  /** A text is already translated. */
+  error: (error: BackendError | string) => void;
   /** Takes away the one on a topic, when it is no longer true. */
   withdraw: (topic: string) => void;
   /** Takes away all of them. */
@@ -104,7 +105,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     () => ({
       info: (text: string, topic?: string, action?: NotificationAction) =>
         add("info", text, topic, action),
-      error: (error: BackendError) => add("error", errorText(error)),
+      error: (error: BackendError | string) =>
+        add("error", typeof error === "string" ? error : errorText(error)),
       withdraw: (topic: string) =>
         setShown((current) => current.filter((other) => other.topic !== topic)),
       clear: () => setShown([]),

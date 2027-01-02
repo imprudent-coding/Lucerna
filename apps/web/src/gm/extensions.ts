@@ -36,6 +36,10 @@ export interface ModeTool extends Tool {
   readonly takesFocus?: boolean;
   /** It shows a `ToolPanel`, which takes the place of the panel on the right. */
   readonly hasPanel?: boolean;
+  /** It prepares the scene: the keys that change what the players see do nothing meanwhile. */
+  readonly pausesPlay?: boolean;
+  /** What the keys do on the map, for screen readers, in the place of the usual description. */
+  readonly mapHelp?: (t: TFunction) => string;
 }
 
 /** A button that does one thing at once. */

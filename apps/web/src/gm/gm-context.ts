@@ -5,14 +5,17 @@ import type { CommandInput, GmTable } from "../backend/backend.ts";
 import type { SceneToken } from "../map/map-model.ts";
 import type { MapView, TokenMove } from "../rendering/map-view.ts";
 import type { Creatures } from "./creatures/use-creatures.ts";
+import type { Editing } from "./editor/use-scene-edits.ts";
 
 /** What the tools and the panels can use. */
 export interface Gm {
   readonly state: TableState;
   /** With the changes of the last answer, which `state` has from the next rendering. */
   readonly getState: () => TableState;
-  /** The one on the map. */
+  /** The one on the map, with the last edits of this window. */
   readonly scene: Scene | undefined;
+  /** Changes what is drawn on it, such as the walls. */
+  readonly editing: Editing;
   /** Puts another scene on the map, for this window only. The players go on seeing theirs. */
   readonly openScene: (sceneId: string) => void;
   /** Starts a scene from an image, or gives another image to one, in a dialog. */
@@ -39,6 +42,8 @@ export interface Gm {
   /** The active tool, which a tool that has finished can change. */
   readonly modeId: string;
   readonly setMode: (id: string) => void;
+  /** The active tool prepares the scene. See `pausesPlay`. */
+  readonly isPlayPaused: boolean;
   /** Chooses the scene of the players. It asks first, if the grid of the scene is not set. */
   readonly showScene: (sceneId: string) => void;
   /** For all those selected, if it is one of them. At a point of the window, or beside the token. */

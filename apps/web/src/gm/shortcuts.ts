@@ -2,11 +2,15 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { byStrength, useLayer, type Layered } from "./layers.ts";
 
 export interface Shortcut {
-  /** Any of these values of `KeyboardEvent.key`. A letter is given in upper case. */
+  /**
+   * Any of these values of `KeyboardEvent.key`. A letter is given in upper case. With the control key,
+   * or the command key of a Mac, it is `Ctrl+Z` or `Ctrl+Shift+Z`. Shift alone does not count.
+   */
   readonly keys: readonly string[];
   /** Already translated, for the list of the shortcuts. */
   readonly name: string;
-  readonly run: () => void;
+  /** With `false` the key goes on to what the browser does with it. */
+  readonly run: (event: KeyboardEvent) => unknown;
 }
 
 /** Where the keys have a meaning of their own. */
@@ -36,18 +40,19 @@ const listeners = new Set<() => void>();
 function handleKey(event: KeyboardEvent): void {
   // A component that used the key has prevented its default.
   if (event.defaultPrevented || event.isComposing) return;
-  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.altKey) return;
   if (document.querySelector("dialog[open]")) return;
   if (event.target instanceof Element && event.target.closest(OWN_KEYS)) return;
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const name = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const hasControl = event.ctrlKey || event.metaKey;
+  const key = hasControl ? `Ctrl+${event.shiftKey ? "Shift+" : ""}${name}` : name;
   if (PRESSED_KEYS.has(key) && event.target instanceof Element && event.target.closest(PRESSED)) {
     return;
   }
   if (TAB_KEYS.has(key) && event.target instanceof Element && event.target.closest("[role=tablist]")) return; // prettier-ignore
   const shortcut = find(key);
   if (!shortcut) return;
-  event.preventDefault();
-  shortcut.run();
+  if (shortcut.run(event) !== false) event.preventDefault();
 }
 
 function change(next: typeof active): void {
@@ -73,7 +78,7 @@ export function useShortcuts(shortcuts: readonly Shortcut[]): void {
   useEffect(() => {
     const own = (JSON.parse(listed) as Omit<Shortcut, "run">[]).map((entry, index) => ({
       ...entry,
-      run: () => latest.current[index]?.run(),
+      run: (event: KeyboardEvent) => latest.current[index]?.run(event),
     }));
     const entry = { layer, shortcuts: own };
     change([...active, entry]);
@@ -86,9 +91,10 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** All those that work now, for the help. */
-export function useActiveShortcuts(): readonly Shortcut[] {
+/** All those that work now, or only those of the active tool, for the help. */
+export function useActiveShortcuts(only?: "tool"): readonly Shortcut[] {
   return useSyncExternalStore(subscribe, () => active)
+    .filter(({ layer }) => !only || layer === only)
     .flatMap(({ shortcuts }) => shortcuts)
     .filter((shortcut) => find(shortcut.keys[0] ?? "") === shortcut);
 }

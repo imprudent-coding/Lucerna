@@ -9,12 +9,14 @@ import { ScreenIcon } from "./icons.tsx";
 /** In the top bar: the scene that the players see now, and the ways to change it. */
 export function PlayersBar() {
   const { t } = useTranslation();
-  const { state, scene, showScene } = useGm();
+  const { state, scene, showScene, isPlayPaused } = useGm();
   const shown = state.scene;
   const showThis = () => {
     if (scene) showScene(scene.id);
   };
-  useShortcuts([{ keys: ["S"], name: t("gm.players.showThisKey"), run: showThis }]);
+  useShortcuts(
+    isPlayPaused ? [] : [{ keys: ["S"], name: t("gm.players.showThisKey"), run: showThis }],
+  );
   const name = shown?.name ?? t("gm.players.nothing");
   return (
     <div className="players-bar" data-shown={shown !== undefined}>
