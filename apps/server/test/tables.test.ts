@@ -545,7 +545,7 @@ const CROSSED: Record<CommandType, [fields: object, answer: object]> = {
   undo: [{ stepId: 1 }, rejected("not_applicable", { reason: "changed_elsewhere" })],
   // When these are supported, each must answer as the others.
   set_vision_mode: [{ visionMode: "party" }, notYet],
-  prepare_scene: [{ sceneId: "bob-s1" }, notYet],
+  prepare_scene: [bobScene, missing("scene", "bob-s1")],
   paint_fog: [
     { sceneId: "bob-s1", action: "cover", shape: { type: "brush", points: [[1, 1]], radius: 9 } },
     notYet,
