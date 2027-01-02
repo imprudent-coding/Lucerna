@@ -27,6 +27,7 @@ const view = {
   retryImages: vi.fn(),
   toClient: (point: Point) => point,
   fromClient: (point: Point) => point,
+  camera: { center: [0, 0], scale: 1 },
   visibleRect: { x: 0, y: 0, width: 1400, height: 1400 },
   dispose: vi.fn(),
 };
