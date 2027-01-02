@@ -5,7 +5,14 @@ import {
   segment,
   segmentIntersection,
 } from "@lucerna/engine";
-import { zoneSchema, type Point, type Scene, type Wall, type Zone } from "@lucerna/schema";
+import {
+  MAX_POINTS,
+  zoneSchema,
+  type Point,
+  type Scene,
+  type Wall,
+  type Zone,
+} from "@lucerna/schema";
 import type { Spot } from "./find.ts";
 
 const SAME = 1e-6;
@@ -17,10 +24,11 @@ export const outlinesOf = (zones: readonly Zone[]): Wall[] =>
     return first ? [{ id, points: [...polygon, first] }] : [];
   });
 
-export type ZoneProblem = "crosses" | "flat";
+export type ZoneProblem = "crosses" | "flat" | "tooMany";
 
 /** Why a zone cannot have this outline. */
 export function zoneProblem(polygon: readonly Point[]): ZoneProblem | null {
+  if (polygon.length > MAX_POINTS) return "tooMany";
   const zone = { id: "zone", type: "indoor", polygon };
   if (polygon.length < 3 || !zoneSchema.safeParse(zone).success) return "flat";
   return crossesItself(polygon) ? "crosses" : null;

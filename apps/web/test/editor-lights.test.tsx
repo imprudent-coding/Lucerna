@@ -334,3 +334,30 @@ test("a zone ends where the last click was, or on its first corner, and not near
     click(point);
   await expectScene({ zones: [{}, { polygon: [[420, 420], [560, 420], [560, 560]] }] }); // prettier-ignore
 });
+
+test("a zone that cannot be closed yet is kept when the tool changes", async () => {
+  const { user, current, expectScene } = await openEditor();
+  await user.keyboard("6");
+  // The side from the last corner to the first crosses the second one.
+  const open: Point[] = [[70, 210], [350, 210], [350, 70], [490, 70], [490, 350], [420, 140]]; // prettier-ignore
+  for (const point of open) click(point);
+  await user.keyboard("1");
+  expect(screen.getByText(/^The zone is not finished yet/)).toBeTruthy();
+  expect(current().zones).toEqual([]);
+  await user.keyboard("vd6");
+  await user.keyboard("{Backspace}{Enter}");
+  await expectScene({ zones: [{ polygon: open.slice(0, 5) }] });
+  await user.keyboard("16{Enter}1");
+  expect(current().zones).toHaveLength(1);
+});
+
+test("two lights dragged together stay off the walls", async () => {
+  const { user, current } = await openEditor({
+    walls: [{ id: "w", points: [[350, 0], [350, 700]] }],
+    lights: [torch("a", [105, 105]), torch("b", [245, 245])],
+  }); // prettier-ignore
+  await user.keyboard("5{Control>}a{/Control}");
+  drag([105, 105], [210, 105]);
+  await waitFor(() => expect(current().lights[0]?.position[0]).toBeGreaterThan(200));
+  expect(Math.abs((current().lights[1]?.position[0] ?? 350) - 350)).toBeGreaterThan(6.9);
+});

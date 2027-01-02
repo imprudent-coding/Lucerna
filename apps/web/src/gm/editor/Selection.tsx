@@ -1,5 +1,13 @@
 import { pointSegmentDistance, segment } from "@lucerna/engine";
-import type { Language, Light, Opening, Point, Scene, Wall } from "@lucerna/schema";
+import {
+  MAX_POINTS,
+  type Language,
+  type Light,
+  type Opening,
+  type Point,
+  type Scene,
+  type Wall,
+} from "@lucerna/schema";
 import {
   deleteElements,
   deleteSegment,
@@ -29,7 +37,7 @@ import { countElements, describeAim, describeElements, describeLength, describeP
 import { useEditor, useToolHistory } from "./editor-context.ts";
 import { circlesOf, endHandlesOf, handlesOf, refusalSign, selectedLightsAndZones, selectedShapesOf, shapesOf, shapesOfLights, snapSign } from "./elements.ts"; // prettier-ignore
 import { countAt, findAny, findSpot, idsInside, type FoundAny, type Spot } from "./find.ts";
-import { aimLight, changeLights, circleHandle, duplicateLights, LIGHT_PRESETS, nextPreset, radiusOf, withCircle, withLook, type LightCircle, type LightLook } from "./lights.ts"; // prettier-ignore
+import { aimLight, changeLights, circleHandle, duplicateLights, keepOffWalls, LIGHT_PRESETS, nextPreset, radiusOf, withCircle, withLook, type LightCircle, type LightLook } from "./lights.ts"; // prettier-ignore
 import { LightNote, LightSettings } from "./LightSettings.tsx";
 import { newId } from "./new-id.ts";
 import { OpeningTypeButtons } from "./OpeningTypeButtons.tsx";
@@ -313,10 +321,16 @@ export function Selection({ scene, placing }: Props) {
     return {
       after: withOutline(before, zoneId, moved),
       target,
-      problem: problem ? t(`gm.editor.zones.${problem}`) : undefined,
+      problem: problem ? t(`gm.editor.zones.${problem}`, { max: MAX_POINTS }) : undefined,
     };
   };
   const moveTo = (held: Grab, pointer: Aimed): Moving => {
+    const moving = moveWith(held, pointer);
+    if (held.kind !== "elements") return moving;
+    // Those that come along can end on a wall, or a wall can come on them.
+    return { ...moving, after: keepOffWalls(moving.after, held.ids, pointer.isSnapping) };
+  };
+  const moveWith = (held: Grab, pointer: Aimed): Moving => {
     const { before, start, corner } = held;
     const { position } = pointer;
     const wanted: Point = [corner[0] + position[0] - start[0], corner[1] + position[1] - start[1]];
@@ -415,8 +429,8 @@ export function Selection({ scene, placing }: Props) {
   const setOutline = (zoneId: string, polygon: Point[], next: ZoneSpot | null, text: string) => {
     const problem = zoneProblem(polygon);
     if (problem) {
-      notify.info(t(`gm.editor.zones.${problem}`), "editor");
-      return say(t(`gm.editor.zones.${problem}`));
+      notify.info(t(`gm.editor.zones.${problem}`, { max: MAX_POINTS }), "editor");
+      return say(t(`gm.editor.zones.${problem}`, { max: MAX_POINTS }));
     }
     if (editing.commit(scene, withOutline(scene, zoneId, polygon)) !== "sent") return;
     setZoneSpot(next);

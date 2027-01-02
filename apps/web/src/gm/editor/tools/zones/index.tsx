@@ -1,5 +1,5 @@
 import { crossesItself, distance } from "@lucerna/engine";
-import type { Point, Scene } from "@lucerna/schema";
+import { MAX_POINTS, type Point, type Scene } from "@lucerna/schema";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../../components/buttons.tsx";
@@ -23,11 +23,18 @@ import type { EditorTool } from "../../tools.ts";
 import { useLive } from "../../use-live.ts";
 import { useOutline } from "../../use-outline.ts";
 import { usePointer, type Aimed } from "../../use-pointer.ts";
-import { addZone, isSameOutline, outlinesOf, sideCrosses, zoneProblem } from "../../zones.ts";
+import {
+  addZone,
+  isSameOutline,
+  outlinesOf,
+  sideCrosses,
+  zoneProblem,
+  type ZoneProblem,
+} from "../../zones.ts";
 
 const WAYS = ["draw", "room"] as const;
 type Way = (typeof WAYS)[number];
-type Problem = "crosses" | "flat" | "noRoom" | "alreadyZone";
+type Problem = ZoneProblem | "noRoom" | "alreadyZone";
 
 const SAME = 1e-6;
 const COLOR = "#ffb020";
@@ -52,11 +59,11 @@ function Zones({ scene }: { scene: Scene }) {
     () => ({ ...scene, walls: [...scene.walls, ...outlinesOf(scene.zones)] }),
     [scene],
   );
-  const outline = useOutline(scene, attracting);
-  const { corners, readPoints, aimAt, clear, removeLast } = outline;
+  const outline = useOutline(scene, attracting, editing.unfinished.get(scene.id));
+  const { corners, readCorners, readPoints, aimAt, clear, removeLast } = outline;
 
   const refuse = (problem: Problem) => {
-    const text = t(`gm.editor.zones.${problem}`);
+    const text = t(`gm.editor.zones.${problem}`, { max: MAX_POINTS });
     notify.info(text, "editor");
     say(text);
   };
@@ -74,12 +81,19 @@ function Zones({ scene }: { scene: Scene }) {
   const finish = () => {
     if (save(readPoints())) clear();
   };
+  /** What cannot be saved waits for the GM to come back to this tool. */
   const leave = () => {
+    const corners = readCorners();
     const points = readPoints();
-    if (points.length === 0) return;
-    if (zoneProblem(points) === null) return finish();
-    clear();
-    say(t("gm.editor.select.cancelled"));
+    const isKept = points.length > 2 && (zoneProblem(points) !== null || !save(points));
+    if (!isKept) {
+      editing.unfinished.delete(scene.id);
+      if (points.length === 1 || points.length === 2) say(t("gm.editor.select.cancelled"));
+      return;
+    }
+    if (editing.unfinished.get(scene.id) === corners) return;
+    editing.unfinished.set(scene.id, corners);
+    notify.info(t("gm.editor.zones.kept"), "editor");
   };
 
   const place = (pointer: Aimed) => {
@@ -165,6 +179,7 @@ function Zones({ scene }: { scene: Scene }) {
 
   const chooseWay = (next: Way) => {
     leave();
+    outline.restore((next === "draw" && editing.unfinished.get(scene.id)) || []);
     setWay(next);
     say(t(`gm.editor.zones.way.${next}`));
     focusMap();
@@ -175,7 +190,10 @@ function Zones({ scene }: { scene: Scene }) {
     if (readRect()) stopRect();
     // Many corners are not lost for a side that crosses another: it can be taken back.
     else if (readPoints().length > 2) finish();
-    else leave();
+    else if (readCorners().length > 0) {
+      clear();
+      say(t("gm.editor.select.cancelled"));
+    }
   };
   useShortcuts([
     {
@@ -188,7 +206,7 @@ function Zones({ scene }: { scene: Scene }) {
   ]);
   useToolHistory(rect ? { undo: stopRect, redo: null } : outline.history);
 
-  // Another tool, another scene and the end of the editor keep what was drawn, if it is a zone.
+  // Another tool, another scene and the end of the editor keep what was drawn.
   const atEnd = useRef(() => {});
   useEffect(() => {
     atEnd.current = () => {

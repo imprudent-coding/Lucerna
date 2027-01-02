@@ -12,7 +12,7 @@ import type { Aimed, Pointer } from "./use-pointer.ts";
 const SAME_PLACE = { mouse: 6, pen: 6, touch: 12 };
 
 /** A corner, and where it was clicked: the second click of a double click is there, not where it snapped. */
-interface Corner {
+export interface Corner {
   readonly point: Point;
   readonly clicked: Point;
 }
@@ -23,10 +23,14 @@ const isSame = (a: Point, b: Point) => distance(a, b) < 1e-6;
  * What the pen and the tool of the zones have in common: the corners put one by one, where a click ends
  * them, and those taken away and put back. `attracting` has the walls that corners snap to.
  */
-export function useOutline(scene: Scene, attracting: Pick<Scene, "image" | "walls" | "grid">) {
+export function useOutline(
+  scene: Scene,
+  attracting: Pick<Scene, "image" | "walls" | "grid">,
+  initial: readonly Corner[] = [],
+) {
   const { t } = useTranslation();
   const { say } = useEditor();
-  const [corners, setCorners, readCorners] = useLive<readonly Corner[]>([]);
+  const [corners, setCorners, readCorners] = useLive<readonly Corner[]>(initial);
   /** The last one at the end. */
   const [removed, setRemoved, readRemoved] = useLive<readonly Corner[]>([]);
   const readPoints = () => readCorners().map(({ point }) => point);
@@ -110,7 +114,9 @@ export function useOutline(scene: Scene, attracting: Pick<Scene, "image" | "wall
   };
   return {
     corners,
+    readCorners,
     readPoints,
+    restore: setCorners,
     aimAt,
     endAt,
     isStill,
