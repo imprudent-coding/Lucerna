@@ -31,8 +31,6 @@ export interface Gm {
   readonly selected: readonly SceneToken[];
   /** In place of those selected before. */
   readonly select: (tokenIds: readonly string[]) => void;
-  /** Gives the focus to the map, for a tool that uses Enter: on a button it would press it. */
-  readonly focusMap: () => void;
   /** Null while it is not ready. */
   readonly view: MapView | null;
   readonly imageSource: GmTable["imageSource"];

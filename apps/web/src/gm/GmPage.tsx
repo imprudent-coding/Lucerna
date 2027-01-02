@@ -197,6 +197,10 @@ function GmScreen({
         : null,
     [scene, tokens, table, selectedIds, hasMapFocus, isMovable, isGridHidden],
   );
+  const isOnMap = mode?.kind === "mode" && mode.takesFocus === true;
+  useEffect(() => {
+    if (isOnMap) mapFocus.current?.focus();
+  }, [isOnMap]);
   const hasToolPanel = model !== null && mode?.kind === "mode" && mode.hasPanel === true;
   const isPanelShown = isPanelOpen || hasToolPanel;
   useEffect(() => {
@@ -247,7 +251,6 @@ function GmScreen({
       tokens,
       selected,
       select,
-      focusMap,
       view,
       imageSource: table.imageSource,
       modeId,
@@ -271,7 +274,6 @@ function GmScreen({
       tokens,
       selected,
       select,
-      focusMap,
       view,
       table,
       modeId,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/buttons.tsx";
 import { Icon } from "../../../components/icons.tsx";
@@ -19,7 +19,7 @@ const FILL = { color: "#9ccf8b", alpha: 0.2 } as const;
 /** Sends a part of the map to the players' screen, then leaves the pointer as it was. */
 function Framing() {
   const { t } = useTranslation();
-  const { state, scene, view, setMode, showScene, focusMap } = useGm();
+  const { state, scene, view, setMode, showScene } = useGm();
   const { area, isHere, frame, frameView, showWholeMap } = useFraming();
   const [drawn, setDrawn] = useState<ReturnType<typeof rectBetween> | null>(null);
   const leave = () => setMode("select");
@@ -28,7 +28,6 @@ function Framing() {
     leave();
   };
 
-  useEffect(focusMap, [focusMap]);
   useMapCursor(isHere ? "crosshair" : null);
   useMapEvents({
     onDrag: ({ phase, start, position }) => {
@@ -100,5 +99,6 @@ export default {
       <path d="M16.5 8.5v4h-5" strokeDasharray="2 1.5" />
     </Icon>
   ),
+  takesFocus: true,
   Active: Framing,
 } satisfies GmTool;

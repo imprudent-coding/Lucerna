@@ -27,6 +27,8 @@ export interface ModeTool extends Tool {
    * draws with `MapOverlay`.
    */
   readonly Active?: ComponentType;
+  /** The map has the focus when it starts, for a tool that uses Enter: on a button it would press it. */
+  readonly takesFocus?: boolean;
   /** It shows a `ToolPanel`, which takes the place of the panel on the right. */
   readonly hasPanel?: boolean;
 }
