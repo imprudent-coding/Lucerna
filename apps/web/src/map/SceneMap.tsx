@@ -68,11 +68,11 @@ export function SceneMap({
       onPointerMove: (pointer) => latest.current.onPointerMove?.(pointer),
       onTokensMove: (moves) => latest.current.onTokensMove?.(moves),
       onCameraChange: (camera) => latest.current.onCameraChange?.(camera),
+      onImageLoading: () => setStatus("loading"),
       onImageShown: () => setStatus("ready"),
       onImageError: (error) => {
         log(error);
-        // The players keep seeing the map before it.
-        setStatus((last) => (!isInteractive && last === "ready" ? last : "imageFailed"));
+        setStatus("imageFailed");
       },
     }).then(
       (newView) => {

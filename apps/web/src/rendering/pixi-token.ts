@@ -10,6 +10,8 @@ const RADIUS = 42;
 const INK = "#15120f";
 const SELECTION = "#ffffff";
 const FOCUS = "#ffc14d";
+/** The turn of its creature, to be found at once on a TV. */
+const ACTIVE = "#ffc14d";
 const HIDDEN_ALPHA = 0.5;
 const FADE_MS = 300;
 
@@ -39,6 +41,11 @@ export class PixiToken {
   readonly #hidden = dashedCircle(RADIUS, 12);
   readonly #selection = outline(RADIUS + 5, SELECTION);
   readonly #focus = outline(RADIUS + 11, FOCUS);
+  readonly #active = new Graphics()
+    .circle(0, 0, RADIUS + 9)
+    .stroke({ width: 18, color: INK })
+    .circle(0, 0, RADIUS + 9)
+    .stroke({ width: 12, color: ACTIVE });
   #token: MapToken | null = null;
   #initialsTexture: Texture | null = null;
   /** The last one is the current one. The one before it, if any, is being replaced. */
@@ -49,7 +56,7 @@ export class PixiToken {
   constructor(context: TokenContext) {
     this.#context = context;
     this.#body.addChild(this.#initials, this.#covers, this.#ring);
-    this.container.addChild(this.#body, this.#hidden, this.#selection, this.#focus);
+    this.container.addChild(this.#body, this.#active, this.#hidden, this.#selection, this.#focus);
   }
 
   update(token: MapToken, gridSize: number): void {
@@ -60,6 +67,7 @@ export class PixiToken {
     this.#body.alpha = token.isHidden ? HIDDEN_ALPHA : 1;
     this.#ring.tint = token.color;
     this.#hidden.visible = token.isHidden;
+    this.#active.visible = token.isActive ?? false;
     this.#selection.visible = token.isSelected;
     this.#focus.visible = token.isFocused;
     const initials = toInitials(token.name);
