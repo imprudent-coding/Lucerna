@@ -25,17 +25,21 @@ export type Condition = z.infer<typeof conditionSchema>;
 export const visibilitySchema = z.enum(["everyone", "gm_only"]);
 export type Visibility = z.infer<typeof visibilitySchema>;
 
+/** When a turn counts for the duration of a marker. Absent for its end. */
+const countsAtSchema = z.literal("start").optional();
+
 const markerFields = {
   visibility: visibilitySchema,
   /**
-   * Absent when the marker stays until it is removed. One less at the end of each turn of `turnOf`: at 0
-   * the marker goes away.
+   * Absent when the marker stays until it is removed. One less at the end of each turn of `turnOf`, or at its
+   * start: at 0 the marker goes away. It is left at 0 only by the deletion of a creature, until the next turn.
    */
   roundsLeft: z.int().min(0).max(MAX_ROUNDS).optional(),
   /** The creature whose turns count. Absent for the one that has the marker. It can have been deleted. */
   turnOf: idSchema.optional(),
+  countsAt: countsAtSchema,
   /**
-   * Added during a turn of that creature, or its turn of this round has already counted: the next end does
+   * Added during a turn of that creature, or its turn of this round has already counted: the next one does
    * not count.
    */
   addedInTurn: z.literal(true).optional(),
@@ -47,6 +51,7 @@ const newMarkerFields = {
   visibility: visibilitySchema,
   roundsLeft: z.int().min(1).max(MAX_ROUNDS).optional(),
   turnOf: idSchema.optional(),
+  countsAt: countsAtSchema,
 };
 const deathSavesSchema = z.int().min(0).max(MAX_DEATH_SAVES);
 
@@ -97,15 +102,24 @@ function slotOf(marker: Exclude<StatusMarker, { type: "custom" }>): string {
   }
 }
 
+/** The conditions, exhaustion, concentration and a vital state. */
+export const RULE_MARKERS = conditionSchema.options.length + 3;
+
 export const statusMarkersSchema = z
   .array(statusMarkerSchema)
-  .max(MAX_MARKERS, { abort: true })
+  .max(MAX_MARKERS + RULE_MARKERS, { abort: true })
   .superRefine((markers, ctx) => {
+    if (markers.filter(({ type }) => type === "custom").length > MAX_MARKERS) {
+      ctx.addIssue(customIssue("out_of_range", [], { of: "count", max: MAX_MARKERS }));
+    }
     const slots = new Set<string>();
     const customIds = new Set<string>();
     for (const [index, marker] of markers.entries()) {
       // Whose turns count means nothing without how many.
-      if (marker.roundsLeft === undefined && (marker.turnOf ?? marker.addedInTurn) !== undefined) {
+      if (
+        marker.roundsLeft === undefined &&
+        (marker.turnOf ?? marker.addedInTurn ?? marker.countsAt) !== undefined
+      ) {
         ctx.addIssue(customIssue("missing_field", [index, "roundsLeft"], {}));
       }
       if (marker.type === "custom") {

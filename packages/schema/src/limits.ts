@@ -66,6 +66,7 @@ export const MAX_TIPS = 1_000;
 export const MAX_SCENES = 1_000;
 export const MAX_APPEARANCES = 100;
 export const MAX_QUICK_CARDS = 200;
+/** Custom markers of a creature. The others are limited by their kind, so that the rules can always add theirs. */
 export const MAX_MARKERS = 100;
 export const MAX_EFFECTS = 500;
 export const MAX_CONTROLLERS = 100;
