@@ -1,0 +1,33 @@
+.measure-note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.measure-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  margin: 0;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.measure-label span {
+  display: block;
+}
+
+.measure-label span:last-child {
+  font-weight: 600;
+}
+
+.measure-task .button {
+  flex: none;
+}

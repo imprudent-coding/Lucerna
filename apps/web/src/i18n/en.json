@@ -379,6 +379,29 @@
       "deleted": "The scene {{name}} has been deleted.",
       "noGrid": "Grid to set"
     },
+    "measure": {
+      "title": "Measure a distance",
+      "help": "Drag, or click for each leg. Esc clears.",
+      "mapHelp": "The arrow keys move the point by one square. Enter starts the measurement or adds a leg, and says the distance. Esc clears it.",
+      "enter": "Start, or add a leg",
+      "escape": "Clear the measurement, or leave the tool",
+      "clear": "Clear",
+      "cleared": "Measurement cleared.",
+      "started": "Start: column {{column, number}}, row {{row, number}}.",
+      "length_one": "{{count, number}} square ({{distance}})",
+      "length_other": "{{count, number}} squares ({{distance}})",
+      "last": "Last leg: {{length}}",
+      "total": "Total: {{length}}",
+      "rule": {
+        "same": "Every square counts as one, also on the diagonal.",
+        "alternating": "On the diagonal, squares count as one and two in turn."
+      },
+      "use": {
+        "same": "Diagonals as one",
+        "alternating": "Diagonals as 1, 2, 1, 2"
+      },
+      "noGrid": "The grid of this scene is not set yet, so distances would be wrong."
+    },
     "scale": {
       "title": "Scale and grid",
       "searching": "Looking for the grid in the drawing…",
