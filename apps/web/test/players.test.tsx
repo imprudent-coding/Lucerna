@@ -182,7 +182,7 @@ test.each<[BackendError, RegExp]>([
   expect(document.title).toBe(TITLE);
 });
 
-test("a map that fails does not hide the one before it, and the console stays empty", async () => {
+test("the page says that another map is loading or fails, and the console stays empty", async () => {
   const logs = (["error", "warn", "log"] as const).map((name) => vi.spyOn(console, name));
   vi.mocked(createMapView).mockImplementationOnce((_, given) => {
     options = given;
@@ -194,8 +194,10 @@ test("a map that fails does not hide the one before it, and the console stays em
   expect(text()).toBe("The image of the map cannot be loaded.");
   act(() => options?.onImageShown?.());
   expect(text()).toBe("");
+  act(() => options?.onImageLoading?.());
+  expect(text()).toBe("Loading the map…");
   act(() => options?.onImageError?.(new Error("HTTP 503")));
-  expect(text()).toBe("");
+  expect(text()).toBe("The image of the map cannot be loaded.");
   for (const log of logs) expect(log).not.toHaveBeenCalled();
 });
 

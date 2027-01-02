@@ -41,7 +41,7 @@ const ZOOM_STEP = 1.5;
 const FLIGHT_MS = 300;
 /** The framing of the players' screen changes more slowly, to be followed from a distance. */
 const FRAMING_MS = 900;
-/** From one map to another on the players' screen. */
+/** For a new map on the players' screen, from black. */
 const MAP_FADE_MS = 700;
 /** How long dropped tokens wait for the model to change. */
 const ANSWER_MS = 1000;
@@ -55,7 +55,7 @@ const EMPTY_MAP: MapModel = {
   tokens: [],
 };
 
-/** A map that is loading while another one, or nothing, is on the screen. */
+/** A map that is loading while nothing is on the screen. */
 interface NextMap {
   model: MapModel;
   readonly picture: PixiPicture;
@@ -157,7 +157,7 @@ export class PixiMapView implements MapView {
       this.#tokenLayer,
       this.#shapeLayers.above,
     );
-    this.#world.visible = options.isInteractive;
+    this.#setVisible(options.isInteractive);
     const { canvas } = this;
     // Otherwise it would take part in the size of the container that it follows.
     canvas.style.position = "absolute";
@@ -187,10 +187,8 @@ export class PixiMapView implements MapView {
 
   update(model: MapModel): void {
     if (this.#isDisposed) return;
-    if (!this.#options.isInteractive) {
-      if (model.image.source !== this.#model.image.source) return this.#prepare(model);
-      // The map that was loading is no longer wanted.
-      this.#dropNext();
+    if (!this.#options.isInteractive && model.image.source !== this.#model.image.source) {
+      return this.#prepare(model);
     }
     this.#apply(model);
   }
@@ -664,14 +662,17 @@ export class PixiMapView implements MapView {
     }, onFailure);
   }
 
-  /** Loads another map, and leaves on the screen what is there. */
+  /**
+   * Loads another map. What was there goes at once: nothing tells any more what the players can see of it.
+   */
   #prepare(model: MapModel): void {
     const { image, tokens } = model;
     if (this.#next?.model.image.source !== image.source) {
-      this.#dropNext();
+      this.#empty();
       const picture = new PixiPicture(this.#renderer, this.#light, this.#retries);
       const next: NextMap = { model, picture, images: [] };
       this.#next = next;
+      this.#options.onImageLoading?.();
       const onFailure = (error: unknown) => this.#options.onImageError?.(error);
       picture.load(image.source, image, onFailure).then((isComplete) => {
         if (isComplete && this.#next === next) this.#showNext(next);
@@ -689,18 +690,41 @@ export class PixiMapView implements MapView {
 
   #showNext({ model, picture, images }: NextMap): void {
     this.#next = null;
-    this.#fadeOutCopy();
     this.#picture.clear();
     this.#picture.container.destroy();
     this.#picture = picture;
     this.#world.addChildAt(picture.container, 0);
-    this.#world.visible = true;
+    this.#setVisible(true);
     // Its size can have been corrected while it was loading.
     picture.resize(model.image);
     this.#apply(model);
     for (const use of images) use.release();
     this.#draw(performance.now());
+    if (this.#hasMotion() && !document.hidden) {
+      this.canvas.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: MAP_FADE_MS,
+        easing: "ease-in-out",
+      });
+    }
     this.#options.onImageShown?.();
+  }
+
+  /** As before the first map, on the screen too. */
+  #empty(): void {
+    this.#dropNext();
+    this.#destroyTokens();
+    this.#picture.clear();
+    this.#setVisible(false);
+    this.#model = EMPTY_MAP;
+    const now = performance.now();
+    this.#board.update(EMPTY_MAP, now);
+    this.#fogs.set(null, now, 0);
+  }
+
+  /** PixiJS does not even clear the canvas for a container that is not visible, so the canvas is hidden too. */
+  #setVisible(isVisible: boolean): void {
+    this.#world.visible = isVisible;
+    this.canvas.style.visibility = isVisible ? "visible" : "hidden";
   }
 
   #dropNext(): void {
@@ -710,28 +734,6 @@ export class PixiMapView implements MapView {
     next.picture.clear();
     next.picture.container.destroy();
     for (const use of next.images) use.release();
-  }
-
-  /** Covers the canvas with what it shows now, which fades. The map itself can then go at once. */
-  #fadeOutCopy(): void {
-    // In a hidden page the animation would not end, and each copy would stay in memory.
-    if (this.#model === EMPTY_MAP || this.#isLost || !this.#hasMotion() || document.hidden) return;
-    const { canvas } = this;
-    const copy = document.createElement("canvas");
-    copy.width = canvas.width;
-    copy.height = canvas.height;
-    // The canvas can be read only in the same task that draws it.
-    this.#draw(performance.now());
-    copy.getContext("2d")?.drawImage(canvas, 0, 0);
-    // Opaque around the map too, or the new one would appear there at once.
-    copy.style.cssText =
-      "position: absolute; inset: 0; width: 100%; height: 100%; background: var(--background)";
-    canvas.after(copy);
-    const fade = copy.animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: MAP_FADE_MS,
-      easing: "ease-in-out",
-    });
-    fade.onfinish = () => copy.remove();
   }
 
   #destroyTokens(): void {
@@ -748,16 +750,12 @@ export class PixiMapView implements MapView {
     this.#isLost = false;
     this.#light.invalidate();
     const wanted = this.#next?.model ?? this.#model;
-    this.#dropNext();
-    this.#destroyTokens();
     if (!this.#options.isInteractive) {
-      // The server could refuse the map that was shown, if another one was on its way.
-      this.#picture.clear();
-      this.#world.visible = false;
-      this.#model = EMPTY_MAP;
+      this.#empty();
       if (wanted !== EMPTY_MAP) this.#prepare(wanted);
       return;
     }
+    this.#destroyTokens();
     this.#loadPicture();
     this.update(wanted);
   };

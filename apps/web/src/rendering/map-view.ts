@@ -105,8 +105,8 @@ export interface TokenMove {
 
 export interface MapViewOptions {
   /**
-   * `false` for the players' screen: pointers do nothing, and send no events. There another map takes
-   * the place of the old one, with all its tokens, only when its image is complete.
+   * `false` for the players' screen: pointers do nothing, and send no events. There the old map goes at
+   * once when another one is given, which appears with all its tokens when its image is complete.
    */
   readonly isInteractive: boolean;
   readonly onClick?: (event: MapPointerEvent) => void;
@@ -138,6 +138,8 @@ export interface MapViewOptions {
    * with `toClient` or a zoom level up to date.
    */
   readonly onCameraChange?: (camera: Camera) => void;
+  /** Only on the players' screen: nothing is shown until the image of another map is complete. */
+  readonly onImageLoading?: () => void;
   /** The map image is on the screen. */
   readonly onImageShown?: () => void;
   /** For each attempt. It goes on trying, less and less often, unless the server refuses. */
