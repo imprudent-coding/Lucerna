@@ -22,6 +22,8 @@ import { PANELS, TOKEN_ACTIONS, TOOLS, type TokenAction } from "./extensions.ts"
 import { CreatureDialogs } from "./creatures/CreatureDialogs.tsx";
 import { PlaceCreatures } from "./creatures/PlaceCreatures.tsx";
 import { toggle, useCreatures } from "./creatures/use-creatures.ts";
+import { SceneElements } from "./editor/SceneElements.tsx";
+import { useSceneEdits } from "./editor/use-scene-edits.ts";
 import { GmContext, type Gm } from "./gm-context.ts";
 import "./gm.css";
 import { LayerContext } from "./layers.ts";
@@ -132,10 +134,11 @@ function GmScreen({
   const { pending, moveTokens, stepTokens } = useTokenMoves(send);
   const removeTokens = useTokenRemoval(state, send);
 
-  const scene =
+  const savedScene =
     state.scenes.find(({ id }) => id === chosenSceneId) ??
     state.scene ??
     sortScenes(state.scenes)[0];
+  const { scene, drawnScene, editing } = useSceneEdits(table, state, savedScene);
   const tokens = useMemo(
     () => (scene ? listSceneTokens(state, scene.id, positionsOf(pending)) : []),
     [state, scene, pending],
@@ -203,16 +206,18 @@ function GmScreen({
   const isMovable = mode?.kind === "mode" && mode.movesTokens === true;
   const model = useMemo(
     () =>
-      scene
-        ? toGmMapModel(scene, tokens, table.imageSource, {
+      drawnScene
+        ? toGmMapModel(drawnScene, tokens, table.imageSource, {
             selectedIds,
             hasFocus: hasMapFocus,
             isMovable,
-            hasGrid: !isGridHidden && !hasProvisionalGrid(scene),
+            hasGrid: !isGridHidden && !hasProvisionalGrid(drawnScene),
           })
         : null,
-    [scene, tokens, table, selectedIds, hasMapFocus, isMovable, isGridHidden],
+    [drawnScene, tokens, table, selectedIds, hasMapFocus, isMovable, isGridHidden],
   );
+  const isPlayPaused = mode?.kind === "mode" && mode.pausesPlay === true;
+  const mapHelp = mode?.kind === "mode" ? mode.mapHelp : undefined;
   const isOnMap = mode?.kind === "mode" && mode.takesFocus === true;
   useEffect(() => {
     if (isOnMap) mapFocus.current?.focus();
@@ -259,6 +264,7 @@ function GmScreen({
       state,
       getState: () => table.getSnapshot().content ?? state,
       scene,
+      editing,
       openScene,
       importMap,
       fileNameOf,
@@ -273,6 +279,7 @@ function GmScreen({
       imageSource: table.imageSource,
       modeId,
       setMode,
+      isPlayPaused,
       showScene,
       openTokenMenu,
       send,
@@ -284,6 +291,7 @@ function GmScreen({
     [
       state,
       scene,
+      editing,
       openScene,
       importMap,
       fileNameOf,
@@ -297,6 +305,7 @@ function GmScreen({
       table,
       modeId,
       setMode,
+      isPlayPaused,
       showScene,
       openTokenMenu,
       send,
@@ -431,10 +440,11 @@ function GmScreen({
               <div
                 ref={mapFocus}
                 className="gm-map-focus"
-                role="group"
+                // With `application`, a screen reader leaves the arrows to the tool.
+                role={mapHelp ? "application" : "group"}
                 tabIndex={0}
                 aria-label={t("gm.map.label")}
-                aria-description={t("gm.map.help")}
+                aria-description={mapHelp?.(t) ?? t("gm.map.help")}
                 onFocus={() => setHasMapFocus(true)}
                 onBlur={() => setHasMapFocus(false)}
                 // From the keyboard only: the pointer does not reach this element.
@@ -443,6 +453,7 @@ function GmScreen({
                   openSelectedMenu();
                 }}
               />
+              {drawnScene && <SceneElements scene={drawnScene} isEditing={isPlayPaused} />}
               <LayerContext value="tool">
                 {creatures.placing ? (
                   <PlaceCreatures placing={creatures.placing} />

@@ -1,0 +1,66 @@
+# 0026: Editor of the map
+
+## Context
+
+The GM draws walls in this task, then openings, lights and zones in the next ones. All of them change the scene with
+the steps of note 0024, and none may disturb play.
+
+## Decision
+
+**One mode.** "Edit the map" (D) is a tool of the GM screen (note 0016) in `gm/editor`, with tools of its own. While it is
+active it takes every event of the map, tokens cannot be selected or moved, and the keys that change what the players see
+do nothing (`pausesPlay`). The panel, the toolbar and a label on the map say that it is active. V goes back to play.
+
+**To add a tool**, create `gm/editor/tools/<id>/index.tsx`, which exports an `EditorTool`. `import.meta.glob` finds it.
+
+- `usePointer` gives mouse, fingers and the cursor of the keyboard as one pointer. `aim` says where a point goes, and
+  `snapSign` draws what it is on: a ring for a corner, a diamond for a wall, a cross for the grid.
+- `editing.preview(scene)` shows a scene that is not saved, with its light. `editing.commit(before, after)` saves it as
+  one step. Undo and redo then work without more code.
+- `useToolHistory` is for a tool with something unfinished: undo takes back its last corner, or cancels the drag.
+- Openings, lights and zones are drawn by `elements.ts`, the one place for the looks, and found by `find.ts`. The
+  selection keeps ids of any kind, as `moveElements` and `deleteElements` do, so the same tool can select them.
+- The keys of the tools are digits, as the letters belong to the whole screen.
+
+**Edits before their answer.** `SceneEdits` shows an edit at once, over the saved scene, so the next one can start from it.
+If the server refuses it, it goes away with its reason and its step. After a lost connection the next state tells which
+were done (`isDone`): the others are taken back. Without a connection nothing is accepted. The undo lasts until the
+table is left.
+
+**Large edits.** An edit is measured before sending it, **and so is its undo**: deleting is a short message, but taking it
+back would not be. Above 255 KiB it is not done, and the GM is asked to select fewer walls.
+
+**Snapping** reaches 12 pixels of the page, but not more than 0.3 squares, or 0.2 for the grid: on a map seen whole there
+would be no free place between two points. A grid that nobody has set attracts nothing.
+
+**Openings.** When an edit takes doors or windows away with their wall, a notification says how many.
+
+**Pen.** A click ends the wall only where the last click was, as in a double click: within 6 pixels of the page, or 12 for
+a finger. The corner as drawn does not count, as snapping can take it near the next click. The first corner closes the shape
+where it is drawn too. The corners of the drawing do not attract, so an outline can have them close to each other. One edit for the whole wall. Escape leaves the segment that follows the pointer and keeps the corners already put,
+as losing 60 of them would be worse than one undo. So does changing tool.
+
+**In play** the walls stay visible to the GM, thin and under the tokens.
+
+**Keyboard.** The arrows move a cursor, by squares or finer with Shift. Enter is the click; on a corner, or on a wall
+already selected, it takes it and the next Enter leaves it. With the selection tool, Tab goes through the walls and then out
+of the map.
+
+## Measurements
+
+Chromium headless, 4 virtual cores, no graphics card, built server, 500 segments and 10 lights at night. Time in the code
+for each move of the pointer, rendering and drawing calls included, mean of 150.
+
+| Move          | Light on | Light off |
+| ------------- | -------- | --------- |
+| A corner      | 6.5 ms   | 2.9 ms    |
+| All the walls | 5.7 ms   |           |
+| The pen       | 1.8 ms   |           |
+
+No message is sent during a drag. The frames take 60 to 85 ms there, spent by the processor in the place of a graphics card.
+
+## Consequences
+
+- Some systems use Alt with the mouse to move windows: there, N switches snapping.
+- A drag from an empty place draws a rectangle, so the map moves with the space bar, the middle button or two fingers.
+- Leaving the table while the connection is lost loses the wall being drawn.
