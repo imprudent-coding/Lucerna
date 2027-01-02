@@ -10,6 +10,7 @@ import { useActiveShortcuts, useShortcuts } from "../shortcuts.ts";
 import { ToolPanel } from "../ToolPanel.tsx";
 import { EditorContext, type EditorState, type ToolHistory } from "./editor-context.ts";
 import "./editor.css";
+import { Legend } from "./Legend.tsx";
 import { EDITOR_TOOLS } from "./tools.ts";
 
 const LEAVE_KEY = "V";
@@ -107,6 +108,10 @@ function EditorOf({ scene }: { scene: Scene }) {
             {t("gm.editor.snap")}
           </Button>
           <p className="gm-panel-help">{t("gm.editor.snapHelp")}</p>
+          <details>
+            <summary>{t("gm.editor.legend")}</summary>
+            <Legend />
+          </details>
           <details>
             <summary>{t("gm.keys.title")}</summary>
             <ShortcutList shortcuts={shortcuts} />

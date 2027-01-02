@@ -152,6 +152,11 @@
   color: var(--accent);
 }
 
+.gm-door {
+  /* Over the line that says which tokens are selected. */
+  bottom: 3.25rem;
+}
+
 .gm-selected:empty {
   /* It stays in the page, so that screen readers follow it. */
   padding: 0;

@@ -164,7 +164,7 @@
     },
     "map": {
       "label": "Map",
-      "help": "The arrow keys move the selected tokens, or the view if there are none.",
+      "help": "The arrow keys move the selected tokens, or the view if there are none. O goes through the doors, and Enter opens or closes the chosen one.",
       "noScene": "This campaign has no scenes yet",
       "noImage": "The image of this scene is missing"
     },
@@ -507,14 +507,15 @@
       "snapOn": "Snapping is on.",
       "snapOff": "Snapping is off.",
       "snapHelp": "Hold Alt to switch it for a moment. Two fingers, the middle button or the space bar move the map.",
-      "mapHelp": "The arrow keys move a cursor by one square, and more finely with Shift. Enter does what a click does. With the selection tool, Tab goes through the walls.",
-      "tooLarge": "This changes too much at once, so it was not done. Select fewer walls and repeat.",
+      "mapHelp": "The arrow keys move a cursor by one square, and more finely with Shift. Enter does what a click does. With the selection tool, Tab goes through the walls, the doors and the windows.",
+      "tooLarge": "This changes too much at once, so it was not done. Select fewer elements and repeat.",
       "squares_one": "{{count, number(maximumFractionDigits: 1)}} square",
       "squares_other": "{{count, number(maximumFractionDigits: 1)}} squares",
       "point": "{{x, number}} across, {{y, number}} down",
       "on": {
         "corner": "On a corner",
-        "wall": "On a wall"
+        "wall": "On a wall",
+        "end": "On an end of the selected door or window"
       },
       "wall": "Wall {{number, number}} of {{total, number}}, {{corners, number}} corners, {{length}}. From {{from}} to {{to}}",
       "pen": {
@@ -540,19 +541,19 @@
       },
       "select": {
         "name": "Select",
-        "help": "Drag a corner to move all the walls joined there, or drag a wall. Drag from an empty place to select the walls in a rectangle. Shift adds to the selection, and a double click divides a wall.",
+        "help": "Drag a corner to move all the walls joined there, or drag a wall. A door or a window slides along its wall, and when it is selected its ends make it wider or narrower. Drag from an empty place to select what is in a rectangle. Shift adds to the selection, and a double click divides a wall.",
         "selected_one": "{{count, number}} wall selected",
         "selected_other": "{{count, number}} walls selected",
-        "delete": "Delete the walls",
+        "delete": "Delete",
         "deleteSegment": "Delete the segment",
         "split": "Divide here",
         "join": "Join into one",
         "stretch": "Joined walls follow",
-        "all": "Select all the walls",
+        "all": "Select everything",
         "enter": "Select, take or leave",
-        "nextWall": "Next wall, or the one before with Shift",
-        "nextCorner": "Next corner of the wall",
-        "previousCorner": "Corner before",
+        "nextWall": "Next wall, door or window, or the one before with Shift",
+        "nextCorner": "Next corner, or end of a door",
+        "previousCorner": "Corner or end before",
         "moved": "Moved to {{place}}.",
         "divided": "Wall divided.",
         "joined": "Walls joined.",
@@ -566,13 +567,56 @@
         "wallsTaken_one": "{{count, number}} wall taken. The arrows move it, Enter leaves it.",
         "wallsTaken_other": "{{count, number}} walls taken. The arrows move them, Enter leaves them.",
         "cancelled": "Cancelled.",
-        "cornerOf": "Corner {{number, number}} of {{total, number}}: {{place}}"
+        "cornerOf": "Corner {{number, number}} of {{total, number}}: {{place}}",
+        "selectedOpenings_one": "{{count, number}} door or window selected",
+        "selectedOpenings_other": "{{count, number}} doors or windows selected",
+        "endTaken": "End taken. The arrows move it along the wall, Enter leaves it.",
+        "taken": "Taken. The arrows move the selection, Enter leaves it.",
+        "deletedElements": "Deleted.",
+        "nextType": "Door, secret door or window",
+        "toggleDoors": "Open or close the doors",
+        "endOf": "End {{number, number}} of {{total, number}}: {{place}}"
       },
       "shortcuts": {
         "redo": "Ctrl+Shift+Z"
       },
       "removedOpenings_one": "{{count, number}} door or window went away with its wall. Undo puts it back.",
-      "removedOpenings_other": "{{count, number}} doors or windows went away with their walls. Undo puts them back."
+      "removedOpenings_other": "{{count, number}} doors or windows went away with their walls. Undo puts them back.",
+      "openings": {
+        "name": "Doors",
+        "help": "Click a wall to put a door, a secret door or a window there. To move it or change it, use the selection tool.",
+        "width": "Width",
+        "enter": "Put it there",
+        "nextType": "Next type",
+        "nextWidth": "Next width",
+        "done": "Done.",
+        "no_wall": "There is no wall here.",
+        "taken": "There is already a door or a window here.",
+        "too_narrow": "It does not fit here."
+      },
+      "legend": "What the signs mean"
+    },
+    "openings": {
+      "types": "Type",
+      "type": {
+        "door": "Door",
+        "secret_door": "Secret door",
+        "window": "Window"
+      },
+      "state": "Doors",
+      "wall": "Wall",
+      "open": "Open door",
+      "closed": "Closed door",
+      "described": "{{name}}, {{length}}. From {{from}} to {{to}}",
+      "next": "Next door, or the one before with Shift",
+      "use": "Open or close the door",
+      "reveal": "Reveal to the players",
+      "focused": "{{number, number}} of {{total, number}}: {{name}}. {{action}}",
+      "enter": {
+        "open": "Enter closes it.",
+        "closed": "Enter opens it.",
+        "secret": "Enter shows what can be done."
+      }
     }
   },
   "players": {

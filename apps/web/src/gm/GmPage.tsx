@@ -19,6 +19,7 @@ import { SceneMap } from "../map/SceneMap.tsx";
 import type { MapView } from "../rendering/map-view.ts";
 import { hrefOf, navigate } from "../routes.ts";
 import { PANELS, TOKEN_ACTIONS, TOOLS, type TokenAction } from "./extensions.ts";
+import { Doors } from "./Doors.tsx";
 import { CreatureDialogs } from "./creatures/CreatureDialogs.tsx";
 import { PlaceCreatures } from "./creatures/PlaceCreatures.tsx";
 import { toggle, useCreatures } from "./creatures/use-creatures.ts";
@@ -462,7 +463,12 @@ function GmScreen({
                 )}
               </LayerContext>
               <FramedArea />
-              {isMovable && !creatures.placing && <SelectionBox />}
+              {isMovable && !creatures.placing && (
+                <>
+                  <SelectionBox />
+                  {scene && <Doors key={scene.id} scene={scene} focusMap={focusMap} />}
+                </>
+              )}
               <SceneBadge />
               <SelectedTokens />
             </SceneMap>

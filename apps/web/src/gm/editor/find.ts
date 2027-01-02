@@ -1,5 +1,5 @@
 import { distance, pointSegmentDistance, segment, type Point as Place } from "@lucerna/engine";
-import type { Point, Scene, Wall } from "@lucerna/schema";
+import type { Opening, Point, Scene, Wall } from "@lucerna/schema";
 
 type Walls = Pick<Scene, "walls">;
 
@@ -61,6 +61,58 @@ export function findAt(scene: Walls, point: Place, reach: number): Found | null 
   return isInMiddle ? { kind: "wall", spot } : { kind: "corner", point: corner.point, spot };
 }
 
+type Elements = Pick<Scene, "walls" | "openings">;
+
+export type FoundElement =
+  | Found
+  | { readonly kind: "opening"; readonly opening: Opening; readonly point: Point }
+  | {
+      readonly kind: "end";
+      readonly opening: Opening;
+      readonly end: "from" | "to";
+      readonly point: Point;
+    };
+
+/** The opening nearest to a point. */
+export function findOpening(
+  openings: readonly Opening[],
+  [x, y]: Place,
+  reach: number,
+): Opening | null {
+  let best: { opening: Opening; away: number } | null = null;
+  for (const opening of openings) {
+    const away = pointSegmentDistance(x, y, segment(opening.from, opening.to));
+    if (away <= reach && (!best || away < best.away)) best = { opening, away };
+  }
+  return best?.opening ?? null;
+}
+
+/**
+ * As `findAt`, with the openings, which come before their wall. Those that are selected can be taken by
+ * an end too. In the middle third it is always the whole opening, and a corner comes before the rest of it.
+ */
+export function findElementAt(
+  scene: Elements,
+  place: Place,
+  reach: number,
+  selected: ReadonlySet<string>,
+): FoundElement | null {
+  const found = findAt(scene, place, reach);
+  const near = findOpening(scene.openings, place, reach);
+  const chosen = findOpening(scene.openings.filter(({ id }) => selected.has(id)), place, reach); // prettier-ignore
+  const opening = chosen ?? near;
+  if (!opening) return found;
+  const point = closestOn(opening.from, opening.to, place);
+  const third = distance(opening.from, opening.to) / 3;
+  const [toFrom, toTo] = [distance(point, opening.from), distance(point, opening.to)];
+  if (toFrom > third && toTo > third) return { kind: "opening", opening, point };
+  const end = toFrom <= toTo ? "from" : "to";
+  if (chosen && distance(place, opening[end]) <= reach) {
+    return { kind: "end", opening, end, point: opening[end] };
+  }
+  return found?.kind === "corner" ? found : { kind: "opening", opening, point };
+}
+
 /** The walls with all their points in a rectangle. */
 export function wallIdsInside(
   { walls }: Walls,
@@ -69,6 +121,15 @@ export function wallIdsInside(
   const isInside = ([px, py]: Point) => px >= x && px <= x + width && py >= y && py <= y + height;
   return walls.filter(({ points }) => points.every(isInside)).map(({ id }) => id);
 }
+
+/** The walls and the openings there. */
+export const idsInside = (
+  { walls, openings }: Elements,
+  rect: Parameters<typeof wallIdsInside>[1],
+): string[] => [
+  ...wallIdsInside({ walls }, rect),
+  ...wallIdsInside({ walls: openings.map(({ id, from, to }) => ({ id, points: [from, to] })) }, rect), // prettier-ignore
+];
 
 /** In pixels. */
 export const lengthOf = (points: readonly Point[]): number =>
