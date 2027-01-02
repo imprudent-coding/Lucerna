@@ -8,6 +8,8 @@ export interface Obstacles {
   readonly segments: readonly Segment[];
   /** The ends of the segments, each position once. */
   readonly vertices: readonly Point[];
+  /** The openings that stop neither, as placed on their walls. */
+  readonly openings: readonly { readonly id: string; readonly segment: Segment }[];
   /** Size of the map, in pixels. Nothing is reached outside it. */
   readonly width: number;
   readonly height: number;

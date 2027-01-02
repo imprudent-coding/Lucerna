@@ -431,3 +431,42 @@ describe("another image or another scale", () => {
     expect(find(game.state.scenes, "s2").image.width).toBe(900);
   });
 });
+
+describe("daylight that enters an indoor zone", () => {
+  /** The right room has a roof, and Ann is outside. */
+  const roofed = (opening: object, ambientLight = "day") => {
+    const state = roomsState({ opening, names: ["ann", "orc"], ambientLight });
+    const [scene] = state.scenes;
+    if (!scene) throw new Error("There is no scene");
+    scene.zones = [{ id: "z", type: "indoor", polygon: [[400, 0], [800, 0], [800, 600], [400, 600]] }]; // prettier-ignore
+    const game = new Rooms();
+    game.state = { ...state, scene };
+    game.move("orc", BEHIND_DOOR);
+    return game;
+  };
+
+  test("through a window the players receive what it lights, and nothing at night", () => {
+    expect(roofed({ type: "window" }).seen).toEqual(["ann", "orc"]);
+    expect(roofed({ type: "window" }, "twilight").seen).toEqual(["ann", "orc"]);
+    expect(roofed({ type: "window" }, "night").seen).toEqual(["ann"]);
+    expect(roofed({ type: "window" }).has("seen", BEHIND_DOOR)).toBe(true);
+    expect(roofed({ type: "window" }).has("seen", at(7, 5))).toBe(false);
+  });
+
+  test("it enters when a door opens", () => {
+    const game = roofed({ type: "door", state: "closed" });
+    expect(game.seen).toEqual(["ann"]);
+    openDoor(game);
+    expect(game.seen).toEqual(["ann", "orc"]);
+  });
+
+  test("a secret door gives what a wall does", () => {
+    const secret = roofed({ type: "secret_door", state: "closed" });
+    const wall = roofed({ type: "secret_door", state: "closed" });
+    const scenes = wall.state.scenes.map((scene) => ({ ...scene, openings: [] }));
+    wall.state = { ...wall.state, scenes, scene: scenes[0] };
+    wall.move("orc", BEHIND_DOOR);
+    expect(secret.view).toEqual(wall.view);
+    expect(secret.seen).toEqual(["ann"]);
+  });
+});

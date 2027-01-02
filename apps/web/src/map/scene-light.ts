@@ -1,6 +1,7 @@
 import {
+  daylightSources,
   EPSILON,
-  lightScene,
+  lightFrom,
   pointSegmentDistance,
   prepareObstacles,
   type LitArea,
@@ -51,11 +52,15 @@ export class SceneLight {
     const obstacles =
       last && hasSameWalls(last.scene, scene) ? last.obstacles : prepareObstacles(scene);
     const lights = last ? keepLights(last, scene, obstacles) : new Map<string, Lit>();
-    const wanted = new Map(scene.lights.map((source) => [keyOf(source), source]));
+    const sources: Source[] = [...scene.lights, ...daylightSources(obstacles, scene)];
+    const wanted = new Map(sources.map((source) => [keyOf(source), source]));
     for (const key of lights.keys()) if (!wanted.has(key)) lights.delete(key);
-    const changed = [...wanted].flatMap(([key, source]) => (lights.has(key) ? [] : [source]));
-    for (const area of lightScene(obstacles, { ...scene, lights: changed }).lights) {
-      lights.set(keyOf(area.light), { source: area.light, drawing: toDrawing(area) });
+    for (const [key, source] of wanted) {
+      if (lights.has(key)) continue;
+      lights.set(key, {
+        source,
+        drawing: toDrawing(lightFrom(obstacles, source, scene.grid.size)),
+      });
     }
     const drawing = reuse(last?.drawing, {
       outdoors: OUTDOORS[scene.ambientLight],
@@ -68,8 +73,10 @@ export class SceneLight {
 }
 
 /** Two sources with the same key give the same light. */
-const keyOf = ({ position: [x, y], bright, dim, color }: Source) =>
-  [x, y, bright, dim, color].join();
+const keyOf = (source: Source) => {
+  const { position, bright, dim, color } = source;
+  return [position, bright, dim, color, "inwards" in source ? source.inwards : ""].join();
+};
 
 /** The objects of before in the place of equal ones, which the map view then does not draw again. */
 function reuse(last: MapLight | undefined, next: MapLight): MapLight {

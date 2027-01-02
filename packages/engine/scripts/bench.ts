@@ -1,5 +1,6 @@
 import { cpus } from "node:os";
 import {
+  distance,
   lightScene,
   lookFrom,
   prepareObstacles,
@@ -24,6 +25,26 @@ const creatures = characters.map((position, i): Creature => ({
   contributes: true,
 }));
 const gridSize = scene.grid.size;
+
+/** The same map by day, with 30 windows a square wide in the outer walls of the building. */
+function withWindows(): typeof scene {
+  const corners = scene.zones[0]?.polygon ?? [];
+  const taken = scene.openings.map(({ from, to }): Point => [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]); // prettier-ignore
+  const windows = scene.openings.filter(({ type }) => type === "window");
+  for (const [i, [ax, ay]] of corners.entries()) {
+    const [bx, by] = corners[(i + 1) % corners.length] ?? [ax, ay];
+    const length = distance([ax, ay], [bx, by]);
+    const at = (along: number): [number, number] => [ax + ((bx - ax) * along) / length, ay + ((by - ay) * along) / length]; // prettier-ignore
+    for (let along = gridSize / 2; along + 1.5 * gridSize <= length; along += 1.5 * gridSize) {
+      const middle = at(along + gridSize / 2);
+      if (windows.length >= 30 || taken.some((other) => distance(other, middle) < gridSize))
+        continue;
+      windows.push({ id: `extra-${i}-${along}`, type: "window", from: at(along), to: at(along + gridSize) }); // prettier-ignore
+    }
+  }
+  if (windows.length !== 30) throw new Error("There is no room for 30 windows");
+  return { ...scene, openings: [...scene.openings.filter(({ type }) => type !== "window"), ...windows] }; // prettier-ignore
+}
 
 function computeAll() {
   const obstacles = prepareObstacles(scene);
@@ -66,4 +87,11 @@ measure("(b) one token dragged", (run) => {
   const moved = { ...creature, position: pathPoint(run) };
   const party = [lookFrom(obstacles, moved, gridSize), ...views.slice(1)];
   return [moved, ...others].map(({ position }) => viewPoint(party, lighting, position));
+});
+
+const windowed = withWindows();
+measure("(c) everything by day, with 30 windows", () => {
+  const around = prepareObstacles(windowed);
+  const { lights } = lightScene(around, { ...windowed, ambientLight: "day" });
+  return [lights, creatures.map((creature) => lookFrom(around, creature, gridSize))];
 });

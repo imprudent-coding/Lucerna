@@ -20,7 +20,7 @@ replaces the whole scene.
 | ---------------------- | --------- | --------------------------------------------------------- |
 | A light                | No        | That one                                                  |
 | A wall, a door         | Yes       | Those with a segment that appeared or went in their range |
-| A zone, ambient light  | No        | None                                                      |
+| A zone, ambient light  | No        | Only the daylight of openings that changed (note 0005)    |
 | Side of the squares    | No        | All                                                       |
 | Anything else, a token | No        | None                                                      |
 
