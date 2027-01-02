@@ -1,6 +1,6 @@
 import type { Point } from "@lucerna/engine";
 import type { TableState } from "@lucerna/schema";
-import { hasProvisionalGrid, sortScenes } from "@lucerna/table";
+import { hasProvisionalGrid, moveBySquares, sortScenes } from "@lucerna/table";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountMenu } from "../accounts/AccountMenu.tsx";
@@ -36,7 +36,7 @@ import { PlayersBar } from "./players-screen/PlayersBar.tsx";
 import { SceneBadge } from "./players-screen/SceneBadge.tsx";
 import { useShowScene } from "./players-screen/use-show-scene.ts";
 import { SelectedTokens } from "./SelectedTokens.tsx";
-import { isInside, moveBySquares } from "./selection.ts";
+import { isInside } from "./selection.ts";
 import { SelectionBox } from "./SelectionBox.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
@@ -129,7 +129,7 @@ function GmScreen({
     },
     [table, notify],
   );
-  const { pending, moveTokens } = useTokenMoves(send);
+  const { pending, moveTokens, stepTokens } = useTokenMoves(send);
   const removeTokens = useTokenRemoval(state, send);
 
   const scene =
@@ -230,16 +230,17 @@ function GmScreen({
 
   const moveSelected = useCallback(
     (squares: Point) => {
-      const moves = scene ? moveBySquares(selected, squares, scene) : [];
+      if (!scene) return;
+      const moves = moveBySquares(selected, squares, scene);
       const [first] = moves;
       if (!first) return;
       // The user has already been told about a refusal.
-      moveTokens(moves).catch(() => undefined);
+      stepTokens(scene.id, selectedIds, squares, moves).catch(() => undefined);
       if (view && !moves.some(({ position }) => isInside(position, view.visibleRect))) {
         view.centerOn(first.position, ANIMATED);
       }
     },
-    [scene, selected, moveTokens, view],
+    [scene, selected, selectedIds, stepTokens, view],
   );
 
   const [menu, setMenu] = useState<{ tokenId: string; at: Point } | null>(null);

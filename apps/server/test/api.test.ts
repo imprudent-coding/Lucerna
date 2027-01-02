@@ -880,7 +880,7 @@ test("a full disk has its own status, without any path, and nothing is saved", a
     count++;
     answer = await create();
   }
-  expect(answer).toMatchObject(failure(507, "internal_error"));
+  expect(answer).toMatchObject(failure(507, "disk_full"));
   expect(JSON.stringify(answer)).not.toContain(dataDir);
   const list = await call(port, "GET /api/campaigns", { cookie: gm });
   expect((JSON.parse(list.text) as { campaigns: unknown[] }).campaigns).toHaveLength(count);

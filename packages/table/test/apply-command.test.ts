@@ -136,6 +136,13 @@ describe("references", () => {
     ["set_token_hidden", { tokenId: "x", hidden: true }, "token", "x"],
     ["set_tokens_hidden", { tokenIds: ["t-hero", "x"], hidden: true }, "token", "x"],
     ["set_token_size", { tokenId: "x", size: 1 }, "token", "x"],
+    ["step_tokens", { sceneId: "x", tokenIds: ["t-hero"], columns: 1, rows: 0 }, "scene", "x"],
+    [
+      "step_tokens",
+      { sceneId: "s1", tokenIds: ["t-hero", "t-boss-3"], columns: 1, rows: 0 },
+      "token",
+      "t-boss-3",
+    ],
     ["remove_token", { tokenId: "x" }, "token", "x"],
     ["set_curtain", { curtain: { lowered: true, imageId: "x" } }, "file", "x"],
   ])("%s %j finds no %s", (type, fields, of, id) => {
@@ -675,6 +682,30 @@ describe("tokens", () => {
   });
 });
 
+describe("a step", () => {
+  const step = (columns: number, rows: number, ...tokenIds: string[]) => ({ sceneId: "s1", tokenIds, columns, rows }); // prettier-ignore
+
+  test("starts from where the token is when the command arrives", () => {
+    let { state } = apply(tableState(), "move_token", { tokenId: "t-hero", position: [85, 95] });
+    ({ state } = apply(state, "step_tokens", step(1, 0, "t-hero")));
+    ({ state } = apply(state, "step_tokens", step(0, 1, "t-hero")));
+    expect(find(state.tokens, "t-hero").position).toEqual([135, 145]);
+  });
+
+  test("follows the size on the map, and a group stops together at the border", () => {
+    const before = tableState();
+    const look = find(before.creatures, "hero").appearances.find(({ id }) => id === "a2");
+    if (look) look.size = 2;
+    find(before.tokens, "t-hero").position = [110, 120];
+    find(before.tokens, "t-guard").position = [335, 145];
+    const both = step(1, 0, "t-hero", "t-guard");
+    const { state } = apply(before, "step_tokens", both);
+    expect(find(state.tokens, "t-hero").position).toEqual([160, 120]);
+    expect(find(state.tokens, "t-guard").position).toEqual([385, 145]);
+    expect(apply(state, "step_tokens", both).changes).toEqual({});
+  });
+});
+
 describe("a token that looks larger or smaller goes on the grid and inside the map", () => {
   /** The hero at a place, with appearances of these sizes, of which the second is active. */
   const at = (position: [number, number], ...sizes: (number | undefined)[]) => {
@@ -740,7 +771,7 @@ test("the commands of the next phases are refused as not supported yet", () => {
     ["next_turn", {}],
     ["reorder_initiative", { creatureIds }],
   ];
-  expect(commandSchema.options).toHaveLength(41);
+  expect(commandSchema.options).toHaveLength(42);
   for (const [type, fields] of later) {
     expect(refuse(tableState(), type, fields), type).toEqual({
       code: "not_applicable",

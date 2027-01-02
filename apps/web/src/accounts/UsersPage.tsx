@@ -172,10 +172,10 @@ function UserTable({
         ))}
         {unreadable.map((id) => (
           <tr key={id} className="list-muted">
-            <th scope="row">
-              <code>{id}</code>
+            {/* Its name cannot be read either. The log of the server has the id. */}
+            <th scope="row" colSpan={4}>
+              {t("users.unreadable")}
             </th>
-            <td colSpan={3}>{t("users.unreadable")}</td>
           </tr>
         ))}
       </tbody>

@@ -57,6 +57,7 @@ export interface Gm {
   readonly removeTokens: (tokens: readonly SceneToken[]) => Promise<void>;
   readonly creatures: Creatures;
   /** The selected tokens, by whole squares. */
+  /** By one square. */
   readonly moveSelected: (squares: Point) => void;
 }
 

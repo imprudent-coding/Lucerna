@@ -81,7 +81,7 @@ function captureLog(): string[] {
   return lines;
 }
 
-const WELCOME = '{"type":"welcome","protocolVersion":4}';
+const WELCOME = '{"type":"welcome","protocolVersion":5}';
 const refusedKey = { code: TABLE_CLOSED, reason: "", texts: [WELCOME] };
 const notValid = { error: { code: "link_not_valid", params: {} } };
 const noImage = (id: string) => ({ error: { code: "not_found", params: { of: "file", id } } });

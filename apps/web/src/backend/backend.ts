@@ -29,10 +29,7 @@ import type { ImageSource } from "../rendering/map-view.ts";
 interface ClientError {
   code:
     /** There was no answer, so it is not known whether the request had an effect. */
-    | "connection_lost"
-    | "cancelled"
-    /** The server answered with the status 507. Nothing was saved. */
-    | "disk_full";
+    "connection_lost" | "cancelled";
   params: Record<string, never>;
 }
 

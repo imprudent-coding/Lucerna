@@ -134,7 +134,7 @@ test.each([
   ["an unknown failure", () => new Response("oops", { status: 500 }), "internal_error"],
   [
     "a full disk",
-    () => Response.json({ error: { code: "internal_error", params: {} } }, { status: 507 }),
+    () => Response.json({ error: { code: "disk_full", params: {} } }, { status: 507 }),
     "disk_full",
   ],
   [

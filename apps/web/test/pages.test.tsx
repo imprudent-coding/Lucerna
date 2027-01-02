@@ -157,8 +157,8 @@ test("the accounts that cannot be read are listed, and a GM sees none", async ()
         Promise.resolve({ ok: true, value: { users: [...users], unreadable: ["broken-1"] } }),
     },
   });
-  const row = await screen.findByRole("row", { name: /broken-1/ });
-  expect(row.textContent).toContain("damaged");
+  const row = await screen.findByRole("row", { name: /damaged/ });
+  expect(row.textContent).not.toContain("broken-1");
   cleanup();
 
   await start("#/users", { change: (data) => void (data.currentUserId = "bo") });

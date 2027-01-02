@@ -3,6 +3,7 @@ import type { Changes, Creature, Point, Scene, TableState, Token } from "@lucern
 import { idMaker, type CommandContext } from "./context.ts";
 import { findCreature } from "./creatures.ts";
 import type { CommandOf } from "./handlers.ts";
+import { moveBySquares } from "./move-by-squares.ts";
 import { findById, Refusal } from "./refusal.ts";
 import { findScene } from "./scenes.ts";
 
@@ -96,6 +97,24 @@ export function moveTokens(
     position,
   }));
   return { tokens };
+}
+
+export function stepTokens(
+  state: TableState,
+  { sceneId, tokenIds, columns, rows }: CommandOf<"step_tokens">,
+): Changes {
+  const scene = findScene(state, sceneId);
+  const here = state.tokens.filter((token) => token.sceneId === sceneId);
+  const tokens = tokenIds.map((id) => {
+    const token = findById(here, "token", id);
+    const { position } = token;
+    return { id, position, size: shownSize(token, findCreature(state, token.creatureId)) };
+  });
+  const moves = moveBySquares(tokens, [columns, rows], scene);
+  return moveTokens(
+    state,
+    moves.map(({ id, position: [x, y] }) => ({ tokenId: id, position: [x, y] })),
+  );
 }
 
 export function removeToken(state: TableState, id: string): Changes {

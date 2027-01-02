@@ -12,7 +12,7 @@ import {
   type TableState,
 } from "@lucerna/schema";
 import { applyChanges, applyCommand, playersView } from "@lucerna/table";
-import { isBusy, withoutWaiting, type Database } from "./database.ts";
+import { isBusy, isDiskFull, withoutWaiting, type Database } from "./database.ts";
 import { log } from "./log.ts";
 import {
   findImage,
@@ -28,6 +28,7 @@ export const INTERNAL_ERROR = 1011;
 /** The same, when nothing is broken. */
 export const TRY_AGAIN_LATER = 1013;
 const PROBLEM: ProtocolError = { code: "internal_error", params: {} };
+const DISK_FULL: ProtocolError = { code: "disk_full", params: {} };
 
 /** One connection, as the table sees it. */
 export interface Screen {
@@ -184,7 +185,7 @@ export class Tables {
       log.error("A command failed", { command: command.type, cause: String(error) });
       // It is not always known if a disk that fails has saved or not.
       this.#reload(table);
-      return { ok: false, error: PROBLEM };
+      return { ok: false, error: isDiskFull(error) ? DISK_FULL : PROBLEM };
     }
     const text = toText({ type: "changes", revision: table.revision, changes });
     for (const screen of [...table.gms]) screen.send(text);

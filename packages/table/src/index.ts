@@ -23,6 +23,7 @@ export {
 } from "./editing/walls.ts";
 export { EMPTY_HISTORY, record, redo, undo, type History, type Move } from "./history.ts";
 export type { CommandContext } from "./context.ts";
+export { moveBySquares } from "./move-by-squares.ts";
 export { playersFileIds, playersView } from "./players.ts";
 export { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
 export { sortScenes } from "./scenes.ts";

@@ -12,7 +12,7 @@ import type { SocketLimits } from "../src/socket.ts";
 import { createLogin, createUser } from "../src/storage/index.ts";
 import { loadWebFiles } from "../src/web-files.ts";
 
-export const HELLO = JSON.stringify({ type: "hello", protocolVersion: 4 });
+export const HELLO = JSON.stringify({ type: "hello", protocolVersion: 5 });
 
 export function temporaryFolder(): string {
   const folder = mkdtempSync(path.join(tmpdir(), "lucerna-test-"));
