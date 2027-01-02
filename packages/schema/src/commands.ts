@@ -1,9 +1,24 @@
 import { z } from "zod";
 import { idSchema, languageSchema, nameSchema, uniqueList } from "./common.ts";
 import { creatureChangesSchema, newAppearanceSchema, newCreatureFields } from "./creature.ts";
-import { ambientLightSchema, doorSchema, elementIdSchema, pointSchema } from "./geometry.ts";
+import {
+  ambientLightSchema,
+  doorSchema,
+  elementIdSchema,
+  lightSchema,
+  openingSchema,
+  pointSchema,
+  wallSchema,
+  zoneSchema,
+} from "./geometry.ts";
 import { gridSchema } from "./grid.ts";
-import { MAX_COMBATANTS, MAX_COPIES, MAX_HIT_POINTS, MAX_SCENES } from "./limits.ts";
+import {
+  MAX_COMBATANTS,
+  MAX_COPIES,
+  MAX_EDITED_ELEMENTS,
+  MAX_HIT_POINTS,
+  MAX_SCENES,
+} from "./limits.ts";
 import { parseEntity } from "./parse-entity.ts";
 import type { ProtocolError } from "./protocol-errors.ts";
 import { areaSchema, curtainSchema, visionModeSchema } from "./session.ts";
@@ -42,6 +57,44 @@ const tokenMovesSchema = uniqueList(
   ({ tokenId }) => tokenId,
   "tokenId",
 ).min(1, { abort: true });
+
+/** An element as it will be, and its place in the list of its kind. */
+const putElement = <Kind extends string, Element extends z.ZodType>(kind: Kind, element: Element) =>
+  z.strictObject({ kind: z.literal(kind), index: z.int().min(0), element });
+
+const sceneEditFields = {
+  /**
+   * The elements that the edit takes away or replaces, with the fingerprint of how the sender saw them.
+   * If one is different now, the whole edit is refused.
+   */
+  remove: uniqueList(
+    z.strictObject({ id: elementIdSchema, fingerprint: z.string().max(20) }),
+    MAX_EDITED_ELEMENTS,
+    ({ id }) => id,
+    "id",
+  ),
+  /** What is not in `remove` is new. What is there keeps the place it has. */
+  put: uniqueList(
+    z.discriminatedUnion("kind", [
+      putElement("wall", wallSchema),
+      putElement("opening", openingSchema),
+      putElement("light", lightSchema),
+      putElement("zone", zoneSchema),
+    ]),
+    MAX_EDITED_ELEMENTS,
+    ({ element }) => element.id,
+    "element",
+    "id",
+  ),
+  /**
+   * For an undo: openings off the walls and zones that cross themselves, which were so before. Without
+   * their id here they are refused.
+   */
+  tolerated: uniqueList(elementIdSchema, MAX_EDITED_ELEMENTS, (id) => id).exactOptional(),
+  ambientLight: z
+    .strictObject({ before: ambientLightSchema, after: ambientLightSchema })
+    .exactOptional(),
+};
 
 function command<Type extends string, Shape extends z.ZodRawShape>(type: Type, shape: Shape) {
   return z.strictObject({ type: z.literal(type), requestId: requestIdSchema, ...shape });
@@ -115,6 +168,8 @@ export const commandSchema = z.discriminatedUnion("type", [
     tokenIds: uniqueList(idSchema, MAX_COMBATANTS, (id) => id).min(1, { abort: true }),
     hidden: z.boolean(),
   }),
+  /** One action of the editor: all of it is done, or nothing. */
+  command("edit_scene", { sceneId: idSchema, ...sceneEditFields }),
   /** For doors only. */
   command("set_door_state", {
     sceneId: idSchema,

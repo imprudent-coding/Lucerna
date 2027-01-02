@@ -695,7 +695,7 @@ test("the commands of the next phases are refused as not supported yet", () => {
     ["next_turn", {}],
     ["reorder_initiative", { creatureIds }],
   ];
-  expect(commandSchema.options).toHaveLength(40);
+  expect(commandSchema.options).toHaveLength(41);
   for (const [type, fields] of later) {
     expect(refuse(tableState(), type, fields), type).toEqual({
       code: "not_applicable",

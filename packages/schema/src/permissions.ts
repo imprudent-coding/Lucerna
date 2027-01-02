@@ -39,6 +39,7 @@ const COMMAND_ROLES: Readonly<Record<CommandType, readonly ClientRole[]>> = {
   move_token: GM,
   set_token_hidden: GM,
   set_tokens_hidden: GM,
+  edit_scene: GM,
   set_door_state: GM,
   set_ambient_light: GM,
   set_vision_mode: GM,

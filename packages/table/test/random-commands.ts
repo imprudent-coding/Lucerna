@@ -1,4 +1,6 @@
 import type { CommandType, TableState } from "@lucerna/schema";
+import { makeStep } from "../src/index.ts";
+import { randomEdit } from "./editing-fixtures.ts";
 import { IMAGES, SECRET } from "./fixtures.ts";
 
 /** The same numbers from the same seed. */
@@ -118,6 +120,11 @@ export function randomFields(type: CommandType, state: TableState, random: Rando
       tokenIds: state.tokens.filter(() => chance(0.3)).map(({ id }) => id),
       hidden: chance(0.5),
     }),
+    edit_scene: () => {
+      const scene = state.scenes.find(({ id }) => id === sceneId);
+      const step = scene && makeStep(scene, randomEdit(scene, random, secret));
+      return step ? { ...step.edit } : { sceneId, remove: [], put: [] };
+    },
     set_door_state: () => ({ sceneId, openingId, state: pick(["open", "closed", "ajar"], "") }),
     set_ambient_light: () => ({ sceneId, ambientLight: pick(["day", "night"], "") }),
     set_vision_mode: () => ({ visionMode: pick(["party", "frozen"], "") }),

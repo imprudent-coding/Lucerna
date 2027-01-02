@@ -1,5 +1,26 @@
 export { applyCommand, type ApplyResult } from "./apply-command.ts";
 export { applyChanges } from "./apply-changes.ts";
+export { isDone, makeStep, type SceneEdit, type Step } from "./edit-scene.ts";
+export { clampToImage, MIN_OPENING_WIDTH, type Geometry } from "./editing/geometry.ts";
+export {
+  insertOpening,
+  resizeOpening,
+  slideOpening,
+  type Inserted,
+  type NewOpening,
+} from "./editing/openings.ts";
+export { addRoom } from "./editing/room.ts";
+export { snapPoint, type Snapped, type SnapOptions } from "./editing/snap.ts";
+export {
+  addWall,
+  deleteElements,
+  deleteSegment,
+  joinWalls,
+  moveCorner,
+  moveElements,
+  splitWall,
+} from "./editing/walls.ts";
+export { EMPTY_HISTORY, record, redo, undo, type History, type Move } from "./history.ts";
 export type { CommandContext } from "./context.ts";
 export { playersFileIds, playersView } from "./players.ts";
 export { hasProvisionalGrid, provisionalGrid } from "./provisional-grid.ts";
