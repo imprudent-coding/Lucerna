@@ -94,7 +94,12 @@ beforeEach(() => {
   vi.stubGlobal("BroadcastChannel", FakeChannel);
   vi.stubGlobal("navigator", { locks: createLocks() });
 });
-afterEach(() => vi.unstubAllGlobals());
+/** The players' screens of a test. An open one goes on looking for the GM screen. */
+const opened: (() => void)[] = [];
+afterEach(() => {
+  for (const close of opened.splice(0)) close();
+  vi.unstubAllGlobals();
+});
 
 function openTab(): Tab {
   tab = { isClosed: false, received: [], closing: [] };
@@ -137,6 +142,7 @@ function openPlayers(key = SAMPLE_PLAYERS_KEY) {
   const table = createPlayersBackend().openPlayersTable(key);
   const listener = vi.fn();
   const close = table.subscribe(listener);
+  opened.push(close);
   const view = () => {
     const { content } = table.getSnapshot();
     if (content?.stage !== "table") throw new Error("The table is not shown");
