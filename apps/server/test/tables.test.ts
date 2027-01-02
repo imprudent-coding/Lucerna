@@ -11,6 +11,7 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { SECRET } from "../../../packages/table/test/fixtures.ts";
 import { makeRandom, randomFields } from "../../../packages/table/test/random-commands.ts";
 import { openDatabase } from "../src/database.ts";
+import { log } from "../src/log.ts";
 import {
   createCampaign,
   createLogin,
@@ -18,7 +19,7 @@ import {
   loadTableState,
   saveChanges,
 } from "../src/storage/index.ts";
-import { openReady } from "./helpers.ts";
+import { get, openReady } from "./helpers.ts";
 import { campaign, dump, session } from "./storage-fixtures.ts";
 import { openGm, openPlayers, startWithTables } from "./table-fixtures.ts";
 
@@ -253,17 +254,43 @@ test("when saving fails nothing changes, and the next command works", async () =
   expect(players.views()).toHaveLength(2);
 });
 
-test("a database locked by another program refuses the command", async () => {
+test("commands wait for a locked database while the server answers the others", async () => {
   const { port, database, cookie } = await startWithTables();
+  const [gm, other] = [await openGm(port, cookie), await openGm(port, cookie)];
+  database.exec("BEGIN IMMEDIATE");
+  const answered = vi.fn();
+  const moves = [1, 2, 3, 4].map((x) => {
+    const move = gm.run("move_token", { tokenId: "t-hero", position: [x, 7] });
+    void move.then(answered);
+    return move;
+  });
+  for (let i = 0; i < 20; i++) {
+    expect((await get(port, "/health")).status).toBe(200);
+    await other.settle();
+  }
+  expect(answered).not.toHaveBeenCalled();
+  database.exec("ROLLBACK");
+  for (const answer of await Promise.all(moves)) expect(answer.type).toBe("accepted");
+  await other.settle();
+  expect(other.state.tokens[0]?.position).toEqual([4, 7]);
+  expect(other.revision).toBe(gm.revision);
+});
+
+test("a database locked for too long refuses the commands, all together", async () => {
+  const { port, database, cookie } = await startWithTables({ limits: { busyTimeoutMs: 300 } });
   const gm = await openGm(port, cookie);
-  captureErrors();
+  const errors = captureErrors();
   database.exec("BEGIN IMMEDIATE");
   const move = { tokenId: "t-hero", position: [7, 7] };
-  const answer = gm.run("move_token", move);
-  expect(await answer).toMatchObject(rejected("internal_error"));
+  const answers = await Promise.all([1, 2, 3, 4].map(() => gm.run("move_token", move)));
+  for (const answer of answers) expect(answer).toMatchObject(rejected("internal_error"));
+  expect(errors).toHaveLength(4);
+  // Each one waits again, if it does not come right behind the others.
+  const late = gm.run("move_token", move);
+  await new Promise((resolve) => setTimeout(resolve, 50));
   database.exec("ROLLBACK");
-  expect(await gm.run("move_token", move)).toMatchObject({ type: "accepted" });
-}, 15_000);
+  expect(await late).toMatchObject({ type: "accepted" });
+});
 
 test("changes saved by another program are never overwritten, and reach every window", async () => {
   const { port, database, cookie, ada } = await startWithTables();
@@ -574,9 +601,11 @@ test("who sends too many commands is slowed down, and all are done in order", as
   const moves = Array.from({ length: 70 }, (_, index) =>
     first.run("move_token", { tokenId: "t-hero", position: [index, 0] }),
   );
+  let done = 0;
+  for (const move of moves) void move.then(() => done++);
   // The others do not wait.
   await second.settle();
-  expect(performance.now() - start).toBeLessThan(300);
+  expect(done).toBeLessThan(70);
   const answers = await Promise.all(moves);
   expect(performance.now() - start).toBeGreaterThan(450);
   expect(answers.every(({ type }) => type === "accepted")).toBe(true);
@@ -588,13 +617,17 @@ test("a screen that does not read is dropped, and the others go on", async () =>
   const { port, cookie } = await startWithTables({ limits });
   const slow = await openGm(port, cookie);
   const gm = await openGm(port, cookie);
+  const warn = vi.spyOn(log, "warn").mockImplementation(() => {});
+  onTestFinished(() => warn.mockRestore());
   slow.socket.pause();
-  // Enough to fill what the operating system keeps for the connection.
-  for (let index = 0; index < 1_000; index++) {
-    const gmNotes = `${index}`.padEnd(20_000, "x");
+  // Until it fills what the operating system keeps for the connection, which can be many megabytes. Each
+  // of these characters takes three bytes.
+  for (let index = 0; index < 1_000 && warn.mock.calls.length === 0; index++) {
+    const gmNotes = `${index}`.padEnd(20_000, "\u20ac");
     const answer = await gm.run("edit_creature", { creatureId: "hero", changes: { gmNotes } });
     expect(answer.type).toBe("accepted");
   }
+  expect(warn).toHaveBeenCalledExactlyOnceWith("Socket closed: it does not read what it receives");
   slow.socket.resume();
   expect(await slow.closed).toBe(1006);
   await gm.settle();

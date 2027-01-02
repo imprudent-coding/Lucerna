@@ -1,4 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import type { IncomingMessage } from "node:http";
 import {
   changeOwnAccountRequestSchema,
   changeOwnPasswordRequestSchema,
@@ -12,24 +13,28 @@ import {
 } from "@lucerna/schema";
 import { networkOf } from "../client.ts";
 import { createLimiter, type Limiter } from "../limiter.ts";
-import { hashPassword, needsNewHash, verifyPassword } from "../passwords.ts";
+import { log } from "../log.ts";
+import { BusyError, hashPassword, needsNewHash, verifyPassword } from "../passwords.ts";
 import {
   createFirstAdministrator,
   createLogin,
+  endExcessLogins,
   endLogin,
   endLoginsOf,
   findLogin,
   findUserByName,
   hasAdministrator,
+  isDeviceOf,
   nameKey,
-  readServerKey,
   readUser,
+  rememberDevice,
+  setPassword,
   updateUser,
 } from "../storage/index.ts";
 import {
   deviceCookie,
   noSessionCookie,
-  readDevice,
+  readDeviceToken,
   readSessionToken,
   sessionCookie,
 } from "./cookies.ts";
@@ -43,7 +48,6 @@ const SIGNED_IN = roleSchema.options;
 /** First start, sign in and out, and what users do with their own account. */
 export function accountRoutes(options: ApiOptions): Route[] {
   const { database, setupCode, endSockets } = options;
-  const serverKey = readServerKey(database);
 
   // One address alone cannot use up the attempts of a name: it has fewer, and gets them back slower.
   const perNetwork = createLimiter({ burst: 10, everyMs: MINUTE });
@@ -55,16 +59,53 @@ export function accountRoutes(options: ApiOptions): Route[] {
 
   const userAnswer = (user: User): UserResponse => ({ user: toPublicUser(user) });
 
+  /** The token of a browser that already signed in with this account. */
+  const deviceOf = (request: IncomingMessage, secure: boolean, userId: string) => {
+    const token = readDeviceToken(request, secure);
+    return token !== undefined && isDeviceOf(database, userId, token) ? token : undefined;
+  };
+
   /** A new session, in place of the one that the browser had. */
   const signIn = ({ request, client }: Exchange, userId: string): string[] => {
     const token = readSessionToken(request, client.secure);
     const old = token === undefined ? undefined : findLogin(database, token);
-    const next = database.transaction(() => {
+    const { next, device, ended } = database.transaction(() => {
       if (old) endLogin(database, old.id);
-      return createLogin(database, userId);
+      const next = createLogin(database, userId);
+      const device = rememberDevice(database, userId, deviceOf(request, client.secure, userId));
+      return { next, device, ended: endExcessLogins(database, userId) };
     })();
-    if (old) endSockets([old.id]);
-    return [sessionCookie(next, client.secure), deviceCookie(userId, serverKey, client.secure)];
+    endSockets(old ? [old.id, ...ended] : ended);
+    return [sessionCookie(next, client.secure), deviceCookie(device, client.secure)];
+  };
+
+  /** The new hash of each password whose hash had old costs. Its old one is still right for who read it. */
+  const renewed = new Map<string, { from: string; to: string }>();
+  const renewing = new Set<string>();
+
+  const isSamePassword = (before: User, now: User): boolean => {
+    if (now.passwordHash === before.passwordHash) return true;
+    const change = renewed.get(now.id);
+    return change?.from === before.passwordHash && change.to === now.passwordHash;
+  };
+
+  /** The login does not wait for this, and does not depend on it. The next one tries again. */
+  const renewHash = async ({ id, passwordHash: from }: User, password: string): Promise<void> => {
+    if (renewing.has(id)) return;
+    renewing.add(id);
+    try {
+      const to = await hashPassword(password, "known");
+      const user = updateUser(database, id, (current) =>
+        current.passwordHash === from ? { ...current, passwordHash: to } : current,
+      );
+      if (user.passwordHash === to) renewed.set(id, { from, to });
+    } catch (error) {
+      if (!(error instanceof BusyError)) {
+        log.warn("A password hash with old costs was not replaced", { cause: String(error) });
+      }
+    } finally {
+      renewing.delete(id);
+    }
   };
 
   return [
@@ -111,7 +152,7 @@ export function accountRoutes(options: ApiOptions): Route[] {
         const { name, password } = exchange.body(loginRequestSchema);
         const { request, client } = exchange;
         const found = findUserByName(database, name);
-        const device = found && readDevice(request, found.id, serverKey, client.secure);
+        const device = found && deviceOf(request, client.secure, found.id);
         const giveBack = take(
           device === undefined
             ? [
@@ -130,18 +171,17 @@ export function accountRoutes(options: ApiOptions): Route[] {
           throw error;
         }
         // The password may have changed, or the account may have been disabled, in the meantime.
-        const user = found && readUser(database, found.id);
-        if (!isRight || !user || user.disabled || user.passwordHash !== found.passwordHash) {
-          throw problem("wrong_credentials");
-        }
+        // Another program can change them too, so this is in one transaction with the new session.
+        const enter = database.transaction((before: User) => {
+          const user = readUser(database, before.id);
+          if (!user || user.disabled || !isSamePassword(before, user)) return undefined;
+          return { user, cookies: signIn(exchange, user.id) };
+        });
+        const entered = isRight && found ? enter.immediate(found) : undefined;
+        if (!entered) throw problem("wrong_credentials");
         giveBack();
-        const cookies = signIn(exchange, user.id);
-        if (needsNewHash(user.passwordHash)) {
-          const passwordHash = await hashPassword(password, "known");
-          updateUser(database, user.id, (current) =>
-            current.passwordHash === user.passwordHash ? { ...current, passwordHash } : current,
-          );
-        }
+        const { user, cookies } = entered;
+        if (needsNewHash(user.passwordHash)) void renewHash(user, password);
         return { status: 200, body: userAnswer(user), cookies };
       },
     },
@@ -200,12 +240,11 @@ export function accountRoutes(options: ApiOptions): Route[] {
         }
         giveBack();
         const passwordHash = await hashPassword(newPassword, "known");
-        // If the password changed in the meantime, this session has ended.
-        exchange.caller();
         const ended = database
           .transaction(() => {
-            updateUser(database, user.id, (current) => ({ ...current, passwordHash }));
-            return endLoginsOf(database, user.id);
+            // If the password changed in the meantime, this session has ended.
+            exchange.caller();
+            return setPassword(database, user.id, passwordHash);
           })
           .immediate();
         endSockets(ended);

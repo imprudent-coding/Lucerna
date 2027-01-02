@@ -41,6 +41,10 @@ commands have an order without a queue, and nobody can see a state that is not s
 - **If anything fails**, the sender receives `internal_error` and the table is read again from the database,
   because a disk that fails does not always tell if it saved. The screens receive the state only if its
   revision is another one. If it cannot be read, the table closes and its screens try again later.
+- **If another program is writing in the database**, SQLite would wait by stopping the whole server. So a command
+  does not wait there: it is tried again every 50 ms, for 5 seconds, and those behind it in the same connection wait
+  for it. Then it receives `internal_error`, and so do at once those that waited behind it. In the meantime the
+  server answers everyone else.
 - **If another program changed the campaign**, the storage refuses with `stale`, and the same happens: the
   windows receive the new state, and the GM repeats the command.
 - **The players' view** is made again after each command and sent only if its text is different. Even an
@@ -90,6 +94,8 @@ asks `/api/me` before trying again.
 | A message                          | 256 KiB                          | Closed with 1009                          |
 | Messages of a connection           | 100 at once, then 50 each second | Read more slowly; none is lost or refused |
 | A state asked for                  | Counts as 20 more                |                                           |
+| Work on a connection without pause | 20 ms                            | The others go first                       |
+| A command on a locked database     | 5 s                              | `internal_error`                          |
 | From the connection to the opening | 5 s                              | Closed                                    |
 | Sent and not yet read              | 1 MiB, plus its largest message  | Cut; the client comes back                |
 | Ping                               | Every 15 s                       | Cut if the one before has no answer       |
@@ -117,8 +123,8 @@ Opening a table takes 63 ms for a GM, with 682 kB of state, and 20 ms more for t
   it and checks that it cannot reach the campaign of someone else.
 - Messages are not compressed. On a slow line the state is the only one that matters: it would become 126 kB
   (note 0013), at the cost of memory for each connection.
-- Saving blocks the server, as note 0009 says. A database locked by another program stops every table for up to
-  5 seconds.
+- Saving blocks the server, as note 0009 says. With a database locked by another program, commands wait without
+  blocking it. The routes of the API that write, which are rare, still block it for up to 5 seconds.
 - Changing one's own password ends the session of the page too. The table comes back by itself with the new one.
 - With the vision mode `frozen` of phase 4, `Tables` must keep the last view and send it first to a screen that
   reconnects.

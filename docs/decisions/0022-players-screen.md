@@ -20,6 +20,7 @@ refuse the second. So the textures of the old map are freed when the fade begins
 
 **Framing** is in the model of the map, and absent for the GM. On the same map the camera goes there in 0.9 seconds; on
 another map it is already there. With reduced motion all changes are immediate.
+In a hidden page there is no fade: the animation would not end, and each change would leave a copy of the canvas in memory.
 
 **What is written.** Only the state of the screen: connecting, no answer, waiting, closed, and a small sign
 when the connection has been lost for 6 seconds. The names of the creatures are not shown, because the specification does not say that
@@ -42,6 +43,9 @@ Chromium 159 headless without a graphics card, built server, 1920 × 1080.
 
 ## Consequences
 
-- While a map loads, the changes of the new scene are not seen, and the old one is still.
+- While a map loads, the changes of the new scene are not seen, and the old one is still. So a token that the GM
+  hides on the old scene in the meantime stays visible until the next map replaces it. The page cannot remove it: the
+  server sends only the scene that is shown, where the tokens of the old one are all missing, hidden or not. To hide
+  something in time, hide it before changing scene.
 - With the curtain of phase 4, the next map can be prepared in the same way.
 - A page older than the server says to load it again, and does not do it by itself.

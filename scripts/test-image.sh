@@ -78,10 +78,8 @@ expect "volume of /data" "${project}_data" \
 
 address=$(compose port lucerna 3000)
 [[ $address == 127.0.0.1:* ]] || fail "published on $address, not only on this computer"
-for path in / /demo; do
-  expect "GET $path" 200 \
-    "$(curl --noproxy 127.0.0.1 -s -o /dev/null -w '%{http_code}' "http://$address$path")"
-done
+expect "GET /" 200 \
+  "$(curl --noproxy 127.0.0.1 -s -o /dev/null -w '%{http_code}' "http://$address/")"
 
 expect "user and group of the process" "1000 1000" \
   "$(in_container node -p 'const s = fs.readFileSync("/proc/1/status", "utf8"); `${/^Uid:\s+(\d+)/m.exec(s)[1]} ${/^Gid:\s+(\d+)/m.exec(s)[1]}`')"
@@ -107,6 +105,11 @@ expect "answer to the hello, after creating the administrator" welcome "$(in_con
   });
 ')"
 
+# Beside the server, with the password from the standard input. The rest of the test signs in with it.
+echo "another for this test" | in_container node apps/server/dist/main.js reset-password Test ||
+  fail "the password of the administrator was not replaced"
+ok "the administrator has a new password"
+
 # A map goes through the image library and comes back from the volume.
 expect "format and size of an uploaded map" "201 200 image/jpeg 33x20 ffd8ff" "$(in_container node -e '
   const zlib = require("node:zlib");
@@ -126,7 +129,7 @@ expect "format and size of an uploaded map" "201 200 image/jpeg 33x20 ffd8ff" "$
   const headers = { Origin: "http://127.0.0.1:3000" };
   const send = (path, body) => fetch(address + path, { method: "POST", headers, body });
   (async () => {
-    const login = await send("/login", JSON.stringify({ name: "Test", password: "only for this test" }));
+    const login = await send("/login", JSON.stringify({ name: "Test", password: "another for this test" }));
     headers.Cookie = login.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
     const { campaign } = await (await send("/campaigns", JSON.stringify({ name: "Test" }))).json();
     const images = `/campaigns/${campaign.id}/images`;
