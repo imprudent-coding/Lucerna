@@ -8,6 +8,7 @@ import { Form, useForm } from "../../../components/form.tsx";
 import { MenuButton } from "../../../components/menu.tsx";
 import type { GmPanel } from "../../extensions.ts";
 import { useGm } from "../../gm-context.ts";
+import { hasUnknownGrid } from "../../scenes/first-grid.ts";
 import { NewSceneButton } from "../../scenes/NewSceneButton.tsx";
 
 type Open = { action: "rename" | "delete"; scene: Scene } | null;
@@ -51,6 +52,9 @@ function ScenesPanel() {
               onClick={() => openScene(scene.id)}
             >
               <span className="scenes-name">{scene.name}</span>
+              {hasUnknownGrid(scene) && (
+                <span className="scenes-badge scenes-badge-todo">{t("gm.scenes.noGrid")}</span>
+              )}
               {scene.id === shown?.id && (
                 <span className="scenes-badge">{t("gm.scenes.shown")}</span>
               )}

@@ -529,7 +529,8 @@ input[type="checkbox"] {
 }
 
 .visually-hidden {
-  position: absolute;
+  /* An absolute one would make the whole page scroll when it is low in a list that scrolls. */
+  position: fixed;
   overflow: hidden;
   width: 1px;
   height: 1px;

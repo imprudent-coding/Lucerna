@@ -1,12 +1,12 @@
 #root:has(.gm) {
+  --panel-width: 22rem;
+
   max-width: none;
   height: 100dvh;
   padding: 0;
 }
 
 .gm {
-  --panel-width: 22rem;
-
   display: grid;
   flex: 1;
   grid-template: "bar bar bar" auto "tools map panel" minmax(0, 1fr) / auto minmax(0, 1fr) auto;
@@ -160,6 +160,12 @@
   background: var(--surface);
 }
 
+/* Over the map: the panel has the buttons. */
+#root:has(.gm-panel) .notifications {
+  right: calc(var(--panel-width) + 1rem);
+  width: min(24rem, calc(100vw - var(--panel-width) - 6rem));
+}
+
 .gm-panel-help {
   margin: 0 0 0.75rem;
   color: var(--muted);
@@ -311,6 +317,11 @@ kbd {
   border-radius: 1rem;
   color: var(--good);
   font-size: 0.8125rem;
+}
+
+.scenes-badge-todo {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .scenes-item .menu-button .button {

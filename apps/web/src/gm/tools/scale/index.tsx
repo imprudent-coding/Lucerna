@@ -1,6 +1,6 @@
 import { countSquares, gridFromName, suggestGrid, type Point, type SuggestedGrid } from "@lucerna/engine"; // prettier-ignore
 import type { Grid, ImageSize, Scene } from "@lucerna/schema";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/buttons.tsx";
 import { NumberField, Select } from "../../../components/fields.tsx";
@@ -14,6 +14,7 @@ import { useGm } from "../../gm-context.ts";
 import { useMapCursor, useMapEvents } from "../../map-events.ts";
 import { MapOverlay } from "../../MapOverlay.tsx";
 import { useShortcuts } from "../../shortcuts.ts";
+import { hasUnknownGrid } from "../../scenes/first-grid.ts";
 import { ToolPanel } from "../../ToolPanel.tsx";
 import {
   areaBetween,
@@ -22,9 +23,12 @@ import {
   CORNERS,
   extendArea,
   gridOfArea,
+  largestSquare,
+  MIN_SQUARE,
   moveCorner,
   normalizeGrid,
   pointsOf,
+  sizeBetween,
   type Corner,
   type Drawn,
 } from "./area.ts";
@@ -53,8 +57,10 @@ function Scale() {
   return scene && <ScaleStep scene={scene} />;
 }
 
-const isCount = (value: number | null): value is number =>
-  value !== null && value > 0 && value <= MAX_COUNT;
+/** Enough for a map of squares that can be used. */
+const maxCount = (length: number) => Math.min(MAX_COUNT, Math.floor(length / MIN_SQUARE));
+const isInRange = (value: number | null, max: number): value is number =>
+  value !== null && value >= 1 && value <= max;
 
 function ScaleStep({ scene }: { scene: Scene }) {
   const { t } = useTranslation();
@@ -63,8 +69,9 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const notify = useNotify();
   const { image } = scene;
 
-  const fileName = gm.fileNameOf(scene.id);
-  const isNew = fileName !== undefined;
+  const fileName = gm.fileNameOf(scene);
+  const isUnknown = hasUnknownGrid(scene);
+  const isNew = fileName !== undefined || isUnknown;
   const named = useMemo(() => gridFromName(fileName ?? "", image), [fileName, image]);
 
   const [method, chooseMethod] = useState<Method>(isNew ? "suggested" : "area");
@@ -78,20 +85,26 @@ function ScaleStep({ scene }: { scene: Scene }) {
     setIsKnown(true);
   };
 
+  const [maxColumns, maxRows] = [maxCount(image.width), maxCount(image.height)];
+  const isCount = (value: number | null, max: number): value is number =>
+    isInRange(value, max) && Number.isInteger(value);
+
   // The area.
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   const [columns, setColumns] = useState<number | null>(3);
   const [rows, setRows] = useState<number | null>(3);
   const area = useMemo(
     () =>
-      drawn && isCount(columns) && isCount(rows) ? areaBetween(drawn, { columns, rows }) : null,
-    [drawn, columns, rows],
+      drawn && isCount(columns, maxColumns) && isCount(rows, maxRows)
+        ? areaBetween(drawn, { columns, rows })
+        : null,
+    [drawn, columns, rows, maxColumns, maxRows],
   );
   const [isExtended, setIsExtended] = useState(false);
   const showArea = (points: Drawn, counts = { columns, rows }) => {
     setDrawn(points);
     const { columns: across, rows: down } = counts;
-    if (isCount(across) && isCount(down)) {
+    if (isCount(across, maxColumns) && isCount(down, maxRows)) {
       change(gridOfArea(areaBetween(points, { columns: across, rows: down })));
     }
   };
@@ -116,18 +129,28 @@ function ScaleStep({ scene }: { scene: Scene }) {
   const [width, setWidth] = useState<number | null>(null);
   const showWidth = (value: number | null) => {
     setWidth(value);
-    if (!isCount(value)) return;
+    if (!isInRange(value, maxColumns)) return;
     const [offsetX, offsetY] = anchor ?? [0, 0];
     change({ size: image.width / value, offsetX, offsetY });
   };
 
   const isTouched = useRef(false);
+  /** The search found a grid after the user had corrected this one. */
+  const [isKept, setIsKept] = useState(false);
+  const showSuggestion = (found: SuggestedGrid) => {
+    setIsKept(false);
+    change(found.grid);
+  };
   const chooseWay = (next: Method) => {
     chooseMethod(next);
     // Back from the far corner.
     if (isExtended) view?.fit({ animate: true });
     setIsExtended(false);
-    if (next === "suggested" && suggestion && suggestion !== "none") change(suggestion.grid);
+    if (next === "suggested") {
+      isTouched.current = false;
+      if (suggestion === "none") setSuggestion(null);
+      else if (suggestion) showSuggestion(suggestion);
+    }
     if (next === "area" && drawn) showArea(drawn);
     if (next === "distance") showLine(line);
     if (next === "width") showWidth(width ?? countSquares(image, grid).columns);
@@ -143,7 +166,8 @@ function ScaleStep({ scene }: { scene: Scene }) {
       const suggested = suggestGrid(named, found);
       setSuggestion(suggested ?? "none");
       if (!suggested) chooseMethod("area");
-      else if (!isTouched.current) {
+      else if (isTouched.current) setIsKept(true);
+      else {
         setGrid(normalizeGrid(suggested.grid, image));
         setIsKnown(true);
       }
@@ -212,7 +236,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
   useMapCursor(method === "suggested" ? null : "crosshair");
 
   const placeArea = () => {
-    if (!isCount(columns) || !isCount(rows)) return;
+    if (!isCount(columns, maxColumns) || !isCount(rows, maxRows)) return;
     const place = view?.visibleRect ?? { x: 0, y: 0, ...image };
     showArea(pointsOf(areaInside(place, grid, { columns, rows })));
   };
@@ -238,34 +262,97 @@ function ScaleStep({ scene }: { scene: Scene }) {
     view?.showRect({ x: x - side, y: y - side, width: 2 * side, height: 2 * side }, { animate: true }); // prettier-ignore
   };
 
-  /** What is on the map follows a fine adjustment, so that the next drag starts from there. */
+  /**
+   * What is on the map follows a fine adjustment, so that the next drag starts from there. A new size
+   * leaves in its place the first corner of the rectangle, which is on the drawing.
+   */
   const adjust = (next: Grid) => {
     isTouched.current = true;
-    change(next);
     if (method === "area" && area) {
       const moved = { ...area, size: next.size, x: area.x + next.offsetX - grid.offsetX, y: area.y + next.offsetY - grid.offsetY }; // prettier-ignore
       setDrawn(pointsOf(moved));
-    } else {
-      setAnchor([next.offsetX, next.offsetY]);
+      change(gridOfArea(moved));
+      return;
     }
+    if (method === "distance" && line) {
+      const [[ax, ay], [bx, by]] = line;
+      const ratio = next.size / grid.size;
+      setLine([line[0], [ax + (bx - ax) * ratio, ay + (by - ay) * ratio]]);
+    }
+    setAnchor([next.offsetX, next.offsetY]);
+    change(next);
   };
 
+  /** What was written in a correction and cannot be used. Any other change of the grid replaces it. */
+  const [wrong, setWrong] = useState<{ field: string; grid: Grid } | null>(null);
+  const wrongField = wrong?.grid === grid ? wrong.field : null;
+  const largest = largestSquare(image);
+  const sizeError = t("gm.scale.sizeError", { min: MIN_SQUARE, max: largest });
+  const isSize = (size: number) => size >= MIN_SQUARE && size <= largest;
+  const errorOfCount = (value: number | null, max: number) =>
+    isCount(value, max) ? undefined : t("gm.scale.wholeError", { max });
+  const columnsError = errorOfCount(columns, maxColumns);
+  const rowsError = errorOfCount(rows, maxRows);
+  const widthError = isInRange(width, maxColumns)
+    ? undefined
+    : t("gm.scale.numberError", { max: maxColumns });
+  const areaError = drawn && area && !isSize(sizeBetween(drawn, area)) ? sizeError : undefined;
+  const distanceError = () => {
+    if (distance === null || distance <= 0) return t("gm.scale.distanceError");
+    if (!line) return undefined;
+    const squares = unit === "squares" ? distance : distance / distancePerSquare(distanceUnit);
+    const size = Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) / squares;
+    return isSize(size) ? undefined : sizeError;
+  };
+  const problem = {
+    suggested: undefined,
+    area: columnsError ?? rowsError ?? areaError,
+    distance: distanceError(),
+    width: widthError,
+  }[method];
+  /** Otherwise the grid would be the one of before, and not what is written. */
+  const canApply = isKnown && problem === undefined && wrongField === null;
+
   const [isBusy, run] = useBusy();
-  const leave = () => setMode("select");
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+  const leave = () => {
+    // If the saving fails, the correction is still here.
+    if (isBusy) return;
+    if (isUnknown) notify.info(t("gm.scale.notSaved"), "grid");
+    setMode("select");
+  };
   const squares = countSquares(image, grid);
   const apply = () => {
-    if (!isKnown) return;
+    if (!canApply) return;
     run(async () => {
       const answer = await send({ type: "set_grid", sceneId: scene.id, grid });
       if (!answer.ok) return;
-      notify.info(t("gm.scale.applied", squares));
-      leave();
+      notify.info(t("gm.scale.applied", squares), "grid");
+      gm.confirmGrid(scene.id);
+      // The user can have gone to another tool in the meantime.
+      if (isOpen.current) setMode("select");
     });
   };
   useShortcuts([
     { keys: ["Enter"], name: t("gm.scale.apply"), run: apply },
     { keys: ["Escape"], name: t("gm.scale.leave"), run: leave },
   ]);
+
+  /** The shortcuts leave the keys to the fields. */
+  const pressInField = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    if (!(event.target instanceof HTMLInputElement)) return;
+    if (event.key === "Enter") apply();
+    else if (event.key === "Escape") leave();
+    else return;
+    event.preventDefault();
+  };
 
   const shapes = useMemo((): MapShape[] => {
     if (method === "area" && area) {
@@ -280,6 +367,9 @@ function ScaleStep({ scene }: { scene: Scene }) {
   /** One thing to do at a time. */
   const sentence = () => {
     if (method === "suggested") {
+      if (isKept) return t("gm.scale.kept");
+      const isFromDrawing = suggestion && suggestion !== "none" && suggestion.source === "drawing";
+      if (named && isFromDrawing) return t("gm.scale.notName");
       if (named) {
         return named.kind === "squares"
           ? t("gm.scale.fromName", { columns: named.columns, rows: named.rows })
@@ -290,7 +380,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
     if (method === "area") {
       if (isExtended) return t("gm.scale.moveFarCorner");
       if (area) return t("gm.scale.moveCorners");
-      const values = { columns: columns ?? 3, rows: rows ?? 3 };
+      const values = columnsError || rowsError ? { columns: 3, rows: 3 } : { columns, rows };
       return suggestion === "none"
         ? t("gm.scale.notFound", values)
         : t("gm.scale.drawArea", values);
@@ -301,7 +391,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
 
   return (
     <>
-      {isShown && isKnown && <GridLines grid={grid} image={image} />}
+      {isShown && isKnown && problem === undefined && <GridLines grid={grid} image={image} />}
       <MapOverlay shapes={shapes} layer="above" />
       {points.map((position, index) => (
         <Handle
@@ -316,17 +406,22 @@ function ScaleStep({ scene }: { scene: Scene }) {
         />
       ))}
       <ToolPanel title={t("gm.scale.title")}>
-        <div className="scale">
+        <div className="scale" onKeyDown={pressInField}>
           <p className="scale-sentence" role="status">
             {sentence()}
           </p>
 
+          {method === "suggested" && isKept && suggestion && suggestion !== "none" && (
+            <Button onClick={() => showSuggestion(suggestion)}>{t("gm.scale.useFound")}</Button>
+          )}
           {method === "area" && (
             <>
               <div className="scale-pair">
                 <CountField
                   label={t("gm.scale.columns")}
                   value={columns}
+                  max={maxColumns}
+                  error={columnsError}
                   onChange={(value) => {
                     setColumns(value);
                     if (drawn) showArea(drawn, { columns: value, rows });
@@ -335,12 +430,19 @@ function ScaleStep({ scene }: { scene: Scene }) {
                 <CountField
                   label={t("gm.scale.rows")}
                   value={rows}
+                  max={maxRows}
+                  error={rowsError}
                   onChange={(value) => {
                     setRows(value);
                     if (drawn) showArea(drawn, { columns, rows: value });
                   }}
                 />
               </div>
+              {areaError && (
+                <p className="field-error" role="alert">
+                  {areaError}
+                </p>
+              )}
               {area ? (
                 <Button isBlocked={!extended} onClick={extend}>
                   {t("gm.scale.extend")}
@@ -356,6 +458,7 @@ function ScaleStep({ scene }: { scene: Scene }) {
                 <NumberField
                   label={t("gm.scale.distance")}
                   value={distance}
+                  error={distanceError()}
                   min={0}
                   onChange={(value) => {
                     setDistance(value);
@@ -379,14 +482,20 @@ function ScaleStep({ scene }: { scene: Scene }) {
             </>
           )}
           {method === "width" && (
-            <CountField label={t("gm.scale.width")} value={width} onChange={showWidth} />
+            <CountField
+              label={t("gm.scale.width")}
+              value={width}
+              max={maxColumns}
+              error={widthError}
+              onChange={showWidth}
+            />
           )}
 
-          {isKnown && (
+          {canApply && (
             <p className="scale-result">{t("gm.scale.result", { ...squares, size: grid.size })}</p>
           )}
           <div className="actions">
-            <Button kind="primary" isBusy={isBusy} isBlocked={!isKnown} onClick={apply}>
+            <Button kind="primary" isBusy={isBusy} isBlocked={!canApply} onClick={apply}>
               {t("gm.scale.apply")}
             </Button>
             <Button isBlocked={isBusy} onClick={leave}>
@@ -414,18 +523,25 @@ function ScaleStep({ scene }: { scene: Scene }) {
             <StepField
               label={t("gm.scale.size")}
               value={grid.size}
+              isValid={isSize}
+              error={wrongField === "size" ? sizeError : undefined}
+              onWrong={() => setWrong({ field: "size", grid })}
               step={SIZE_STEP}
               onChange={(size) => adjust({ ...grid, size })}
             />
             <StepField
               label={t("gm.scale.offsetX")}
               value={grid.offsetX}
+              error={wrongField === "offsetX" ? t("gm.scale.offsetError") : undefined}
+              onWrong={() => setWrong({ field: "offsetX", grid })}
               step={OFFSET_STEP}
               onChange={(offsetX) => adjust({ ...grid, offsetX })}
             />
             <StepField
               label={t("gm.scale.offsetY")}
               value={grid.offsetY}
+              error={wrongField === "offsetY" ? t("gm.scale.offsetError") : undefined}
+              onWrong={() => setWrong({ field: "offsetY", grid })}
               step={OFFSET_STEP}
               onChange={(offsetY) => adjust({ ...grid, offsetY })}
             />
@@ -444,19 +560,13 @@ function ScaleStep({ scene }: { scene: Scene }) {
   );
 }
 
-function CountField({
-  label,
-  value,
-  onChange,
-}: {
+const CountField = (props: {
   label: string;
   value: number | null;
+  max: number;
+  error: string | undefined;
   onChange: (value: number | null) => void;
-}) {
-  return (
-    <NumberField label={label} value={value} min={1} max={MAX_COUNT} step={1} onChange={onChange} />
-  );
-}
+}) => <NumberField {...props} min={1} />;
 
 const clampTo = ({ width, height }: ImageSize, [x, y]: Point): Point => [
   Math.min(Math.max(x, 0), width),

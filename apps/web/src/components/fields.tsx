@@ -1,6 +1,7 @@
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "@lucerna/schema";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, type Language } from "@lucerna/schema";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { parseNumber, writeNumber } from "../i18n/format.ts";
 
 interface FieldProps {
   label: string;
@@ -77,36 +78,51 @@ export function TextField({
   );
 }
 
-const toNumber = (text: string): number | null => (text === "" ? null : Number(text));
-
-/** The browser reads and writes the decimals in the user's way. */
+/**
+ * Not `type="number"`: that follows the language of the browser and not of the page, and drops the
+ * comma of `110,35` without a word. The up and down keys change it by `step`.
+ */
 export function NumberField({
   label,
   hint,
   error,
   value,
+  min = -Infinity,
+  max = Infinity,
+  step = 1,
   onChange,
   ...props
 }: FieldProps &
-  InputProps & {
+  Omit<InputProps, "min" | "max" | "step"> & {
     value: number | null;
+    min?: number;
+    max?: number;
+    step?: number;
     /** Null while the field is empty or is not a number. */
     onChange: (value: number | null) => void;
   }) {
+  const language = useTranslation().i18n.language as Language;
   // As it was typed: "1.50" must not become "1.5" under the cursor.
   const [typed, setTyped] = useState("");
+  const shown = value === null ? "" : writeNumber(value, language);
   return (
     <Field label={label} hint={hint} error={error}>
       {(attributes) => (
         <input
-          step="any"
+          autoComplete="off"
           {...props}
           {...attributes}
-          type="number"
-          value={toNumber(typed) === value ? typed : String(value ?? "")}
+          inputMode="decimal"
+          value={parseNumber(typed, language) === value ? typed : shown}
           onChange={({ target }) => {
             setTyped(target.value);
-            onChange(toNumber(target.value));
+            onChange(parseNumber(target.value, language));
+          }}
+          onKeyDown={(event) => {
+            const by = { ArrowUp: step, ArrowDown: -step }[event.key];
+            if (by === undefined) return;
+            event.preventDefault();
+            onChange(Math.min(Math.max((value ?? 0) + by, min), max));
           }}
         />
       )}

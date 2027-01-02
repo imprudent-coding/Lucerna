@@ -53,6 +53,8 @@ describe("a drawn grid is found within a pixel over the whole map", () => {
     ["not followed by the walls", { grid: line(67.3, -20, { offsetX: 9 }) }],
     ["of thick lines", { square: 100, grid: line(100, -30, { offsetX: 40, width: 7 }) }],
     ["of small squares", { square: 24, grid: line(24, -25) }],
+    ["inside a border", { grid: line(50, -20, { offsetX: 12, inside: [0.04, 0.06, 0.96, 0.94] }) }],
+    ["over the tiles of the floors", { tiles: 0.7, grid: line(50, -40) }],
     ["in a JPEG", { jpeg: 50, grid: line(50, -20) }],
     ["in a bad JPEG", { jpeg: 20, grid: line(46.6, -20) }],
     ["turned by almost nothing", { grid: line(50, -40, { degrees: 0.02 }) }],
@@ -69,6 +71,7 @@ describe("nothing is said without a grid that can be trusted", () => {
     ["a turned grid, which no straight one can follow", { grid: line(50, -40, { degrees: 0.5 }) }],
     ["a grid lost in the noise", { noise: 20, grid: line(50, -4) }],
     ["the tiles of the floors", { tiles: 0.5 }],
+    ["hexagons", { grid: line(50, -40, { isHexagonal: true }) }],
   ])("%s", { timeout: 30_000 }, (_, drawing) => {
     expect(countAnswers({ square: 50, ...drawing })).toEqual(NEVER);
   });
@@ -97,4 +100,28 @@ test("tiles smaller than the squares are not taken for the grid", { timeout: 30_
   const { wrong } = countAnswers({ square: 50, tiles: 0.7, grid: line(50, -25) });
   expect(wrong).toBe(0);
   expect(countAnswers({ square: 50, tiles: 0.5, grid: line(50, -8) }).wrong).toBe(0);
+});
+
+describe("two floors on one sheet, with equal squares in different places", () => {
+  const above = [0, 0, 1, 0.5] as const;
+  const below = [0, 0.5, 1, 1] as const;
+  const left = [0, 0, 0.6, 1] as const;
+  const right = [0.6, 0, 1, 1] as const;
+  test.each([
+    ["one above the other", above, below, 50, 0, 21],
+    ["with larger and light squares", above, below, 67.3, 0, 30],
+    ["moved by little", above, below, 50, 0, 6],
+    ["moved in both directions", above, below, 50, 18, 25],
+    ["side by side", left, right, 50, 17, 0],
+    ["side by side, moved by very little", left, right, 50, 2.5, 0],
+  ])("%s", { timeout: 30_000 }, (_, inside, other, size, offsetX, offsetY) => {
+    for (const levels of [-25, 25]) {
+      const drawing = {
+        square: 50,
+        grid: line(size, levels, { offsetX: 4, offsetY: 7, width: 2, inside }),
+        secondGrid: line(size, levels, { offsetX: 4 + offsetX, offsetY: 7 + offsetY, width: 2, inside: other }), // prettier-ignore
+      };
+      expect(countAnswers(drawing)).toEqual(NEVER);
+    }
+  });
 });

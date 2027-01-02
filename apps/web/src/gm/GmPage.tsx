@@ -25,6 +25,7 @@ import "./gm.css";
 import { LayerContext } from "./layers.ts";
 import { reportCamera, reportPointer, takeMapDrag, takeMapEvent } from "./map-events.ts";
 import { DropZone } from "./scenes/DropZone.tsx";
+import { hasUnknownGrid } from "./scenes/first-grid.ts";
 import { MapImport } from "./scenes/MapImport.tsx";
 import { NewSceneButton } from "./scenes/NewSceneButton.tsx";
 import { useMapImport } from "./scenes/use-map-import.ts";
@@ -113,6 +114,15 @@ function GmScreen({
     state.scenes.find(({ id }) => id === chosenSceneId) ??
     state.scene ??
     sortScenes(state.scenes)[0];
+  const lastScene = useRef(scene);
+  useEffect(() => {
+    const last = lastScene.current;
+    lastScene.current = scene;
+    if (!last || last.id === scene?.id || state.scenes.some(({ id }) => id === last.id)) return;
+    // Another one has taken its place on the map: a tool must not go on there.
+    setMode("select");
+    notify.info(t("gm.scenes.deleted", { name: last.name }));
+  }, [scene, state.scenes, notify, t]);
   const campaignId = state.campaign.id;
   const openScene = useCallback(
     (sceneId: string) => {
@@ -121,7 +131,7 @@ function GmScreen({
     },
     [campaignId],
   );
-  const { importing, importMap, fileNameOf, closeImport, finishImport } = useMapImport(
+  const { importing, importMap, fileNameOf, confirmGrid, closeImport, finishImport } = useMapImport(
     openScene,
     setMode,
   );
@@ -141,7 +151,7 @@ function GmScreen({
             selectedId,
             hasFocus: hasMapFocus,
             isMovable,
-            hasGrid: !isGridHidden,
+            hasGrid: !isGridHidden && !hasUnknownGrid(scene),
           })
         : null,
     [scene, tokens, table, selectedId, hasMapFocus, isMovable, isGridHidden],
@@ -190,6 +200,7 @@ function GmScreen({
       openScene,
       importMap,
       fileNameOf,
+      confirmGrid,
       hideGrid,
       toolPanel,
       tokens,
@@ -210,6 +221,7 @@ function GmScreen({
       openScene,
       importMap,
       fileNameOf,
+      confirmGrid,
       toolPanel,
       tokens,
       selectedId,

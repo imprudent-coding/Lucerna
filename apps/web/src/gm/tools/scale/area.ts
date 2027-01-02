@@ -26,22 +26,30 @@ const EXTENSION = 4;
 
 const modulo = (value: number, by: number): number => ((value % by) + by) % by;
 
+export const largestSquare = ({ width, height }: ImageSize): number => Math.max(width, height);
+
 /** The same lines, with the offset in the first square. */
 export function normalizeGrid({ size, offsetX, offsetY }: Grid, image: ImageSize): Grid {
-  const largest = Math.max(image.width, image.height);
-  const side = Math.min(Math.max(size, MIN_SQUARE), largest);
+  const side = Math.min(Math.max(size, MIN_SQUARE), largestSquare(image));
   return { size: side, offsetX: modulo(offsetX, side), offsetY: modulo(offsetY, side) };
 }
 
 export const gridOfArea = ({ x, y, size }: Area): Grid => ({ size, offsetX: x, offsetY: y });
 
-/** Between two opposite corners, with whole squares as near as possible to what was drawn. */
-export function areaBetween(
+/** Of the squares in a drawn rectangle, even if they are too small to be used. */
+export const sizeBetween = (
   [from, to]: Drawn,
   { columns, rows }: { columns: number; rows: number },
+): number => (Math.abs(to[0] - from[0]) / columns + Math.abs(to[1] - from[1]) / rows) / 2;
+
+/** Between two opposite corners, with whole squares as near as possible to what was drawn. */
+export function areaBetween(
+  drawn: Drawn,
+  { columns, rows }: { columns: number; rows: number },
 ): Area {
+  const [from, to] = drawn;
   const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
-  const size = Math.max(MIN_SQUARE, (Math.abs(dx) / columns + Math.abs(dy) / rows) / 2);
+  const size = Math.max(MIN_SQUARE, sizeBetween(drawn, { columns, rows }));
   return {
     x: dx < 0 ? from[0] - size * columns : from[0],
     y: dy < 0 ? from[1] - size * rows : from[1],
