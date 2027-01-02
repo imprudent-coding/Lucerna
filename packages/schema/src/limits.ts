@@ -72,6 +72,8 @@ export const MAX_CONTROLLERS = 100;
 export const MAX_COMBATANTS = 500;
 /** Monsters made from a template by one command. */
 export const MAX_COPIES = 100;
+/** Creatures that one step can change: a round that ends counts down the markers of any of them. */
+export const MAX_STEP_CREATURES = 5_000;
 /** What `undo` can take back in one campaign: older steps are forgotten. */
 export const MAX_UNDO_STEPS = 100;
 /** Monsters remembered as seen on the scene shown. The others count as never seen. */

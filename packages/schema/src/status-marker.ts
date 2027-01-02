@@ -34,8 +34,13 @@ const markerFields = {
   roundsLeft: z.int().min(0).max(MAX_ROUNDS).optional(),
   /** The creature whose turns count. Absent for the one that has the marker. It can have been deleted. */
   turnOf: idSchema.optional(),
-  /** Added during a turn of that creature, whose end does not count. */
+  /**
+   * Added during a turn of that creature, or its turn of this round has already counted: the next end does
+   * not count.
+   */
   addedInTurn: z.literal(true).optional(),
+  /** Of an unconscious creature: because it fell to 0 hit points, so healing takes it away. */
+  fromFall: z.literal(true).optional(),
 };
 /** What the GM chooses. */
 const newMarkerFields = {

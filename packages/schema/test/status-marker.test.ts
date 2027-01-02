@@ -4,6 +4,7 @@ import {
   contributesToPartyView,
   creatureSchema,
   isIncapacitated,
+  parseCommand,
   parseEntity,
   type Condition,
   type StatusMarker,
@@ -145,4 +146,13 @@ test("derives who is incapacitated and who does not see for the party", () => {
   const vital = (type: "stable" | "dead"): StatusMarker => ({ type, visibility });
   expect(contributesToPartyView([condition("prone"), vital("dead")])).toBe(false);
   expect(contributesToPartyView([vital("stable")])).toBe(true);
+});
+
+test("a command cannot say that a creature is unconscious because it fell", () => {
+  const marker = { ...condition("unconscious"), fromFall: true };
+  expect(parse(marker).ok).toBe(true);
+  expect(parse({ ...marker, fromFall: false }).ok).toBe(false);
+  const command = { type: "add_marker", requestId: "r1", creatureIds: ["k1"] };
+  expect(parseCommand({ ...command, marker: condition("unconscious") }).ok).toBe(true);
+  expect(parseCommand({ ...command, marker }).ok).toBe(false);
 });

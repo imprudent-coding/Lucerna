@@ -39,3 +39,8 @@ test.each([
 ])("refuses %s", (_, change) => {
   expect(parseEntity(undoStepSchema, { ...summary, before, ...change }).ok).toBe(false);
 });
+
+test("a step can change more creatures than a command names", () => {
+  const creatures = Array.from({ length: 501 }, (_, index) => ({ creatureId: `k${index}` }));
+  expect(parseEntity(undoStepSchema, { ...summary, before: { creatures } }).ok).toBe(true);
+});
