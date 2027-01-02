@@ -699,6 +699,10 @@
     "noGm": "Questo schermo segue la schermata del Master, che non è aperta in questo browser.",
     "preparing": "Preparazione dell'immagine…",
     "preparingNamed": "Preparazione di {{name}}",
+    "unsupported": {
+      "title": "Questo browser non è supportato",
+      "message": "Le due schermate dell'anteprima richiedono funzioni che questo browser non ha. Usa una versione recente di Chrome, Edge, Firefox o Safari."
+    },
     "steps": {
       "title": "Cosa provare",
       "screens": "Apri la schermata del Master, poi lo schermo dei giocatori in una seconda finestra accanto.",
@@ -757,13 +761,14 @@
     "hello_expected": "La connessione al server non è iniziata correttamente.",
     "invalid_message": "Il server ha ricevuto un messaggio non valido.",
     "forbidden": "Non hai il permesso di farlo.",
-    "not_found": "Elemento non trovato: {{of}} ({{id}}).",
+    "not_found": "Elemento non trovato: {{of}}. Potrebbe essere stato eliminato.",
     "already_placed": "Una creatura è già in questa scena, e può esserci una volta sola.",
     "not_applicable": "Ora non è possibile farlo.",
     "not_applicable_changed_elsewhere": "Non è stato fatto: nel frattempo un'altra finestra ha modificato gli stessi elementi.",
     "not_applicable_zone_crosses_itself": "Non è stato fatto: il contorno di una zona non può incrociare o toccare sé stesso.",
     "not_applicable_opening_off_wall": "Non è stato fatto: una porta o una finestra resterebbe senza il suo muro.",
     "internal_error": "Il server ha avuto un errore imprevisto.",
+    "disk_full": "Il disco del server è pieno e non è stato salvato nulla. Libera un po' di spazio, poi riprova.",
     "not_signed_in": "Non hai effettuato l'accesso, oppure la sessione è terminata.",
     "wrong_origin": "Il server ha rifiutato una richiesta che sembra arrivare da un altro sito. Dietro un proxy, gli indirizzi consentiti vanno indicati nelle sue impostazioni.",
     "request_too_large": "Troppi dati per una sola richiesta.",

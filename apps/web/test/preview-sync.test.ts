@@ -94,7 +94,12 @@ beforeEach(() => {
   vi.stubGlobal("BroadcastChannel", FakeChannel);
   vi.stubGlobal("navigator", { locks: createLocks() });
 });
-afterEach(() => vi.unstubAllGlobals());
+/** The players' screens of a test. An open one goes on looking for the GM screen. */
+const opened: (() => void)[] = [];
+afterEach(() => {
+  for (const close of opened.splice(0)) close();
+  vi.unstubAllGlobals();
+});
 
 function openTab(): Tab {
   tab = { isClosed: false, received: [], closing: [] };
@@ -137,6 +142,7 @@ function openPlayers(key = SAMPLE_PLAYERS_KEY) {
   const table = createPlayersBackend().openPlayersTable(key);
   const listener = vi.fn();
   const close = table.subscribe(listener);
+  opened.push(close);
   const view = () => {
     const { content } = table.getSnapshot();
     if (content?.stage !== "table") throw new Error("The table is not shown");
@@ -299,6 +305,22 @@ test("a replaced link closes the players' screens that use it", async () => {
   });
   expect(players.table.imageSource("sample-inn")).toBeUndefined();
   await openPlayers(key).isConnected();
+});
+
+test("start again makes the link of the start page work, and keeps the newer one", async () => {
+  const gm = await openGm();
+  const { requests } = gm.backend;
+  const key = valueOf(await requests.createPlayersLink(CAMPAIGN_ID));
+  const replaced = openPlayers(key);
+  await replaced.isConnected();
+  valueOf(await gm.backend.reset("en"));
+  expect(valueOf(await requests.getPlayersLink(CAMPAIGN_ID))).toBe(SAMPLE_PLAYERS_KEY);
+  await openPlayers().isConnected();
+  expect(replaced.table.getSnapshot().connection).toBe("connected");
+  // None of the two outlives the next one.
+  const last = valueOf(await requests.createPlayersLink(CAMPAIGN_ID));
+  await vi.waitFor(() => expect(replaced.table.getSnapshot().connection).toBe("closed"));
+  await openPlayers(last).isConnected();
 });
 
 test("the browser can refuse to draw the sample", async () => {

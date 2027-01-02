@@ -31,6 +31,7 @@ const COMMAND_ROLES: Readonly<Record<CommandType, readonly ClientRole[]>> = {
   remove_appearance: GM,
   place_tokens: GM,
   move_tokens: GM,
+  step_tokens: GM,
   set_token_size: GM,
   remove_token: GM,
   set_framing: GM,

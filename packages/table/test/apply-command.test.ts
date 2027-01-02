@@ -136,6 +136,13 @@ describe("references", () => {
     ["set_token_hidden", { tokenId: "x", hidden: true }, "token", "x"],
     ["set_tokens_hidden", { tokenIds: ["t-hero", "x"], hidden: true }, "token", "x"],
     ["set_token_size", { tokenId: "x", size: 1 }, "token", "x"],
+    ["step_tokens", { sceneId: "x", tokenIds: ["t-hero"], columns: 1, rows: 0 }, "scene", "x"],
+    [
+      "step_tokens",
+      { sceneId: "s1", tokenIds: ["t-hero", "t-boss-3"], columns: 1, rows: 0 },
+      "token",
+      "t-boss-3",
+    ],
     ["remove_token", { tokenId: "x" }, "token", "x"],
     ["set_curtain", { curtain: { lowered: true, imageId: "x" } }, "file", "x"],
   ])("%s %j finds no %s", (type, fields, of, id) => {
@@ -675,6 +682,75 @@ describe("tokens", () => {
   });
 });
 
+describe("a step", () => {
+  const step = (columns: number, rows: number, ...tokenIds: string[]) => ({ sceneId: "s1", tokenIds, columns, rows }); // prettier-ignore
+
+  test("starts from where the token is when the command arrives", () => {
+    let { state } = apply(tableState(), "move_token", { tokenId: "t-hero", position: [85, 95] });
+    ({ state } = apply(state, "step_tokens", step(1, 0, "t-hero")));
+    ({ state } = apply(state, "step_tokens", step(0, 1, "t-hero")));
+    expect(find(state.tokens, "t-hero").position).toEqual([135, 145]);
+  });
+
+  test("follows the size on the map, and a group stops together at the border", () => {
+    const before = tableState();
+    const look = find(before.creatures, "hero").appearances.find(({ id }) => id === "a2");
+    if (look) look.size = 2;
+    find(before.tokens, "t-hero").position = [110, 120];
+    find(before.tokens, "t-guard").position = [335, 145];
+    const both = step(1, 0, "t-hero", "t-guard");
+    const { state } = apply(before, "step_tokens", both);
+    expect(find(state.tokens, "t-hero").position).toEqual([160, 120]);
+    expect(find(state.tokens, "t-guard").position).toEqual([385, 145]);
+    expect(apply(state, "step_tokens", both).changes).toEqual({});
+  });
+});
+
+describe("a token that looks larger or smaller goes on the grid and inside the map", () => {
+  /** The hero at a place, with appearances of these sizes, of which the second is active. */
+  const at = (position: [number, number], ...sizes: (number | undefined)[]) => {
+    const state = tableState();
+    find(state.tokens, "t-hero").position = position;
+    const creature = find(state.creatures, "hero");
+    creature.appearances = creature.appearances.map((look, index) => {
+      const size = sizes[index];
+      return { ...look, ...(size !== undefined && { size }) };
+    });
+    return state;
+  };
+  const placeIn = ({ state }: ReturnType<typeof apply>) => find(state.tokens, "t-hero").position;
+  const owner = { kind: "creature", id: "hero" };
+  const choose = (appearanceId: string) => ({ creatureId: "hero", appearanceId });
+
+  test("with set_token_size", () => {
+    const large = { tokenId: "t-hero", size: 2 };
+    expect(placeIn(apply(at([85, 95]), "set_token_size", large))).toEqual([110, 120]);
+    const huge = { tokenId: "t-hero", size: 4 };
+    expect(placeIn(apply(at([385, 245]), "set_token_size", huge))).toEqual([310, 220]);
+    // The appearance has its own size, so nothing is seen.
+    expect(placeIn(apply(at([85, 95], undefined, 1), "set_token_size", large))).toEqual([85, 95]);
+  });
+
+  test("with another active appearance, on every scene, and back", () => {
+    const chosen = apply(at([85, 95], 2), "set_active_appearance", choose("a1"));
+    expect(placeIn(chosen)).toEqual([110, 120]);
+    expect(find(chosen.state.tokens, "t-hero").size).toBe(1);
+    expect(chosen.changes.tokens?.map(({ id }) => id)).toEqual(["t-hero", "t-hero-2"]);
+    expect(placeIn(apply(chosen.state, "set_active_appearance", choose("a2")))).toEqual([85, 95]);
+    const same = apply(at([86, 97]), "set_active_appearance", choose("a1"));
+    expect(same.changes.tokens).toBeUndefined();
+  });
+
+  test("when the active appearance is resized or removed", () => {
+    const edit = (appearanceId: string, size: number | null) => ({ owner, appearanceId, changes: { size } }); // prettier-ignore
+    expect(placeIn(apply(at([385, 245]), "edit_appearance", edit("a2", 4)))).toEqual([310, 220]);
+    expect(placeIn(apply(at([110, 120], 1, 2), "edit_appearance", edit("a2", null)))).toEqual([85, 95]); // prettier-ignore
+    expect(apply(at([85, 95]), "edit_appearance", edit("a1", 4)).changes.tokens).toBeUndefined();
+    const remove = { owner, appearanceId: "a2" };
+    expect(placeIn(apply(at([85, 95], 2), "remove_appearance", remove))).toEqual([110, 120]);
+  });
+});
+
 test("the settings of the table change only the session", () => {
   const curtain = { lowered: true, imageId: "curtain" };
   expect(apply(tableState(), "set_curtain", { curtain }).state.session.curtain).toEqual(curtain);
@@ -695,7 +771,7 @@ test("the commands of the next phases are refused as not supported yet", () => {
     ["next_turn", {}],
     ["reorder_initiative", { creatureIds }],
   ];
-  expect(commandSchema.options).toHaveLength(41);
+  expect(commandSchema.options).toHaveLength(42);
   for (const [type, fields] of later) {
     expect(refuse(tableState(), type, fields), type).toEqual({
       code: "not_applicable",

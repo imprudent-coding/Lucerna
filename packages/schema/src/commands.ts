@@ -156,6 +156,16 @@ export const commandSchema = z.discriminatedUnion("type", [
       .max(MAX_COMBATANTS, { abort: true }),
   }),
   command("move_tokens", { moves: tokenMovesSchema }),
+  /**
+   * By at most one square in each direction, from where they are when the command arrives: two windows can
+   * move the same token together. A group stops all together at the border.
+   */
+  command("step_tokens", {
+    sceneId: idSchema,
+    tokenIds: uniqueList(idSchema, MAX_COMBATANTS, (id) => id).min(1, { abort: true }),
+    columns: z.int().min(-1).max(1),
+    rows: z.int().min(-1).max(1),
+  }),
   command("set_token_size", { tokenId: idSchema, size: tokenSizeSchema }),
   command("remove_token", { tokenId: idSchema }),
   /** The scene is the one that the GM sees on the players' screen. Null for the whole map. */

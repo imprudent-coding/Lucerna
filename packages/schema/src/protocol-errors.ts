@@ -57,6 +57,8 @@ export const protocolErrorSchema = z.discriminatedUnion("code", [
       id: z.string().exactOptional(),
     }),
   }),
+  /** The disk of the server is full. Nothing was saved. */
+  z.strictObject({ code: z.literal("disk_full"), params: noParams }),
   z.strictObject({ code: z.literal("internal_error"), params: noParams }),
 ]);
 export type ProtocolError = z.infer<typeof protocolErrorSchema>;

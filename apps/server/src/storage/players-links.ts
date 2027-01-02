@@ -47,6 +47,10 @@ export function deletePlayersLink(database: Database, ref: CampaignRef): void {
 
 export const findPlayersLink = (database: Database, key: string) => find(database, "key", key);
 
+/** Whether the key has a link, even if the owner of its campaign cannot run it now. */
+export const isPlayersKey = (database: Database, key: string): boolean =>
+  database.prepare("SELECT 1 FROM players_links WHERE key = ?").get(key) !== undefined;
+
 export const findPlayersLinkById = (database: Database, id: string) => find(database, "id", id);
 
 /** Nothing if it does not exist, or the owner of the campaign can no longer run it. */
