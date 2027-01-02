@@ -130,7 +130,10 @@ A moved token appears in its new place before the answer, and goes back if the m
 
 **Several tokens.** `selected` of `useGm()` has all of them. Shift with a click adds or takes away one, on the map and in the
 panel, and Shift with a drag from an empty place draws a rectangle. They stop together at the border, to keep their places.
-There is no command that hides several tokens: each one is sent alone, and if any is visible H hides them all.
+In a group H only hides and U shows, so nobody is shown by mistake. `set_tokens_hidden` changes them all at once.
+
+**Tools with the arrows.** With `usesArrows`, as while placing creatures, no token is selected and none can be, or the arrows
+would move it, for the players too. `canSelect` of `useGm()` says it, and `use-selection.ts` holds the rule.
 
 ### The players' screen, for the GM
 
@@ -142,14 +145,14 @@ There is no command that hides several tokens: each one is sent alone, and if an
 - **Framing** is a tool: a drag, or Enter for what the GM sees. It works only on the scene that the players see, where the area
   stays drawn. What covers the whole map is sent as no framing. The TV also shows what is around the area, if its proportions
   are different.
-- **The link** is asked when the "Players" panel opens, and again before creating one: another window can have made it, and a new one
+- **The link** is asked when the "Players" panel opens, and again when the window or the panel gets the focus, and before creating one: another window can have made it, and a new one
   would close its screens. It is copied with the old command of the browser without HTTPS, where there is no `navigator.clipboard`.
 
 ### Components and style
 
 `components/` has the shared components, without a library: dialogs are the native `<dialog>`, which keeps and
 gives back the focus. An open dialog makes the rest of the page inert, the top layer too, so the notifications
-move inside it. An error of a confirmation is shown in the confirmation. The players' screen has no
+move inside it, after its buttons and never over them. An error of a confirmation is shown in the confirmation. The players' screen has no
 notifications at all. Colors and measures are variables in `theme.css`.
 
 ## Consequences

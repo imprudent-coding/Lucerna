@@ -20,22 +20,36 @@ export function PlayersLink() {
   const { id } = state.campaign;
   const load = useCallback(() => requests.getPlayersLink(id), [requests, id]);
   const { result, reload } = useLoaded(load);
-  /** What was done here since then. */
-  const [changed, setChanged] = useState<{ key: string | null } | null>(null);
+  /** What was done here after that answer. */
+  const [done, setDone] = useState<{ key: string | null; after: typeof result } | null>(null);
+  const changed = done?.after === result ? done : null;
+  useEffect(() => {
+    // Another window can have changed it, and nothing tells this one.
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [reload]);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     // The button that had the focus is gone.
-    if (changed && document.activeElement === document.body) heading.current?.focus();
-  }, [changed]);
+    if (done && document.activeElement === document.body) heading.current?.focus();
+  }, [done]);
   return (
-    <section>
+    <section
+      onFocus={({ currentTarget, relatedTarget }) => {
+        if (!currentTarget.contains(relatedTarget)) reload();
+      }}
+    >
       <h2 ref={heading} tabIndex={-1}>
         {t("gm.players.link")}
       </h2>
       <Loaded result={result} onRetry={reload}>
         {(loaded) => {
           const key = changed ? changed.key : loaded;
-          const change = (next: string | null) => setChanged({ key: next });
+          const change = (next: string | null) => {
+            setDone({ key: next, after: result });
+            // It also drops an answer that left before the change.
+            reload();
+          };
           return key === null ? (
             <NoLink campaignId={id} onChange={change} />
           ) : (

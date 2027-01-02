@@ -27,6 +27,11 @@ export interface ModeTool extends Tool {
    * draws with `MapOverlay`.
    */
   readonly Active?: ComponentType;
+  /**
+   * The arrows are for it, or move the view to help it. No token can be selected meanwhile, or the
+   * arrows would move it.
+   */
+  readonly usesArrows?: boolean;
   /** The map has the focus when it starts, for a tool that uses Enter: on a button it would press it. */
   readonly takesFocus?: boolean;
   /** It shows a `ToolPanel`, which takes the place of the panel on the right. */
@@ -36,6 +41,8 @@ export interface ModeTool extends Tool {
 /** A button that does one thing at once. */
 export interface ActionTool extends Tool {
   readonly kind: "action";
+  /** It selects tokens, so it is off while `canSelect` is false. */
+  readonly selects?: boolean;
   readonly run: (gm: Gm) => void;
 }
 

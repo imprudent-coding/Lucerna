@@ -29,6 +29,8 @@ export interface Gm {
   readonly tokens: readonly SceneToken[];
   /** One or several of them. */
   readonly selected: readonly SceneToken[];
+  /** False while the active tool has the arrow keys: then nothing is selected, whatever asks it. */
+  readonly canSelect: boolean;
   /** In place of those selected before. */
   readonly select: (tokenIds: readonly string[]) => void;
   /** Null while it is not ready. */

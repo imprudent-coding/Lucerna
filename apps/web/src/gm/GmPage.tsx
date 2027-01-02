@@ -40,6 +40,7 @@ import { isInside, moveBySquares } from "./selection.ts";
 import { SelectionBox } from "./SelectionBox.tsx";
 import { useShortcuts } from "./shortcuts.ts";
 import { Toolbar } from "./Toolbar.tsx";
+import { useSelection } from "./use-selection.ts";
 import { useTokenRemoval } from "./use-token-removal.ts";
 import { positionsOf, useTokenMoves } from "./use-token-moves.ts";
 
@@ -90,7 +91,7 @@ function GmScreen({
   const { t } = useTranslation();
   const notify = useNotify();
   const [view, setView] = useState<MapView | null>(null);
-  const [chosenIds, setChosenIds] = useState<readonly string[]>([]);
+  const { canSelect, chosenIds, selectTokens, allowSelection } = useSelection();
   const [hasMapFocus, setHasMapFocus] = useState(false);
   const [modeId, setModeId] = useState("select");
   const [isPanelOpen, setIsPanelOpen] = useState(true);
@@ -118,7 +119,7 @@ function GmScreen({
     [table, notify],
   );
   const { pending, moveTokens } = useTokenMoves(send);
-  const removeTokens = useTokenRemoval(state.tokens, send);
+  const removeTokens = useTokenRemoval(state, send);
 
   const scene =
     state.scenes.find(({ id }) => id === chosenSceneId) ??
@@ -128,6 +129,7 @@ function GmScreen({
     () => (scene ? listSceneTokens(state, scene.id, positionsOf(pending)) : []),
     [state, scene, pending],
   );
+  const mode = TOOLS.find((tool) => tool.kind === "mode" && tool.id === modeId);
   const selected = useMemo(
     () => tokens.filter(({ id }) => chosenIds.includes(id)),
     [tokens, chosenIds],
@@ -137,16 +139,20 @@ function GmScreen({
   const { creatures, forget } = useCreatures({
     tokens,
     selected,
-    selectTokens: setChosenIds,
+    selectTokens,
+    canSelect,
     focusMap,
   });
   const select = useCallback(
     (tokenIds: readonly string[]) => {
-      setChosenIds(tokenIds);
+      selectTokens(tokenIds);
       forget();
     },
-    [forget],
+    [selectTokens, forget],
   );
+  const isSelectableNow =
+    !creatures.placing && !(mode?.kind === "mode" && mode.usesArrows === true);
+  if (canSelect !== isSelectableNow) allowSelection(isSelectableNow);
   const { stopPlacing } = creatures;
   const setMode = useCallback(
     (id: string) => {
@@ -182,7 +188,6 @@ function GmScreen({
     send,
     openScene,
   });
-  const mode = TOOLS.find((tool) => tool.kind === "mode" && tool.id === modeId);
   const ActiveTool = mode?.kind === "mode" ? mode.Active : undefined;
   const isMovable = mode?.kind === "mode" && mode.movesTokens === true;
   const model = useMemo(
@@ -230,11 +235,11 @@ function GmScreen({
   const openTokenMenu = useCallback(
     (tokenId: string, at?: Point) => {
       const token = tokens.find(({ id }) => id === tokenId);
-      if (!token) return;
+      if (!token || !canSelect) return;
       if (!selectedIds.includes(tokenId)) select([tokenId]);
       setMenu({ tokenId, at: at ?? view?.toClient(token.position) ?? [0, 0] });
     },
-    [tokens, view, selectedIds, select],
+    [tokens, view, canSelect, selectedIds, select],
   );
 
   const gm = useMemo<Gm>(
@@ -250,6 +255,7 @@ function GmScreen({
       toolPanel,
       tokens,
       selected,
+      canSelect,
       select,
       view,
       imageSource: table.imageSource,
@@ -273,6 +279,7 @@ function GmScreen({
       toolPanel,
       tokens,
       selected,
+      canSelect,
       select,
       view,
       table,
@@ -340,7 +347,7 @@ function GmScreen({
     // A tool with a panel needs it.
     ...(hasToolPanel ? [] : [{ keys: [PANEL_KEY], name: t("gm.panel"), run: togglePanel }]),
     ...TOOLS.flatMap((tool) =>
-      tool.keys
+      tool.keys && !(tool.kind === "action" && tool.selects && !canSelect)
         ? {
             keys: tool.keys,
             name: tool.name(t),

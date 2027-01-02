@@ -376,6 +376,17 @@ input[type="checkbox"] {
   width: min(24rem, calc(100vw - 2rem));
 }
 
+/* After the buttons of a dialog, never over them. */
+.dialog .notifications {
+  position: static;
+  width: auto;
+  margin-block-start: 0.75rem;
+}
+
+.dialog .notifications:not(:has(.notification)) {
+  display: none;
+}
+
 .notification {
   display: flex;
   align-items: center;
