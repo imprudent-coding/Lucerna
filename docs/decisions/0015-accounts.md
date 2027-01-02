@@ -8,7 +8,7 @@ take all the connections.
 
 ## Decision
 
-No framework and no new package: `node:http` and `node:crypto` are enough for 16 routes.
+No framework and no new package: `node:http` and `node:crypto` are enough for some twenty routes.
 
 ### First administrator
 
@@ -39,7 +39,7 @@ after login, whatever the use. `sessions` in the database are those of the table
 - **The user is read from the database at every request,** and again after waiting for a hash. So someone
   removed in the meantime can no longer do anything.
 
-**Sockets.** `/ws` needs a session, or answers 401. `Sockets.end(ids)` in `socket.ts` closes the sockets of the
+**Sockets.** `/ws` needs a session, or answers 401. Only `/ws/players`, for the players' screen, does not. `Sockets.end(ids)` in `socket.ts` closes the sockets of the
 sessions that ended, with close code 4001 (`SESSION_ENDED` in `packages/schema`): the client must sign in
 again, not reconnect. It removes the `message` listeners at once. Those that expire are closed at the next
 ping. Each user can have 20 of the 100 connections.
@@ -94,5 +94,5 @@ like a missing one. The last active administrator cannot be disabled or demoted.
   way back yet.
 - An administrator can set their own password without the current one, like that of anyone else. It ends their
   session too.
-- Renaming or deleting a campaign does not yet tell the open tables: synchronization must do it.
-- The link of the players' screen will need its own way into the socket.
+- Changing or deleting a campaign tells the open tables (note 0018).
+- The players' screen has its own way into the socket, without a session (note 0019).

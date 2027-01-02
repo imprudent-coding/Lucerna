@@ -4,13 +4,17 @@ import { LOGIN_DURATION_MS } from "../storage/index.ts";
 
 const SESSION = "lucerna_session";
 const DEVICE = "lucerna_device";
+const PLAYERS = "lucerna_players";
 const DEVICE_DURATION_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** Browsers accept this prefix only over HTTPS, and only from the site itself. */
 const fullName = (name: string, secure: boolean) => (secure ? `__Host-${name}` : name);
 
-function readCookie(request: IncomingMessage, name: string, secure: boolean): string | undefined {
-  const start = `${fullName(name, secure)}=`;
+const readCookie = (request: IncomingMessage, name: string, secure: boolean) =>
+  readNamed(request, fullName(name, secure));
+
+function readNamed(request: IncomingMessage, name: string): string | undefined {
+  const start = `${name}=`;
   const parts = (request.headers.cookie ?? "").split(";").map((part) => part.trim());
   return parts.find((part) => part.startsWith(start))?.slice(start.length);
 }
@@ -49,6 +53,19 @@ export function readDevice(
   const expected = Buffer.from(sign(id, userId, key));
   return given.length === expected.length && timingSafeEqual(given, expected) ? id : undefined;
 }
+
+/**
+ * Opens the images of one players' screen, whose address is the only place where the browser sends it. So it
+ * never meets the session of a GM, nor the screen of another campaign. It ends with the browser, and the
+ * server refuses it as soon as the link changes. The prefix `__Host-` would not allow a path.
+ */
+export const playersCookie = (value: string, path: string, secure: boolean) =>
+  `${playersName(secure)}=${value}; Path=${path}; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}`;
+
+export const readPlayersCookie = (request: IncomingMessage, secure: boolean) =>
+  readNamed(request, playersName(secure));
+
+const playersName = (secure: boolean) => (secure ? `__Secure-${PLAYERS}` : PLAYERS);
 
 const sign = (id: string, userId: string, key: Buffer) =>
   createHmac("sha256", key).update(`${id}.${userId}`).digest("base64url");

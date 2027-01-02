@@ -2,6 +2,7 @@ import type {
   ApiError,
   CampaignsResponse,
   CampaignSummary,
+  ChangeCampaignRequest,
   ChangeOwnAccountRequest,
   ChangeOwnPasswordRequest,
   ChangeUserRequest,
@@ -13,7 +14,6 @@ import type {
   PlayersView,
   ProtocolError,
   PublicUser,
-  RenameCampaignRequest,
   SetPasswordRequest,
   SetupRequest,
   SetupStatus,
@@ -28,7 +28,7 @@ import type { ImageSource } from "../rendering/map-view.ts";
 interface ClientError {
   code:
     /** There was no answer, so it is not known whether the request had an effect. */
-    "connection_lost" | "cancelled" | "link_not_valid" | "unsupported_image";
+    "connection_lost" | "cancelled" | "unsupported_image";
   params: Record<string, never>;
 }
 
@@ -68,8 +68,16 @@ export interface Requests {
   /** Those of the current user. */
   listCampaigns(): Promise<Result<CampaignsResponse>>;
   createCampaign(input: CreateCampaignRequest): Promise<Result<CampaignSummary>>;
-  renameCampaign(id: string, input: RenameCampaignRequest): Promise<Result<CampaignSummary>>;
+  /** The name, the distance unit, or both. */
+  renameCampaign(id: string, input: ChangeCampaignRequest): Promise<Result<CampaignSummary>>;
   deleteCampaign(id: string): Promise<Result>;
+
+  /** The key for the address of the players' screen, or null if the campaign has no link. */
+  getPlayersLink(campaignId: string): Promise<Result<string | null>>;
+  /** A new key. The old one stops working, and its screens close. */
+  createPlayersLink(campaignId: string): Promise<Result<string>>;
+  /** Its screens close. */
+  revokePlayersLink(campaignId: string): Promise<Result>;
 
   uploadImage(
     campaignId: string,

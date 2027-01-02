@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
+  changeCampaignRequestSchema,
   createCampaignRequestSchema,
-  renameCampaignRequestSchema,
   type Campaign,
   type CampaignResponse,
   type CampaignsResponse,
@@ -9,7 +9,7 @@ import {
   type Role,
 } from "@lucerna/schema";
 import { removeImageFiles } from "../images/files.ts";
-import { createCampaign, deleteCampaign, listCampaigns, renameCampaign } from "../storage/index.ts";
+import { changeCampaign, createCampaign, deleteCampaign, listCampaigns } from "../storage/index.ts";
 import { notFound, orNotFound, type ApiOptions, type Route } from "./route.ts";
 
 /** An administrator does what a GM does, and reaches only their own campaigns too. */
@@ -73,10 +73,10 @@ export function campaignRoutes({ database, imageFolder, tables }: ApiOptions): R
       path: "/api/campaigns/:id",
       access: GM,
       run({ id, body, caller }) {
-        const { name } = body(renameCampaignRequestSchema);
+        const changes = body(changeCampaignRequestSchema);
         const ref = { ownerId: caller().user.id, campaignId: id };
         const campaign = orNotFound(notFound("campaign", id), () =>
-          renameCampaign(database, ref, name),
+          changeCampaign(database, ref, changes),
         );
         tables.reload([id]);
         return { status: 200, body: campaignAnswer(campaign) };
