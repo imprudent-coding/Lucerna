@@ -34,3 +34,9 @@ report them separately.
 | #58 | Map tools | B | Opus 5.6 | low | 1 | Merged in #59 after review | 218,736 (review: 143,120) |
 | #38 | Scale and grid | B | Opus 5.6 | low | 2 | Merged in #60; the first review found a saved grid that was lost, and wrong suggestions | 356,503 (review: 206,423) |
 | #41 | Players' screen | A | Opus 5.6 | medium | 1 | Merged in #61 after review | 248,636 (review: 167,116) |
+| #39 | Creatures and tokens | B | Opus 5.6 | low | 2 | Merged in #62; the first review found that "put back" could double a token | 321,908 (review: 167,587) |
+| #55 | Harden accounts and busy databases | A | Opus 5.6 | medium | 1 | Merged in #63 after review | 229,691 (review: 120,860) |
+| #40 | GM screen | B | Opus 5.6 | low | 2 | Merged in #65; the first review found arrow keys moving tokens under another tool | 321,155 (review: 157,135) |
+| #42 | Full browser test | A | Opus 5.6 | medium | 2 | Merged in #67; the first review found leaks and wrong drawings that it did not notice | 225,126 (review: 118,060) |
+| #66 | Real screens in the public preview | B | Opus 5.6 | low | 1 | Merged in #68 after review | 240,639 (review: 97,128) |
+| Phase 2 | Check from a clean clone | A | Opus 5.6 | medium | 1 | Criterion met, no blocking defect | 160,607 |
